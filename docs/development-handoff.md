@@ -7,6 +7,12 @@ results belong in [Verification](verification.md#current-verified-baseline).
 
 ## Current delivery boundary
 
+App blocking now uses the shared surfaces for Add, plan options and tab
+navigation. Changing the usage period clears figures for the previous period.
+Leaving Insights discards late failures from its pending reads. The
+[release record](verification.md#current-verified-baseline) includes the
+signed Android launch check and the VPS cleanup measurements.
+
 The No limit Focus and optional Streak reminder release is recorded in current
 [Verification](verification.md#current-verified-baseline). Manual Focus offers
 an elapsed stopwatch with existing Finish/Abandon and device-local ongoing

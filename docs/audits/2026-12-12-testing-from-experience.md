@@ -47,3 +47,15 @@ On an isolated read-only Android emulator the existing November 8 debug APK
 passed 32 foreground-app, notification-shade, Home and revisit cycles, with
 sleep/wake on alternating cycles. This is native regression evidence for that
 binary. The current Flutter UI was tested separately using the current source.
+
+The final focused Flutter suite passed 334 tests. The broader Windows run
+reported six component golden differences and could not start its backend
+step with the available Python launcher. The Linux workflow passed the full
+Flutter suite including the original goldens, the backend suite and Android
+JVM/lint. Reference images were preserved.
+
+The signed RC45 APK was also installed on a separate read-only emulator.
+The initial package-only shell intent failed to resolve. Android resolved
+the launcher activity, which cold-started to the sign-in screen. Reopening
+through the launcher after Home restored the app without a crash. This smoke
+test ended before sign-in. It did not repeat the older binary's 32 cycles.
