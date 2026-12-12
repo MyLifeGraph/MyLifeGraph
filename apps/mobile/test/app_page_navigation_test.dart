@@ -7,11 +7,52 @@ import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
 import 'package:my_life_graph/core/navigation/app_routes.dart';
 import 'package:my_life_graph/core/widgets/app_page.dart';
+import 'package:my_life_graph/core/widgets/app_page_header_actions_scope.dart';
 import 'package:my_life_graph/features/shell/presentation/main_shell.dart';
 
 import 'support/header_actions.dart';
 
 void main() {
+  testWidgets('only inline menus reserve title and back-button width', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    Future<double> menuWidth(String title, {bool compact = false, bool back = false}) async {
+      double? width;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppPage(
+              title: title,
+              compactHeader: compact,
+              backFallback: back ? '/today' : null,
+              actions: [
+                Builder(builder: (context) {
+                  width = AppPageHeaderActionsScope.maxWidthOf(context);
+                  return const SizedBox.square(dimension: 48);
+                }),
+              ],
+              children: const [Text('Body')],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      return width!;
+    }
+
+    final stacked = await menuWidth('A');
+    expect(await menuWidth('A much longer title', back: true), stacked);
+    final inline = await menuWidth('A', compact: true);
+    expect(inline, lessThan(stacked));
+    expect(await menuWidth('AB', compact: true), lessThan(inline));
+    expect(await menuWidth('A', compact: true, back: true), closeTo(inline - 52, .01));
+  });
+
   testWidgets('optional pull refresh ignores nested horizontal scrolling', (
     tester,
   ) async {

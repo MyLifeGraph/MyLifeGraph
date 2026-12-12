@@ -422,6 +422,8 @@ open.
   `daily-capture-v5`; complete V4 branches remain accepted for rolling clients.
   V5 Morning rejects `day_shape`, and neither a V4 rollout write nor an older
   opposite branch can downgrade an existing V5 container.
+  Malformed categorical values, out-of-range numbers and timestamps that
+  overflow on conversion to UTC are rejected with HTTP 422 before storage.
 - `/v1/account/profile` and `/v1/account/preparation-budget` use strict V2
   request ids and independent expected revisions. `/v1/account/export` returns
   `account-export-v6`, and `/v1/account` remains the confirmed permanent

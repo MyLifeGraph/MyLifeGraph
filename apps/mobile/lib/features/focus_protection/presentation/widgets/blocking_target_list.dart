@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollCacheExtent;
 
 /// Stable partition of the original order, with viewport anchoring on selection.
 /// A selection moves the row, never scrolls the reader to the selected group.
@@ -20,13 +22,28 @@ class BlockingTargetList extends StatefulWidget {
   final Widget Function(String id, ValueChanged<bool> change) itemBuilder;
   final void Function(String id, bool selected) onChanged;
 
-  List<String> get orderedIds => [
-    ...ids.where(selected.contains),
-    ...ids.where((id) => !selected.contains(id)),
-  ];
+  List<String> get orderedIds => _partition().ids;
+
+  // The editor mutates selection in place. Derive a fresh order and its
+  // divider together, even when some selected IDs are missing from the list.
+  ({List<String> ids, int split}) _partition() {
+    if (selected.isEmpty) return (ids: ids.toList(), split: 0);
+    final chosen = <String>[];
+    final others = <String>[];
+    for (final id in ids) {
+      (selected.contains(id) ? chosen : others).add(id);
+    }
+    final split = chosen.length;
+    chosen.addAll(others);
+    return (ids: chosen, split: split);
+  }
 
   @override
   State<BlockingTargetList> createState() => BlockingTargetListState();
+}
+
+class _TargetKey extends ValueKey<String> {
+  const _TargetKey(super.value);
 }
 
 class BlockingTargetListState extends State<BlockingTargetList> {
@@ -35,11 +52,46 @@ class BlockingTargetListState extends State<BlockingTargetList> {
   final _pendingMoved = <String>{};
   int _change = 0;
   double _bottomSlack = 0;
+  ScrollCacheExtent? _reorderCache;
+  SliverChildBuilderDelegate? _children;
+
+  ScrollCacheExtent? _cacheForMove() {
+    // Moving visible rows can shift the anchor by at most their combined
+    // heights plus the selection divider. Don't build every installed app
+    // for a pair of taps. Presets can also include unmeasured, distant rows.
+    var distance = 1.0;
+    for (final id in _pendingMoved) {
+      final row = _rows[id]?.currentContext?.findRenderObject();
+      if (row is! RenderBox || !row.attached || !row.hasSize) {
+        return _pendingMoved.length > 1
+            ? const ScrollCacheExtent.pixels(1e9)
+            : null;
+      }
+      distance += row.size.height;
+    }
+    // SliverList estimates offsets outside its cache. With mixed row heights,
+    // repeated group moves can accumulate a gap at the start of the list.
+    if (_pendingMoved.length > 1) {
+      double? height;
+      for (final key in _rows.values) {
+        final row = key.currentContext?.findRenderObject();
+        if (row is! RenderBox || !row.attached || !row.hasSize) continue;
+        height ??= row.size.height;
+        if (row.size.height != height) {
+          return const ScrollCacheExtent.pixels(1e9);
+        }
+      }
+    }
+    return distance > RenderAbstractViewport.defaultCacheExtent
+        ? ScrollCacheExtent.pixels(distance)
+        : null;
+  }
 
   @override
   void didUpdateWidget(covariant BlockingTargetList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.ids, widget.ids)) {
+    _children = null;
+    if (_bottomSlack > 0 && !listEquals(oldWidget.ids, widget.ids)) {
       // Anchoring space belongs to this result set. Search/category changes
       // must not retain empty scrollable space from an earlier partition.
       _bottomSlack = 0;
@@ -70,12 +122,22 @@ class BlockingTargetListState extends State<BlockingTargetList> {
       }
     }
     final generation = ++_change;
+    _reorderCache = anchor == null ? null : _cacheForMove();
     change();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || generation != _change || !widget.controller.hasClients) {
-        return;
-      }
+      if (!mounted || generation != _change) return;
       _pendingMoved.clear();
+      if (_reorderCache != null) {
+        // Keep the measured extent until any trailing-space correction lands.
+        // Dropping rows sooner lets the sliver estimate clamp the jump short.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && generation == _change) {
+            setState(() => _reorderCache = null);
+          }
+        });
+        WidgetsBinding.instance.scheduleFrame();
+      }
+      if (!widget.controller.hasClients) return;
       if (anchor == null || before == null) return;
       final row = _rows[anchor]?.currentContext?.findRenderObject();
       if (row is! RenderBox || !row.attached) return;
@@ -107,41 +169,50 @@ class BlockingTargetListState extends State<BlockingTargetList> {
     });
   }
 
+  SliverChildBuilderDelegate _buildRows() {
+    final (:ids, :split) = widget._partition();
+    final indices = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+    return SliverChildBuilderDelegate(
+      (context, index) {
+        final id = ids[index];
+        final row = KeyedSubtree(
+          key: _rows.putIfAbsent(id, GlobalKey.new),
+          child: widget.itemBuilder(
+            id,
+            (value) => preserveViewport(
+              () => widget.onChanged(id, value),
+              moved: {id},
+            ),
+          ),
+        );
+        return KeyedSubtree(
+          key: _TargetKey(id),
+          child: index == split && split > 0
+              ? Column(children: [const Divider(height: 1), row])
+              : row,
+        );
+      },
+      childCount: ids.length,
+      findChildIndexCallback: (key) => indices[(key as _TargetKey).value],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ids = widget.orderedIds;
-    final split = ids.indexWhere((id) => !widget.selected.contains(id));
     return Scrollbar(
       key: _viewport,
       controller: widget.controller,
       thumbVisibility: true,
-      // The picker is already height-bounded. Keep row layout available across
-      // a bulk preset reorder too, even when an anchor moves beyond the lazy
-      // viewport cache. Otherwise only single-row moves can be anchored.
-      child: SingleChildScrollView(
+      child: ListView.custom(
         key: widget.listKey,
         controller: widget.controller,
         primary: false,
-        padding: EdgeInsets.zero,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < ids.length; i++) ...[
-              if (i == split && split > 0) const Divider(height: 1),
-              KeyedSubtree(
-                key: _rows.putIfAbsent(ids[i], GlobalKey.new),
-                child: widget.itemBuilder(
-                  ids[i],
-                  (value) => preserveViewport(
-                    () => widget.onChanged(ids[i], value),
-                    moved: {ids[i]},
-                  ),
-                ),
-              ),
-            ],
-            if (_bottomSlack > 0) SizedBox(height: _bottomSlack),
-          ],
-        ),
+        shrinkWrap: true,
+        padding: EdgeInsets.only(bottom: _bottomSlack),
+        scrollCacheExtent: _reorderCache,
+        // Changing only the cache or padding must not rebuild every tile a
+        // second time. A new parent configuration always gets fresh rows.
+        childrenDelegate: _children ??= _buildRows(),
       ),
     );
   }

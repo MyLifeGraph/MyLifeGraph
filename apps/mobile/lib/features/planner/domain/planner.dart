@@ -1662,7 +1662,19 @@ String _plannerUnscheduledTaskReason(
   return 'not_planned';
 }
 
-class PlannerTaskDraft {
+sealed class PlannerProposalDraft {
+  String? get targetId;
+
+  Map<String, dynamic> proposalJson({
+    required String requestId,
+    required String planId,
+    required String newTargetId,
+    required int baseRevision,
+    required String planningStartOn,
+  });
+}
+
+class PlannerTaskDraft implements PlannerProposalDraft {
   const PlannerTaskDraft({
     required this.title,
     required this.description,
@@ -1682,9 +1694,11 @@ class PlannerTaskDraft {
   final DateTime? deadlineAt;
   final int? preferredSessionMinutes;
   final bool useStudyRhythm;
+  @override
   final String? targetId;
   final DateTime? expectedUpdatedAt;
 
+  @override
   Map<String, dynamic> proposalJson({
     required String requestId,
     required String planId,
@@ -1719,7 +1733,7 @@ class PlannerTaskDraft {
   }
 }
 
-class PlannerHabitDraft {
+class PlannerHabitDraft implements PlannerProposalDraft {
   const PlannerHabitDraft({
     required this.title,
     required this.description,
@@ -1737,9 +1751,11 @@ class PlannerHabitDraft {
   final List<int> scheduledWeekdays;
   final int weeklyTarget;
   final int? durationMinutes;
+  @override
   final String? targetId;
   final DateTime? expectedUpdatedAt;
 
+  @override
   Map<String, dynamic> proposalJson({
     required String requestId,
     required String planId,

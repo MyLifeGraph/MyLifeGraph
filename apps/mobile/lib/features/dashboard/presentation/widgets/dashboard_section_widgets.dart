@@ -278,23 +278,6 @@ class DashboardSectionTitle extends StatelessWidget {
   }
 }
 
-class DashboardStatusPill extends StatelessWidget {
-  const DashboardStatusPill({
-    super.key,
-    required this.icon,
-    required this.label,
-    this.tone = AppStatusTone.neutral,
-  });
-
-  final IconData icon;
-  final String label;
-  final AppStatusTone tone;
-
-  @override
-  Widget build(BuildContext context) =>
-      AppStatusPill(label: label, icon: icon, tone: tone);
-}
-
 class DashboardInlineMessage extends StatelessWidget {
   const DashboardInlineMessage({
     super.key,

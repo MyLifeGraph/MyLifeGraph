@@ -122,6 +122,174 @@ List<String> _visibleAppOrder(WidgetTester tester) => tester
 
 void main() {
   testWidgets(
+    'domain limit applies to the host only and keeps corrections editable',
+    (tester) async {
+      BlockingPlan? saved;
+      await _open(tester, modal: true, save: (p) async => saved = p);
+      final field = find.widgetWithText(TextField, 'Search or add domain');
+      await _reveal(tester, field);
+      final valid = ['a' * 63, 'b' * 63, 'c' * 63, 'd' * 61].join('.');
+      expect(valid.length, 253);
+      final invalid = '${valid}e';
+      await tester.enterText(field, invalid);
+      await tester.tap(find.byTooltip('Add website'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a domain, e.g. instagram.com'), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, invalid);
+      expect(saved, isNull);
+      await tester.enterText(field, 'https://$valid./a/long/path?q=x');
+      await tester.tap(find.byTooltip('Add website'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a domain, e.g. instagram.com'), findsNothing);
+      await tester.tap(_save);
+      await tester.pumpAndSettle();
+      expect(saved!.sites, {..._plan.sites, valid});
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final apps in [true, false]) {
+    testWidgets(
+      'cannot submit 501 ${apps ? "apps" : "sites"} or drop an existing selection',
+      (tester) async {
+        final existing = {for (var i = 0; i < 500; i++) 'item$i.example'};
+        final plan = BlockingPlan(
+          id: 'maximum',
+          name: 'Study',
+          focus: true,
+          apps: apps ? existing : const {},
+          sites: apps ? const {} : existing,
+        );
+        BlockingPlan? saved;
+        await _open(
+          tester,
+          plan: plan,
+          modal: true,
+          save: (p) async => saved = p,
+        );
+        if (apps) {
+          await _reveal(tester, _app('Calculator'));
+          await tester.tap(_app('Calculator'));
+        } else {
+          final field = find.widgetWithText(TextField, 'Search or add domain');
+          await _reveal(tester, field);
+          await tester.enterText(field, 'extra.example');
+          await tester.tap(find.byTooltip('Add website'));
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(_save);
+        await tester.pumpAndSettle();
+        expect(saved, isNull);
+        expect(find.byType(BlockingPlanEditor), findsOneWidget);
+        expect(
+          find.text('Select up to 500 ${apps ? "apps" : "websites"} per plan.'),
+          findsOneWidget,
+        );
+        final remove = apps ? _app('Calculator') : _site('item0.example');
+        await tester.ensureVisible(remove);
+        await tester.tap(remove);
+        await tester.pumpAndSettle();
+        await tester.tap(_save);
+        await tester.pumpAndSettle();
+        expect(
+          apps ? saved!.apps : saved!.sites,
+          apps
+              ? existing
+              : ({...existing, 'extra.example'}..remove('item0.example')),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('revoked usage cannot submit a retained budget for new targets', (
+    tester,
+  ) async {
+    BlockingPlan? saved;
+    const plan = BlockingPlan(
+      id: 'retained',
+      name: 'Study',
+      apps: {'example.notes'},
+      focus: true,
+      budget: 45,
+    );
+    await _open(
+      tester,
+      usageGranted: false,
+      plan: plan,
+      modal: true,
+      save: (p) async => saved = p,
+    );
+    await _reveal(tester, _app('Calculator'));
+    await tester.tap(_app('Calculator'));
+    await tester.pumpAndSettle();
+    await tester.tap(_save);
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(find.textContaining('Enable usage access'), findsOneWidget);
+    await _reveal(tester, _budget);
+    await tester.tap(_budget);
+    await tester.pumpAndSettle();
+    await tester.tap(_save);
+    await tester.pumpAndSettle();
+    expect(saved!.budget, 0);
+    expect(saved!.apps, {...plan.apps, 'example.calculator'});
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final budget in [false, true]) {
+    testWidgets(
+      'minutes stay editable above a short keyboard, budget=$budget',
+      (tester) async {
+        await loadCatalogFonts();
+        BlockingPlan? saved;
+        await _open(
+          tester,
+          large: true,
+          modal: true,
+          save: (p) async => saved = p,
+        );
+        if (budget) {
+          await _reveal(tester, _budget);
+          await tester.tap(_budget);
+          await tester.pumpAndSettle();
+        }
+        final action = find.text(budget ? 'Custom budget' : 'Custom');
+        await _reveal(tester, action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        final field = find.widgetWithText(TextField, 'Minutes');
+        final confirm = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: _save,
+        );
+        await tester.tap(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 335);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        for (final invalid in ['0', '1441', '-1', '']) {
+          await tester.enterText(field, invalid);
+          await tester.pumpAndSettle();
+          expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+        }
+        await tester.enterText(field, '37');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(field).bottom, lessThan(844 - 335));
+        await tester.tap(confirm);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        expect(saved, isNull);
+        await tester.tap(_save);
+        await tester.pumpAndSettle();
+        expect(saved!.budget, budget ? 37 : 0);
+        expect(saved!.until > 0, !budget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
     'closing a changed draft never saves; reopening restores original',
     (tester) async {
       var saves = 0;
@@ -405,7 +573,12 @@ void main() {
     ) async {
       await loadCatalogFonts();
       await _open(tester);
-      await tester.ensureVisible(find.text('Rules'));
+      // The tab and the panel share the same title. Scroll the panel only.
+      final rules = find.descendant(
+        of: find.byKey(const ValueKey('blocking-rules')),
+        matching: find.text('Rules'),
+      );
+      await tester.ensureVisible(rules);
       await tester.pumpAndSettle();
       await captureCatalog(tester, 'blocking-editor-rules-off');
       await _reveal(tester, _windows);
@@ -418,7 +591,7 @@ void main() {
       await _reveal(tester, _budget);
       await tester.tap(_budget);
       await tester.pumpAndSettle();
-      await _reveal(tester, find.text('Rules'));
+      await tester.ensureVisible(rules);
       await captureCatalog(tester, 'blocking-editor-rules-on');
       await _reveal(tester, find.byKey(const ValueKey('blocking-app-list')));
       await captureCatalog(tester, 'blocking-editor-apps-selected-first');

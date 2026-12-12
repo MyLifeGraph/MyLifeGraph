@@ -62,7 +62,14 @@ void main() {
   });
 
   test('extracted page widgets stay presentation-only and feature-private', () {
-    const parts = <String, String>{
+    final parts = <String, String>{
+      for (final name in [
+        'blocking_nfc_dialogs',
+        'blocking_plan_editor',
+        'blocking_usage_bars',
+      ])
+        'lib/features/focus_protection/presentation/widgets/$name.dart':
+            "part of '../pages/blocking_page.dart';",
       'lib/features/insights/presentation/widgets/'
               'insights_summary_widgets.dart':
           "part of '../pages/insights_page.dart';",

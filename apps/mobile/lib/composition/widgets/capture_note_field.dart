@@ -89,9 +89,12 @@ class _CaptureNoteFieldState extends State<CaptureNoteField> {
               Positioned(
                 right: 12,
                 bottom: 10,
-                child: Text(
-                  '${widget.controller.text.length}/500',
-                  style: Theme.of(context).textTheme.labelSmall,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: widget.controller,
+                  builder: (context, value, _) => Text(
+                    '${value.text.length}/500',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
                 ),
               ),
             ],

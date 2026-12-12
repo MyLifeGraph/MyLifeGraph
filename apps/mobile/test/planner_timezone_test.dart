@@ -136,6 +136,67 @@ void main() {
     expect(saved!.deadlineAt!.toUtc(), initial.deadlineAt);
   });
 
+  for (final task in [true, false]) {
+    testWidgets(
+      'far-future ${task ? 'task' : 'commitment'} can reopen its date without losing it',
+      (tester) async {
+        final future = DateTime.now().toUtc().add(const Duration(days: 450));
+        final day = DateTime.utc(future.year, future.month, future.day, 8);
+        final dialog = task
+            ? PlannerTaskDialog(
+                initial: PlannerTaskDraft(
+                  title: 'Coursework',
+                  description: null,
+                  priority: 'medium',
+                  estimatedMinutes: 30,
+                  deadlineAt: day,
+                  preferredSessionMinutes: 30,
+                ),
+                timezone: 'UTC',
+              )
+            : PlannerCommitmentDialog(
+                initial: PlannerCommitmentDraft(
+                  title: 'Seminar',
+                  location: null,
+                  recurrence: 'one_off',
+                  startsAt: day,
+                  endsAt: day.add(const Duration(hours: 1)),
+                  weekday: null,
+                  localStartsAt: null,
+                  localEndsAt: null,
+                ),
+                timezone: 'UTC',
+              );
+        Object? saved;
+        await _pumpDialog<Object>(tester, dialog, (value) => saved = value);
+        final open = find.text(task ? 'Exact deadline *' : 'Starts *');
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final picker = tester.widget<DatePickerDialog>(
+          find.byType(DatePickerDialog),
+        );
+        expect(picker.initialDate!.isAfter(picker.lastDate), isFalse);
+        await tester.tap(find.text('Cancel').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(TimePickerDialog), findsNothing);
+        final review = find.byKey(
+          ValueKey(task ? 'planner-task-preview' : 'planner-commitment-review'),
+        );
+        await tester.ensureVisible(review);
+        await tester.tap(review);
+        await tester.pumpAndSettle();
+        expect(
+          task
+              ? (saved as PlannerTaskDraft).deadlineAt!.toUtc()
+              : (saved as PlannerCommitmentDraft).startsAt!.toUtc(),
+          day,
+        );
+      },
+    );
+  }
+
   testWidgets('Task picker converts selected profile wall time to UTC', (
     tester,
   ) async {

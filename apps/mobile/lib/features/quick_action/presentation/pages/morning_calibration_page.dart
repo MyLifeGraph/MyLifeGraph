@@ -14,6 +14,7 @@ import '../../domain/capture_draft_proposal.dart';
 import 'package:my_life_graph/composition/quick_check_in_providers.dart';
 import '../widgets/daily_capture_controls.dart';
 import '../widgets/capture_date_picker.dart';
+import 'capture_edit_context.dart';
 import '../../../../composition/skillset_providers.dart';
 import '../../domain/skillset_signals.dart';
 import '../widgets/optional_skillset_controls.dart';
@@ -34,7 +35,7 @@ class MorningCalibrationPage extends ConsumerStatefulWidget {
 class _MorningCalibrationPageState
     extends ConsumerState<MorningCalibrationPage> {
   late MorningCalibrationDraft _draft;
-  late final (String?, String?) _draftScope;
+  late final CaptureDraftScope _draftScope;
   final _noteController = TextEditingController();
   bool _dictating = false;
   MorningCalibrationDraft? _cleanDraft;
@@ -53,7 +54,7 @@ class _MorningCalibrationPageState
   String? _saveError;
   final _dateDrafts =
       <
-        (String?, String?, String),
+        CaptureDraftKey,
         ({
           MorningCalibrationDraft draft,
           MorningCalibrationDraft? clean,
@@ -82,10 +83,7 @@ class _MorningCalibrationPageState
   @override
   void initState() {
     super.initState();
-    _draftScope = (
-      ref.read(captureDraftOwnerProvider),
-      ref.read(profileLocalDateSourceProvider).timezoneName,
-    );
+    _draftScope = currentDraftScope(ref);
     final capturedAt = ref.read(currentInstantProvider)();
     _draft = MorningCalibrationDraft.empty(
       capturedAt,
@@ -102,11 +100,11 @@ class _MorningCalibrationPageState
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(captureDraftOwnerProvider);
+    final owner = ref.watch(captureDraftOwnerProvider);
     ref.watch(profileLocalDateSourceProvider);
     final proposalOwnerMatches =
         widget.proposal == null ||
-        ref.watch(captureDraftOwnerProvider) == widget.proposal!.ownerId;
+        owner == widget.proposal!.ownerId;
     final step = _steps[_stepIndex];
     return CaptureFlowScaffold(
       eyebrow: step.eyebrow,
@@ -133,7 +131,7 @@ class _MorningCalibrationPageState
           (!_proposalMatchesContext
               ? widget.proposal == null
                     ? 'The account or timezone changed. Reopen this check-in.'
-                    : 'This voice draft belongs to a different account, day or timezone. Start a new check-in.'
+                    : voiceDraftMismatch
               : _loadError) ??
           (_eveningPlanUnavailable && !_continueWithoutEveningPlan
               ? 'The previous Evening sleep plan could not be loaded. Retry, or explicitly continue without that plan.'
@@ -349,8 +347,12 @@ class _MorningCalibrationPageState
           controller: _noteController,
           maxLines: 2,
           enabled: !_isSaving && !_isLoading,
-          onChanged: (text) =>
-              setState(() => _draft = _draft.copyWith(reflectionNote: text)),
+          onChanged: (text) {
+            // Only the first edit changes the route's discard guard.
+            final wasClean = identical(_draft, _cleanDraft);
+            _draft = _draft.copyWith(reflectionNote: text);
+            if (wasClean) setState(() {});
+          },
           onBusyChanged: (value) => setState(() => _dictating = value),
         ),
       ],
@@ -505,7 +507,7 @@ class _MorningCalibrationPageState
       final store = ref.read(quickCheckInStoreProvider);
       final coordinator = ref.read(projectionRefreshCoordinatorProvider);
       final clock = ref.read(currentInstantProvider);
-      final draftKey = (_draftScope.$1, _draftScope.$2, draft.entryDate);
+      final draftKey = _draftScope.keyFor(draft.entryDate);
       await store.saveMorning(draft);
       final now = clock().toUtc();
       _draft = draft.copyWith(
@@ -540,11 +542,7 @@ class _MorningCalibrationPageState
       if (!mounted) {
         return;
       }
-      final message = error is QuickCheckInConflictException
-          ? error.message
-          : error is QuickCheckInUnavailableException
-          ? 'Synced check-in saving is unavailable. Your answers are still here; try again when your account connection is available.'
-          : 'Could not save. Your answers are still here. Try again.';
+      final message = captureSaveFailure(error);
       setState(() => _saveError = message);
       _showMessage(message);
     } finally {
@@ -568,33 +566,22 @@ class _MorningCalibrationPageState
       setState(() {
         _safeCaptureLoaded = false;
         _isLoading = false;
-        _loadError =
-            'This voice draft belongs to a different account, day or timezone. Start a new check-in.';
+        _loadError = voiceDraftMismatch;
       });
       return;
     }
     try {
       final store = ref.read(quickCheckInStoreProvider);
-      final entry = await loadCaptureForEditing(
-        store,
-        DateTime.parse(_draft.entryDate),
-      );
+      final targetDate = DateTime.parse(_draft.entryDate);
+      final entry = await loadCaptureForEditing(store, targetDate);
       _safeCaptureLoaded = true;
       EveningShutdownDraft? sleepPlan;
       try {
-        final targetDate = DateTime.parse(_draft.entryDate);
-        if (_draft.entryDate ==
-            ref.read(profileLocalDateSourceProvider).todayKey()) {
-          sleepPlan = await store.loadLatestEvening();
-        }
-        if (_draft.entryDate !=
-                ref.read(profileLocalDateSourceProvider).todayKey() ||
-            (sleepPlan != null &&
-                sleepPlan.entryDate.compareTo(_draft.entryDate) >= 0)) {
-          sleepPlan = (await store.loadToday(
-            captureDayOffset(targetDate, -1),
-          ))?.evening;
-        }
+        sleepPlan = await loadPriorSleepPlan(
+          store,
+          targetDate,
+          () => ref.read(profileLocalDateSourceProvider).todayKey(),
+        );
       } catch (_) {
         _eveningPlanUnavailable = true;
       }
@@ -681,8 +668,7 @@ class _MorningCalibrationPageState
       if (mounted) {
         setState(() {
           _safeCaptureLoaded = false;
-          _loadError =
-              'This day’s saved check-in could not be loaded. Retry before saving. Your draft is still here.';
+          _loadError = captureLoadFailure;
         });
       }
     } finally {
@@ -693,24 +679,8 @@ class _MorningCalibrationPageState
     }
   }
 
-  bool get _proposalMatchesContext {
-    final proposal = widget.proposal;
-    if (proposal == null) {
-      return _draftScope ==
-          (
-            ref.read(captureDraftOwnerProvider),
-            ref.read(profileLocalDateSourceProvider).timezoneName,
-          );
-    }
-    final dates = ref.read(profileLocalDateSourceProvider);
-    return proposal.matches(
-          ownerId: ref.read(captureDraftOwnerProvider),
-          entryDate: dates.todayKey(),
-          timezone: dates.timezoneName,
-          branch: 'morning',
-        ) &&
-        proposal.entryDate == _draft.entryDate;
-  }
+  bool get _proposalMatchesContext =>
+      _draftScope.matches(ref, widget.proposal, _draft.entryDate, 'morning');
 
   Future<void> _changeDate(DateTime date) async {
     if (_isLoading || _isSaving || _dictating || widget.proposal != null) {
@@ -718,11 +688,8 @@ class _MorningCalibrationPageState
     }
     if (dailyCaptureEntryDate(date) == _draft.entryDate) return;
     if (!_proposalMatchesContext) return;
-    final contextKey = (
-      ref.read(captureDraftOwnerProvider),
-      ref.read(profileLocalDateSourceProvider).timezoneName,
-    );
-    _dateDrafts[(contextKey.$1, contextKey.$2, _draft.entryDate)] = (
+    final scope = currentDraftScope(ref);
+    _dateDrafts[scope.keyFor(_draft.entryDate)] = (
       draft: _draft,
       clean: _cleanDraft,
       step: _stepIndex,
@@ -732,12 +699,7 @@ class _MorningCalibrationPageState
       continueWithoutPlan: _continueWithoutEveningPlan,
       revising: _revisingSavedCapture,
     );
-    final cached =
-        _dateDrafts[(
-          contextKey.$1,
-          contextKey.$2,
-          dailyCaptureEntryDate(date),
-        )];
+    final cached = _dateDrafts[scope.keyFor(dailyCaptureEntryDate(date))];
     if (cached != null) {
       setState(() {
         _draft = cached.draft;

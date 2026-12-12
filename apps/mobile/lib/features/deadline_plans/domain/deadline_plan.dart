@@ -208,10 +208,6 @@ class PreparationWorkload {
   final int? dailyPreparationBudgetMinutes;
   final List<PreparationWorkloadDay> days;
 
-  int get totalReservedMinutes => days.fold(
-        0,
-        (total, day) => total + day.reservedPreparationMinutes,
-      );
   int get daysNeedingReview =>
       days.where((day) => day.overBudgetMinutes > 0).length;
 }
@@ -748,10 +744,6 @@ class DeadlinePlanRecord {
   final DateTime updatedAt;
   final DateTime? completedAt;
   final DateTime? cancelledAt;
-
-  bool get isTerminalStatus =>
-      status == DeadlinePlanStatus.completed ||
-      status == DeadlinePlanStatus.cancelled;
 }
 
 class DeadlinePlanProgress {

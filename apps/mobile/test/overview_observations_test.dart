@@ -1,9 +1,44 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/features/insights/domain/entities/correlation.dart';
 import 'package:my_life_graph/features/insights/domain/entities/personal_patterns.dart';
 import 'package:my_life_graph/features/insights/domain/services/overview_observations.dart';
 
+class _TrackedDays extends UnmodifiableListView<CorrelationDataPoint> {
+  _TrackedDays(super.source);
+
+  int scans = 0;
+
+  @override
+  Iterator<CorrelationDataPoint> get iterator {
+    scans++;
+    return super.iterator;
+  }
+}
+
 void main() {
+  test('study and sleep share one ranked check-in report', () {
+    final points = _TrackedDays([
+      for (var i = 0; i < 10; i++)
+        CorrelationDataPoint(
+          date: DateTime.utc(2026, 10, i + 1),
+          values: {
+            'energy_level': i + 1.0,
+            'mood_score': 10.0 - i,
+            'sleep_hours': 6.0 + i / 3,
+          },
+        ),
+    ]);
+    final observations = overviewObservations(_report(points));
+    expect(observations.study!.isCorrelation, isTrue);
+    expect(observations.study!.bullets, hasLength(1));
+    expect(observations.sleep!.isCorrelation, isTrue);
+    expect(observations.sleep!.bullets, hasLength(2));
+    // One pass for descriptive observations, one for pair evidence.
+    expect(points.scans, lessThanOrEqualTo(2));
+  });
+
   test(
     'disabled analysis exposes neither guidance nor personal observations',
     () {

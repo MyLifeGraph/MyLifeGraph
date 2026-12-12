@@ -2,10 +2,14 @@
 // Only the credential-free verification bundle is reusable. Never used for releases.
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, relative, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fileDigest, localDirectory, localOnly, plainFile, toolEnvironment, withBuildLock } from './local_build_storage.mjs';
 
 export const buildArgs = ['build', 'web', '--debug', '--no-wasm-dry-run', '--no-pub'];
 const schema = 'verification-web-cache-v1';
@@ -13,18 +17,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 export function cleanEnvironment(env) {
-  // No .env, API keys, signing configuration, Dart defines or inherited compiler flags.
-  const allowed = new Set(['PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT',
-    'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'TMP', 'TEMP', 'TMPDIR',
-    'PUB_CACHE', 'FLUTTER_ROOT']);
-  return { ...Object.fromEntries(Object.entries(env).filter(([k]) => allowed.has(k.toUpperCase()))),
-    CI: 'true', LANG: 'C.UTF-8', TZ: 'UTC', FLUTTER_SUPPRESS_ANALYTICS: 'true' };
+  return { ...toolEnvironment(env), CI: 'true', LANG: 'C.UTF-8', TZ: 'UTC' };
 }
 
 export function filesUnder(directory, prefix = '') {
   return readdirSync(directory).sort().flatMap(name => {
     const path = join(directory, name), rel = prefix + name, stat = lstatSync(path);
-    if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) {
+    if (stat.isSymbolicLink() || (stat.isFile() ? stat.nlink !== 1 : !stat.isDirectory())) {
       throw new Error('Cache/source links and special files are not supported.');
     }
     return stat.isDirectory() ? filesUnder(path, rel + '/') : [rel];
@@ -33,7 +32,7 @@ export function filesUnder(directory, prefix = '') {
 
 export function manifest(directory) {
   if (lstatSync(directory).isSymbolicLink()) throw new Error('Cache root cannot be a link.');
-  return Object.fromEntries(filesUnder(directory).map(name => [name, digest(readFileSync(join(directory, name)))]));
+  return Object.fromEntries(filesUnder(directory).map(name => [name, fileDigest(join(directory, name))]));
 }
 
 export function identity({ commit, sources, toolchain, platform, arch, image, args = buildArgs }) {
@@ -45,13 +44,102 @@ export function validEntry(entry, expected) {
   try {
     if (lstatSync(entry).isSymbolicLink()) return false;
     const metaPath = join(entry, 'manifest.json');
-    if (lstatSync(metaPath).isSymbolicLink()) return false;
+    if (plainFile(metaPath).size > 2 ** 20) return false;
     const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
     if (JSON.stringify(meta.identity) !== JSON.stringify(expected)) return false;
     const actual = manifest(join(entry, 'web'));
     return ['index.html', 'flutter_bootstrap.js', 'main.dart.js'].every(k => actual[k]) &&
       JSON.stringify(actual) === JSON.stringify(meta.files);
   } catch { return false; }
+}
+
+// Called under the web writer lock, after the current result has succeeded.
+// Only the exact, hash-verified generated file set is eligible for eviction.
+function reviewedWebEntry(dir, name, allowed) {
+  try {
+    const entry = localDirectory(dir, name);
+    if (!entry || readdirSync(entry).sort().join('|') !== 'manifest.json|web') return;
+    const metaPath = join(entry, 'manifest.json');
+    const info = plainFile(metaPath);
+    if (info.size > 2 ** 20) return;
+    const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+    const id = meta.identity;
+    if (id.schema !== schema || !/^[0-9a-f]{40}$/.test(id.commit) ||
+        !/^[0-9a-f]{64}$/.test(id.sources) || cacheKey(id) !== name ||
+        JSON.stringify(id.args) !== JSON.stringify(buildArgs) ||
+        Object.keys(meta).sort().join('|') !== 'files|identity') return;
+    const files = Object.keys(meta.files);
+    if (files.some(file => !allowed.has(file) || !/^[\w.\/-]+$/.test(file)) || !validEntry(entry, id)) return;
+    const paths = [...files.map(f => 'web/' + f), 'manifest.json'];
+    const bytes = paths.reduce((sum, p) => sum + plainFile(join(entry, p)).size, 0);
+    return { name, time: info.mtimeMs, bytes, paths, hash: digest(JSON.stringify(meta)) };
+  } catch { return undefined; }
+}
+
+export function pruneWeb(root, current, apply = false) {
+  const cache = localDirectory(root, '.tools', 'ci-cache', 'web-debug');
+  if (!cache) throw new Error('Missing verification cache.');
+  const key = cacheKey(current);
+  const entry = localDirectory(cache, key);
+  if (!entry || !validEntry(entry, current)) throw new Error('Current verification build invalid.');
+  const allowed = new Set([...filesUnder(join(entry, 'web')), ...retiredBrandFiles]);
+  if (!reviewedWebEntry(cache, key, allowed)) throw new Error('Unsafe verification cache.');
+  const plan = () => readdirSync(cache).filter(n => n !== key && /^[0-9a-f]{64}$/.test(n))
+    .map(name => reviewedWebEntry(cache, name, allowed)).filter(Boolean)
+    .sort((a, b) => b.time - a.time || a.name.localeCompare(b.name)).slice(1);
+  const preview = plan();
+  const bytes = preview.reduce((n, item) => n + item.bytes, 0);
+  if (!bytes) return 0;
+  console.log(JSON.stringify({ preview: 'web-debug', bytes, keys: preview.map(item => item.name) }));
+  if (!apply) return bytes;
+  if (localDirectory(root, '.tools', 'ci-cache', 'web-debug') !== cache ||
+      !reviewedWebEntry(cache, key, allowed) || JSON.stringify(plan()) !== JSON.stringify(preview)) {
+    throw new Error('Web cache changed during cleanup.');
+  }
+  for (const item of preview) {
+    const dirs = new Set();
+    for (const rel of item.paths) {
+      const parts = rel.split('/');
+      const file = parts.pop();
+      const parent = localDirectory(root, '.tools', 'ci-cache', 'web-debug', item.name, ...parts);
+      const path = join(parent, file);
+      plainFile(path);
+      unlinkSync(path);
+      for (let i = 0; i <= parts.length; i++) dirs.add(join(cache, item.name, ...parts.slice(0, i)));
+    }
+    for (const dir of [...dirs].sort((a, b) => b.length - a.length)) {
+      if (!readdirSync(dir).length) rmdirSync(dir);
+    }
+  }
+  return bytes;
+}
+
+const retiredBrandFiles = [
+  'assets/assets/brand/app_icon_glass_source.png',
+  'assets/assets/brand/WEBSITE-MARKS.md',
+];
+
+// Update only recognized build outputs. Refuse mixed folders, and avoid
+// rewriting unchanged files (including CanvasKit) on a cache hit.
+export function refreshWebOutput(payload, output) {
+  const expected = manifest(payload);
+  const actual = existsSync(output) ? manifest(output) : {};
+  const obsolete = Object.keys(actual).filter(name => !Object.hasOwn(expected, name));
+  if (obsolete.some(name => !retiredBrandFiles.includes(name))) {
+    throw new Error('Unrecognized files in build/web. Review before replacing this output.');
+  }
+  for (const [name, hash] of Object.entries(expected)) {
+    if (actual[name] === hash) continue;
+    const path = join(output, name);
+    mkdirSync(dirname(path), { recursive: true });
+    cpSync(join(payload, name), path);
+    if (fileDigest(path) !== hash) throw new Error('Web output copy failed verification.');
+  }
+  for (const name of obsolete) {
+    const path = join(output, name);
+    if (fileDigest(path) !== actual[name]) throw new Error('Web output changed during copy.');
+    unlinkSync(path);
+  }
 }
 
 function git(...args) {
@@ -110,14 +198,17 @@ export function run(argv = process.argv.slice(2)) {
   const cacheRoot = join(root, '.tools', 'ci-cache', 'web-debug');
   const entry = join(cacheRoot, key);
   const output = join(root, 'apps', 'mobile', 'build', 'web');
-  // Refuse redirected output/cache roots before any recursive removal/copy.
-  for (const target of [cacheRoot, output]) {
-    let cursor = root;
-    for (const part of relative(root, target).split(sep)) {
-      cursor = join(cursor, part);
-      if (existsSync(cursor) && lstatSync(cursor).isSymbolicLink()) throw new Error('Redirected build/cache path.');
-    }
+  localDirectory(root, '.tools', 'ci-cache', 'web-debug');
+  localDirectory(root, 'apps', 'mobile', 'build', 'web');
+  const build = () => buildWeb({ cacheRoot, current, disabled, entry, env, key, output, snapshot, started });
+  if (!disabled && localOnly()) {
+    mkdirSync(cacheRoot, { recursive: true });
+    return withBuildLock(cacheRoot, '.writer.lock', build);
   }
+  return build();
+}
+
+function buildWeb({ cacheRoot, current, disabled, entry, env, key, output, snapshot, started }) {
   const hit = !disabled && validEntry(entry, current);
   let buildRoot;
   try {
@@ -141,23 +232,25 @@ export function run(argv = process.argv.slice(2)) {
         throw new Error('Incomplete web build.');
       }
       if (sourceSnapshot().hash !== snapshot.hash) throw new Error('Sources changed while building; retry.');
-      if (!disabled) {
+      if (!disabled && !lstatSync(entry, { throwIfNoEntry: false })) {
         mkdirSync(cacheRoot, { recursive: true });
         const pending = mkdtempSync(join(cacheRoot, '.pending-'));
         try {
           cpSync(payload, join(pending, 'web'), { recursive: true });
           writeFileSync(join(pending, 'manifest.json'), JSON.stringify({ identity: current, files }));
           if (!validEntry(pending, current)) throw new Error('Build cache failed integrity validation.');
-          // Exact content-addressed entry only; never another project directory.
-          rmSync(entry, { recursive: true, force: true });
+          // Never erase a corrupt or unexpected entry, even under the same key.
           renameSync(pending, entry);
+          payload = join(entry, 'web');
         } finally { rmSync(pending, { recursive: true, force: true }); }
       }
     }
-    rmSync(output, { recursive: true, force: true });
-    cpSync(payload, output, { recursive: true });
+    localDirectory(root, 'apps', 'mobile', 'build', 'web');
+    refreshWebOutput(payload, output);
+    const prunedWebBytes = !disabled && localOnly() && payload === join(entry, 'web')
+      ? pruneWeb(root, current, true) : 0;
     const result = { cache: disabled ? 'disabled' : hit ? 'hit' : 'miss', key,
-      seconds: Number(((performance.now() - started) / 1000).toFixed(2)), commit: current.commit };
+      seconds: Number(((performance.now() - started) / 1000).toFixed(2)), commit: current.commit, prunedWebBytes };
     console.log(JSON.stringify(result));
     return result;
   } finally {

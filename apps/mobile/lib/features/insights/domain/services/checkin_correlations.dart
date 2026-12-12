@@ -8,7 +8,6 @@ CorrelationReport checkInCorrelationReport(
   required int windowDays,
   CorrelationAnalyzer analyzer = const CorrelationAnalyzer(),
 }) {
-  final legacy = report.correlationDataPoints(windowDays: windowDays);
   if (report.status == PersonalPatternsStatus.disabled) {
     return analyzer.analyze(windowDays: windowDays, points: const []);
   }
@@ -52,7 +51,9 @@ CorrelationReport checkInCorrelationReport(
   final start = end.subtract(
     Duration(days: normalizeInsightsWindowDays(windowDays) - 1),
   );
-  final groups = <DateTime, List<CorrelationDataPoint>>{};
+  final earliest = day(report.window.localStartsOn);
+  // A repeated date is excluded entirely, regardless of observation order.
+  final groups = <DateTime, CorrelationDataPoint?>{};
   for (final p in report.skillsetPoints) {
     if (p.date.hour != 0 ||
         p.date.minute != 0 ||
@@ -62,45 +63,33 @@ CorrelationReport checkInCorrelationReport(
       continue;
     }
     final d = day(p.date);
-    if (d.isBefore(start) ||
-        d.isBefore(day(report.window.localStartsOn)) ||
-        d.isAfter(end)) {
+    if (d.isBefore(start) || d.isBefore(earliest) || d.isAfter(end)) {
       continue;
     }
-    groups.putIfAbsent(d, () => []).add(p);
+    groups[d] = groups.containsKey(d) ? null : p;
   }
-  final dates = groups.keys.toList()..sort();
-  final points = [
-    for (final d in dates)
-      if (groups[d]!.length == 1)
-        CorrelationDataPoint(
-          date: d,
-          values: {
-            for (final m in metrics)
-              if (_valid(m.id, groups[d]!.single.values[m.id]))
-                m.id: groups[d]!.single.values[m.id]!,
-          },
-        ),
-  ];
-  final raw = analyzer.analyze(
+  final points = <CorrelationDataPoint>[];
+  for (final entry in groups.entries) {
+    final point = entry.value;
+    if (point == null) continue;
+    final values = <String, double>{};
+    for (final metric in metrics) {
+      final value = point.values[metric.id];
+      if (_valid(metric.id, value)) values[metric.id] = value!;
+    }
+    points.add(CorrelationDataPoint(date: entry.key, values: values));
+  }
+  final fallback = analyzer.analyze(
     windowDays: windowDays,
     points: points,
     metrics: metrics,
-  );
-  final results = [
-    for (final result in raw.results)
-      _confidence(result, points, metrics, analyzer),
-  ];
-  final fallback = CorrelationReport(
-    windowDays: windowDays,
-    metrics: raw.metrics,
-    points: points,
-    results: results,
-    isCheckInFallback: true,
-    checkInPoints: points,
+    checkInEvidence: true,
   );
   if (report.correlationPoints.isEmpty) return fallback;
-  final original = analyzer.analyze(windowDays: windowDays, points: legacy);
+  final original = analyzer.analyze(
+    windowDays: windowDays,
+    points: report.correlationDataPoints(windowDays: windowDays),
+  );
   final combined = [...original.results];
   for (final candidate in fallback.results) {
     final previous = original.resultFor(
@@ -128,7 +117,7 @@ CorrelationReport checkInCorrelationReport(
     ],
     points: original.points,
     results: combined,
-    checkInPoints: points,
+    checkInPoints: fallback.points,
   );
 }
 
@@ -144,59 +133,3 @@ bool _valid(String id, double? value) =>
           }.contains(id)
         ? value >= 0 && value <= 2 && value == value.truncateToDouble()
         : value >= 1 && value <= 10);
-
-CorrelationResult _confidence(
-  CorrelationResult result,
-  List<CorrelationDataPoint> points,
-  List<CorrelationMetric> metrics,
-  CorrelationAnalyzer analyzer,
-) {
-  final paired = points
-      .where(
-        (p) =>
-            p.values.containsKey(result.metricAId) &&
-            p.values.containsKey(result.metricBId),
-      )
-      .toList();
-  bool consistent = false;
-  if (result.isReady &&
-      paired.length >= 28 &&
-      paired.last.date.difference(paired.first.date).inDays >= 27 &&
-      result.coefficient!.abs() >= .2) {
-    final middle = paired.length ~/ 2;
-    double? coefficient(List<CorrelationDataPoint> half) => analyzer
-        .analyze(
-          windowDays: 90,
-          points: half,
-          metrics: metrics
-              .where(
-                (m) => m.id == result.metricAId || m.id == result.metricBId,
-              )
-              .toList(),
-        )
-        .resultFor(result.metricAId, result.metricBId)
-        ?.coefficient;
-    final first = coefficient(paired.sublist(0, middle));
-    final second = coefficient(paired.sublist(middle));
-    consistent =
-        first != null &&
-        second != null &&
-        first.abs() >= .2 &&
-        second.abs() >= .2 &&
-        first.sign == result.coefficient!.sign &&
-        second.sign == result.coefficient!.sign;
-  }
-  return CorrelationResult(
-    metricAId: result.metricAId,
-    metricBId: result.metricBId,
-    sampleSize: result.sampleSize,
-    summary: result.summary,
-    coefficient: result.coefficient,
-    status: consistent
-        ? CorrelationStatus.ready
-        : result.isReady
-        ? CorrelationStatus.earlyEvidence
-        : result.status,
-    isCheckInEvidence: true,
-  );
-}

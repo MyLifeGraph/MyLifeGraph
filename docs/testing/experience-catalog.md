@@ -1,7 +1,73 @@
 # MyLifeGraph experience-based regression catalog
 
 Project: MyLifeGraph Flutter. Updated 2026-12-12.
-Current run: [2026-12-12 App blocking audit](../audits/2026-12-12-testing-from-experience.md).
+Current run: [Local polish and regression review](../audits/2026-12-12-2226-testing-from-experience.md).
+Previous runs: [2026-12-12 project cleanup](../audits/2026-12-12-1833-testing-from-experience.md),
+[Flutter refactoring](../audits/2026-12-12-1623-testing-from-experience.md),
+[Flutter performance](../audits/2026-12-12-1536-testing-from-experience.md)
+and [App blocking](../audits/2026-12-12-testing-from-experience.md).
+
+EXP-004, 005, 006, 019 and 020. Exercise Material date controls with actual
+fonts, high scaling, selected today, out-of-horizon saved commitments and
+expired plans. Check full day labels and contrast in addition to exceptions.
+For Daily Capture send containers in categorical fields, out-of-range numbers
+and timestamps that cross a UTC boundary. Assert a client error and no write.
+
+EXP-002, 003, 007 and 008. With a long catalog, leave one distant member of
+an additive preset unselected. Count all distinct tile keys built through
+settlement and a second tap. A small settled widget count alone can hide a
+full intermediate rebuild. Verify the same visible anchor and saved package
+set. Check normalized host length and per-type targets at and above native
+bounds, then correct the draft in place. Retry a retained budget with changed
+targets after losing access in the [editor tests](../../apps/mobile/test/blocking_editor_polish_test.dart).
+
+EXP-004, 005 and 019. Exercise per-pair confidence with unequal missing dates,
+odd sample counts, constant halves and reordered inputs. Compare against
+independently analyzed halves. Check the first result for reversed duplicates
+and diagonal cells in the [matrix tests](../../apps/mobile/test/correlation_analyzer_test.dart).
+
+EXP-004, 005, 006 and 020. Combine a lost mutation response with an overview
+failure after exact replay. Compare HTTP method, path, serialized body and
+request ID, then recover with a read only. Cover confirmation, cancellation,
+creating, updating and archiving a commitment and the calendar preference in
+[Planner replay tests](../../apps/mobile/test/planner_mutation_replay_test.dart).
+
+EXP-003, 007, 008 and 020 variants. Count category reads with a duplicate
+package and conflicting category. Check single taps, presets, missing IDs
+and in-place selection changes against the original list. Scope screenshot
+finders to the panel when a tab and its heading share the same label.
+
+EXP-001, 004, 005, 010 and 020 variants. Compare draft limits at whitespace,
+one message, exactly 2,000 code points and one over. Test a retry with zero
+remaining requests, both during and after a cooldown. Navigate from real
+Overview cards to Compare and back. Verify that only displayed evidence is
+ranked and that the sparse and populated refresh paths keep their distinct
+retry scopes. Count full-history reads while the Today section is closed,
+then verify the expanded list with pending or restored items and date filters.
+
+EXP-003, 007 and 008. Replace an app catalog while preserving the selection.
+Reuse a package ID with different label, category and icon bytes. Check that
+the first duplicate wins within one snapshot, a later snapshot replaces all
+three values, and an empty catalog never exposes stale rows. Include invalid
+base64 and repeated lookups. Keep the viewport and selected-first order
+independent of the index. See the delayed-catalog case in
+[`blocking_target_icons_test.dart`](../../apps/mobile/test/blocking_target_icons_test.dart).
+
+Editing and navigation variants for EXP-001, 004, 006 and 020: keep a draft
+open while typing, moving the cursor and transferring focus. Check both the
+live count and the surrounding widget identity. Verify that deferring the
+first Advanced mount still retains a visited pane and its controls.
+
+On a four-tab pager, go from the first to the fourth, interrupt the slide
+with a second selection or a Settings push, then return and drag back. Count
+mounted destinations, verify the final route and ensure synthetic scroll
+ends never select a skipped page. When opening All tasks, check that Today
+keeps its overview mounted unchanged. Compare sparse and complete matrix
+samples against the date pairs exposed to the chart, including nonfinite gaps.
+The Liquid Glass guest router regression in `app_router_deep_link_test.dart`
+counts Insights reads while jumping directly between Today and Planner,
+then verifies that explicitly opening Insights still loads it. Time saved
+and unnecessary reads removed are separate measurements.
 
 This catalog records mechanisms, not a count of current bugs. Historical evidence
 comes from the existing regression tests, owning contracts, dated verification

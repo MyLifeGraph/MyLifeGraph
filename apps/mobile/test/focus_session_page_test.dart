@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
+import 'package:my_life_graph/composition/focus_session_providers.dart'
+    show focusSessionControllerProvider;
+import 'package:my_life_graph/features/focus/application/focus_session_controller.dart'
+    show FocusSessionLaunch;
 import 'package:my_life_graph/features/auth/application/profile_local_date_source.dart';
 import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/core/config/app_config.dart';
@@ -256,6 +260,53 @@ void main() {
     expect(find.byKey(const ValueKey('focus-countdown')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+  for (final minutes in [25, null]) {
+    testWidgets('only the running clock rebuilds on tick, plan=$minutes',
+        (tester) async {
+      final start = DateTime.utc(2026, 8, 2, 10);
+      final source = _OpenEndFocusSource()
+        ..active = FocusSession(
+          id: 'clock',
+          status: FocusSessionStatus.active,
+          startedAt: start,
+          plannedMinutes: minutes,
+          updatedAt: start,
+        );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          appConfigProvider.overrideWithValue(_realConfig),
+          focusSessionPageDataSourceProvider.overrideWithValue(source),
+          profileLocalDateSourceProvider.overrideWithValue(
+            const SessionProfileLocalDateSource(session: null),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: FocusSessionPage())),
+      ));
+      await tester.pumpAndSettle();
+      final controller = ProviderScope.containerOf(
+        tester.element(find.byType(FocusSessionPage)),
+      ).read(focusSessionControllerProvider(const FocusSessionLaunch()).notifier);
+      final actions = find.byKey(const ValueKey('active-focus-actions'));
+      final before = tester.widget(actions);
+      final clock = find.byKey(const ValueKey('focus-countdown'));
+      for (final seconds in [1499, 1500, 1501]) {
+        controller.tick(start.add(Duration(seconds: seconds)));
+        await tester.pump();
+        expect(tester.widget(actions), same(before));
+        expect(tester.widget<Text>(clock).data, switch ((minutes, seconds)) {
+          (null, 1499) => '24:59',
+          (null, 1500) => '25:00',
+          (null, _) => '25:01',
+          (_, 1499) => '00:01',
+          (_, 1500) => '+00:00',
+          _ => '+00:01',
+        });
+      }
+      expect(find.text('Planned time reached'),
+          minutes == null ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
   for (final outcome in ['active', 'ended', 'error']) {
     testWidgets('resume keeps the timer visible until sync resolves: $outcome',
         (tester) async {
@@ -923,6 +974,22 @@ void main() {
       find.textContaining('does not add progress or preparation time'),
       findsOneWidget,
     );
+    final controller = ProviderScope.containerOf(
+      tester.element(find.byType(FocusSessionPage)),
+    ).read(focusSessionControllerProvider(const FocusSessionLaunch()).notifier);
+    final endLabel = find.textContaining('Reserved recovery ends at');
+    final before = tester.widget(endLabel);
+    final countdown = find.byKey(const ValueKey('recovery-countdown'));
+    for (final seconds in [61, 60, 59]) {
+      controller.tick(endsAt.subtract(Duration(seconds: seconds)));
+      await tester.pump();
+      expect(tester.widget<Text>(countdown).data, switch (seconds) {
+        61 => '01:01',
+        60 => '01:00',
+        _ => '00:59',
+      });
+      expect(tester.widget(endLabel), same(before));
+    }
     await tester.tap(find.byKey(const ValueKey('skip-recovery')));
     await tester.pumpAndSettle();
 

@@ -49,6 +49,10 @@ main page through the shared header action.
 
 ## Navigation And Surface
 
+For saved tasks and one-off commitments beyond the edit horizon, opening
+the date control clamps only the visible cursor. A cancelled selection keeps
+the original timestamp, even if the draft is then saved.
+
 The `Import calendar (.ics)` icon in the loaded page header opens the
 existing calendar-import screen, also available in Settings. It does not
 introduce Google synchronization or change import consent/data behavior.

@@ -34,11 +34,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
   );
 
-  static const menu = IconData(
-    0xe2f0,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-  );
 
   static const shieldOutlined = IconData(
     0xe40a,
@@ -87,12 +82,6 @@ class AppIcons {
 
   static const add = IconData(
     0xe3d4,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const addCircleOutline = IconData(
-    0xe3d6,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
@@ -191,18 +180,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
-  static const bookmark = IconData(
-    0xe0ea,
-    fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const bookmarkBorder = IconData(
-    0xe0ea,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
   static const calendarMonthOutlined = IconData(
     0xe7b4,
     fontFamily: 'PhosphorRegular',
@@ -287,12 +264,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
-  static const clear = IconData(
-    0xe4f6,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
   static const close = IconData(
     0xe4f6,
     fontFamily: 'PhosphorRegular',
@@ -353,18 +324,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
-  static const directionsWalk = IconData(
-    0xe73a,
-    fontFamily: 'PhosphorFill',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const directionsWalkOutlined = IconData(
-    0xe73a,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
   static const downloadOutlined = IconData(
     0xe20a,
     fontFamily: 'PhosphorRegular',
@@ -398,12 +357,6 @@ class AppIcons {
   static const errorOutline = IconData(
     0xe4e2,
     fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const event = IconData(
-    0xe10a,
-    fontFamily: 'PhosphorFill',
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
@@ -461,12 +414,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
-  static const fileOpenOutlined = IconData(
-    0xe256,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
   static const fitnessCenterOutlined = IconData(
     0xe0b6,
     fontFamily: 'PhosphorRegular',
@@ -486,12 +433,6 @@ class AppIcons {
     matchTextDirection: true,
   );
   static const history = IconData(
-    0xe1a0,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const historyOutlined = IconData(
     0xe1a0,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_flutter',
@@ -713,18 +654,6 @@ class AppIcons {
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
   );
-  static const restaurantOutlined = IconData(
-    0xe262,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const ruleOutlined = IconData(
-    0xeadc,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
   static const saveOutlined = IconData(
     0xe248,
     fontFamily: 'PhosphorRegular',
@@ -739,12 +668,6 @@ class AppIcons {
   );
   static const schoolOutlined = IconData(
     0xe62c,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const scienceOutlined = IconData(
-    0xe79e,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,
@@ -877,12 +800,6 @@ class AppIcons {
   );
   static const updateOutlined = IconData(
     0xe19e,
-    fontFamily: 'PhosphorRegular',
-    fontPackage: 'phosphor_flutter',
-    matchTextDirection: true,
-  );
-  static const uploadFileOutlined = IconData(
-    0xe4c0,
     fontFamily: 'PhosphorRegular',
     fontPackage: 'phosphor_flutter',
     matchTextDirection: true,

@@ -364,6 +364,40 @@ void main() {
   });
 
   group('HabitV1 weekly-target progress', () {
+    test('a long weekly streak scans each entry once and caps at 53', () {
+      final today = DateTime(2026, 12, 7);
+      final logs = [
+        for (var week = 0; week < 60; week++)
+          _CountingLog(habitAddCalendarDays(today, -7 * week)),
+      ];
+      final habit = _habit(
+        createdAt: DateTime(2025, 1, 1),
+        cadence: HabitCadence.weeklyTarget(1),
+        logs: logs,
+      );
+      final progress = habit.progressAt(today);
+      expect(progress.streak, 53);
+      expect(progress.completed, 1);
+      expect(logs.map((e) => e.reads), everyElement(1));
+    });
+
+    test('weekly history keeps distinct dates and the current last outcome', () {
+      final habit = _habit(
+        cadence: HabitCadence.weeklyTarget(1),
+        logs: [
+          _log(2026, 7, 6, HabitOutcome.completed),
+          _log(2026, 7, 6, HabitOutcome.skipped),
+          _log(2026, 7, 5, HabitOutcome.completed),
+          _log(2026, 7, 5, HabitOutcome.completed),
+        ],
+      );
+      final progress = habit.progressAt(DateTime(2026, 7, 7));
+      expect(progress.completed, 0);
+      expect(progress.skipped, 1);
+      expect(progress.open, 1);
+      expect(progress.streak, 2);
+    });
+
     test('counts completed dates, skips, and remaining target this ISO week',
         () {
       final habit = _habit(
@@ -814,6 +848,19 @@ HabitV1 _habit({
       metadata: metadata ?? const {},
       logs: logs,
     );
+
+class _CountingLog extends HabitLogEntry {
+  _CountingLog(DateTime date)
+      : super(entryDate: date, outcome: HabitOutcome.completed);
+
+  int reads = 0;
+
+  @override
+  DateTime get entryDate {
+    reads++;
+    return super.entryDate;
+  }
+}
 
 HabitLogEntry _log(
   int year,

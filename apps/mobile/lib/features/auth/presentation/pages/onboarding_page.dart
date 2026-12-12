@@ -11,6 +11,7 @@ import '../../../../composition/projection_refresh_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_date_picker.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../domain/app_session.dart';
 import '../../domain/intake_response.dart';
@@ -1246,7 +1247,7 @@ class _StudyDateButtons extends StatelessWidget {
   ) async {
     final now = DateTime.now();
     final initial = current ?? DateTime(now.year, now.month, now.day);
-    final selected = await showDatePicker(
+    final selected = await showAppDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(2000),
@@ -1552,13 +1553,11 @@ class _CommitmentEditors extends StatelessWidget {
     final upperBound = pickStart
         ? commitment.validUntil ?? DateTime(2100, 12, 31)
         : DateTime(2100, 12, 31);
-    var initialDate = (pickStart
+    final initialDate = (pickStart
             ? commitment.validFrom ?? commitment.validUntil
             : commitment.validUntil ?? commitment.validFrom) ??
         DateTime.now();
-    if (initialDate.isBefore(lowerBound)) initialDate = lowerBound;
-    if (initialDate.isAfter(upperBound)) initialDate = upperBound;
-    final selected = await showDatePicker(
+    final selected = await showAppDatePicker(
       context: context,
       initialDate: initialDate,
       firstDate: lowerBound,

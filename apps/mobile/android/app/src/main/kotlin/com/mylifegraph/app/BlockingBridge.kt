@@ -114,9 +114,12 @@ class BlockingBridge(private val activity: FlutterActivity) {
                         if (android.os.Build.VERSION.SDK_INT >= 33 &&
                             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
                             !activity.getSharedPreferences("mylifegraph_blocking_timer_ui", 0).getBoolean("asked", false) &&
-                            (0 until plans.plans().length()).any { plans.plans().getJSONObject(it).let { p ->
-                                p.optLong("untilEpochMs") > System.currentTimeMillis() || p.optInt("budgetMinutes") > 0
-                            } }) {
+                            plans.plans().let { saved ->
+                                (0 until saved.length()).any { index ->
+                                    val p = saved.getJSONObject(index)
+                                    p.optLong("untilEpochMs") > System.currentTimeMillis() || p.optInt("budgetMinutes") > 0
+                                }
+                            }) {
                             activity.getSharedPreferences("mylifegraph_blocking_timer_ui", 0).edit().putBoolean("asked", true).apply()
                             activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), TIMER_PERMISSION_REQUEST)
                         }
@@ -229,25 +232,29 @@ class BlockingBridge(private val activity: FlutterActivity) {
                 }
                 "cancelNfc" -> { cancelNfc("Scan cancelled."); result.success(null) }
                 "catalog" -> {
-                    val list = FocusProtectionManager(activity).listLaunchableApps()
                     worker.execute {
-                        val catalog = list.map { app ->
-                            val pkg = app.getValue("packageName")
-                            val icon = appIcon(pkg)
-                            val category = runCatching {
-                                if (android.os.Build.VERSION.SDK_INT < 26) return@runCatching "Other"
-                                when (activity.packageManager.getApplicationInfo(pkg, 0).category) {
-                                    android.content.pm.ApplicationInfo.CATEGORY_GAME -> "Games"
-                                    android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> "Social"
-                                    android.content.pm.ApplicationInfo.CATEGORY_VIDEO,
-                                    android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> "Entertainment"
-                                    android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Work"
-                                    else -> "Other"
-                                }
-                            }.getOrDefault("Other")
-                            app + mapOf("icon" to icon, "category" to category)
+                        // Launcher queries and label resolution are blocking too.
+                        // listLaunchableApps checks disclosure before any query.
+                        val catalog = runCatching {
+                            FocusProtectionManager(activity.applicationContext).listLaunchableApps().map { app ->
+                                val pkg = app.getValue("packageName")
+                                val icon = appIcon(pkg)
+                                val category = if (android.os.Build.VERSION.SDK_INT < 26) "Other" else runCatching {
+                                    when (activity.packageManager.getApplicationInfo(pkg, 0).category) {
+                                        android.content.pm.ApplicationInfo.CATEGORY_GAME -> "Games"
+                                        android.content.pm.ApplicationInfo.CATEGORY_SOCIAL -> "Social"
+                                        android.content.pm.ApplicationInfo.CATEGORY_VIDEO,
+                                        android.content.pm.ApplicationInfo.CATEGORY_AUDIO -> "Entertainment"
+                                        android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Work"
+                                        else -> "Other"
+                                    }
+                                }.getOrDefault("Other")
+                                app + mapOf("icon" to icon, "category" to category)
+                            }
                         }
-                        handler.post { if (!disposed) result.success(catalog) }
+                        handler.post {
+                            if (!disposed) catalog.fold(onSuccess = result::success, onFailure = { fail(result, it) })
+                        }
                     }
                 }
                 "insights" -> {

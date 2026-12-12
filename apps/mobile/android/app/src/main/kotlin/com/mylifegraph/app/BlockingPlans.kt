@@ -98,8 +98,11 @@ class BlockingPlans(private val context: Context) {
         commit(prefs.edit().putString("attempts", counts.toString()))
     }
     fun attempts(target: String): Pair<Long, Long> {
-        val item = settings("attempts").optJSONObject(target) ?: JSONObject()
-        return (if (item.optString("day") == day()) item.optLong("today") else 0) to item.optLong("total")
+        return attempts(settings("attempts"), target, day())
+    }
+    private fun attempts(counts: JSONObject, target: String, date: String): Pair<Long, Long> {
+        val item = counts.optJSONObject(target) ?: return 0L to 0L
+        return (if (item.optString("day") == date) item.optLong("today") else 0L) to item.optLong("total")
     }
     /** Meter foreground website seconds only; caller supplies elapsed time, not wall-clock time. */
     private var meteredSites: JSONObject? = null
@@ -175,17 +178,20 @@ class BlockingPlans(private val context: Context) {
     fun used(plan: JSONObject): Long {
         if (!usageGranted()) return 0
         val apps = strings(plan.getJSONArray("apps")).toSet()
-        var total = apps.sumOf { todayApps()[it] ?: 0 }
+        val usage = if (apps.isEmpty()) emptyMap() else todayApps()
+        var total = apps.sumOf { usage[it] ?: 0L }
         val sites = strings(plan.getJSONArray("sites"))
+        if (sites.isEmpty() || !websiteConsent()) return total
         val web = meteredSites ?: settings("web_usage")
+        val date = day()
         for (key in web.keys()) {
             val parts = key.split('|')
-            if (websiteConsent() && parts.size == 3 && parts[0] == day() && parts[1] !in apps &&
+            if (parts.size == 3 && parts[0] == date && parts[1] !in apps &&
                 sites.any { BlockingDomains.matches(parts[2], it) }) total += web.getLong(key)
         }
         return total
     }
-    private fun active(plan: JSONObject): Boolean {
+    private fun active(plan: JSONObject, measuredUsage: Long? = null): Boolean {
         val instant = now()
         val windows = plan.getJSONArray("windows")
         var windowActive = false
@@ -198,7 +204,7 @@ class BlockingPlans(private val context: Context) {
         return BlockingRulePolicy.active(plan.optBoolean("enabled", true), plan.optLong("pausedUntil"),
             instant, plan.optBoolean("always"), plan.optLong("untilEpochMs"), plan.optBoolean("focus"),
             legacy.readLease()?.isActive(instant) == true, windowActive, budget, usageGranted(),
-            if (budget > 0) used(plan) else 0)
+            if (budget > 0) measuredUsage ?: used(plan) else 0)
     }
     fun blocked(app: String?, host: String? = null): JSONObject? {
         val config = legacy.readConfiguration()
@@ -243,8 +249,9 @@ class BlockingPlans(private val context: Context) {
             val targetsAvailable = BlockingRulePolicy.hasEffectiveTargets(
                 strings(p.getJSONArray("apps")).count { it !in essential },
                 p.getJSONArray("sites").length(), websiteConsent())
-            p.put("active", config.enabled && config.blockSelectedApps && granted && targetsAvailable && active(p))
-                .put("usedMs", if (p.optInt("budgetMinutes") > 0) used(p) else 0)
+            val usedMs = if (p.optInt("budgetMinutes") > 0) used(p) else 0L
+            p.put("active", config.enabled && config.blockSelectedApps && granted && targetsAvailable && active(p, usedMs))
+                .put("usedMs", usedMs)
                 .put("tracking", config.enabled && config.blockSelectedApps && granted && targetsAvailable &&
                     p.optBoolean("enabled", true) && p.optLong("pausedUntil") <= now() && usageGranted() &&
                     p.optInt("budgetMinutes") > 0 && p.optLong("usedMs") < p.optInt("budgetMinutes") * 60000L)
@@ -255,7 +262,13 @@ class BlockingPlans(private val context: Context) {
             prefs.getLong("unlock_start", -1), prefs.getInt("unlock_boot", -2), boot(), SystemClock.elapsedRealtime())
         val counts = settings("attempts")
         var today = 0L; var total = 0L
-        for (key in counts.keys()) { val pair = attempts(key); today += pair.first; total += pair.second }
+        val date = day()
+        for (key in counts.keys()) {
+            val pair = attempts(counts, key, date)
+            today += pair.first
+            total += pair.second
+        }
+        val tags = nfcTags()
         return mapOf("contractVersion" to CONTRACT_VERSION, "revision" to prefs.getLong("revision", 0), "plans" to arrayMap(values),
             "strict" to jsonMap(s), "locked" to locked(), "remainingMs" to remaining,
             "unlockStarted" to unlockStarted(),
@@ -264,8 +277,8 @@ class BlockingPlans(private val context: Context) {
             "custom" to jsonMap(custom()), "websiteConsent" to websiteConsent(),
             "usageConsent" to usageConsent(), "usageGranted" to usageGranted(),
             "nfcAvailable" to (context.packageManager.hasSystemFeature("android.hardware.nfc")),
-            "nfcEnrolled" to nfcTags().isNotEmpty(),
-            "nfcTags" to nfcTags().map { mapOf("id" to it.id, "name" to it.name) },
+            "nfcEnrolled" to tags.isNotEmpty(),
+            "nfcTags" to tags.map { mapOf("id" to it.id, "name" to it.name) },
             "wifiReady" to currentWifi().isNotEmpty(),
             "attemptsToday" to today, "attemptsTotal" to total,
             "browsers" to BrowserAddressBars.adapters.keys.toList())

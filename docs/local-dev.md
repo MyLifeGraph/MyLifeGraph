@@ -1310,6 +1310,51 @@ Slow links use the runbook's finite size-aware asset deadline (2–10 minutes);
 API/response-header timeouts are 30 seconds. Timeout means no cleanup, not
 permission to skip fresh downloaded SHA-256 proof.
 
+### Small local Android test builds
+
+For regular local device tests use the debug-only launcher from the repository
+root. Keep the existing SDK 36 setup, ignored Android `local.properties`,
+and run `flutter pub get --enforce-lockfile` in `apps/mobile` on first setup
+and after dependency changes. Select a Java 21 home using `JAVA_HOME_21_X64`,
+an absolute directory on a single line in ignored `.tools/android-java-home.txt`,
+or `JAVA_HOME` (in that order).
+
+```bash
+npm run build:android:local                  # ARM64 phone
+npm run build:android:local -- x64           # x86_64 emulator
+npm run build:android:local -- arm64 --offline
+npm run android:emulator -- Pixel_10_Pro     # substitute an existing AVD name
+npm run build:storage                       # preview old Flutter test kernels
+npm run build:storage -- --apply             # recheck and remove eligible kernels
+```
+
+Both builds reuse the same debug paths. The most recent target wins. Use
+`apps/mobile/build/app/outputs/flutter-apk/app-debug.apk` on a matching CPU.
+The launcher uses local debug defaults, checks the packaged ABI, Flutter and
+speech libraries, and updates Flutter's device-install checksum. It does not
+install an APK, copy production defines or start a release. Use the normal
+Flutter commands for custom defines, other ABIs and universal verification.
+The temporary emulator command uses the Android SDK's `-read-only` and
+`-no-snapshot-save` flags. Changes in that session are disposable. Use
+Android Studio's usual launch for persistent data. No AVD is reset or removed.
+
+The local debug launcher reuses the installed pinned Gradle distribution when
+available, otherwise it runs the checked wrapper. The project Gradle home is
+`.tools/android-gradle`. Existing downloaded dependencies are exposed there
+through Gradle's read-only dependency cache. Gradle's normal maintenance can
+expire unused created resources after five days and unused build-cache entries
+after three days. These are age limits, not disk quotas. No shared cache
+settings are changed. Debug-only flags live in `scripts/local_debug.init.gradle`.
+Use an online first build if the wrapper or dependencies are missing.
+
+Successful local Android builds and the Flutter group of `verify:fast` preview
+and recheck generated variant kernels in `apps/mobile/build/test_cache/build`.
+Only regular, singly linked, hash-named tracked Dart kernels with the binary
+magic are eligible. The newest two and anything under one hour old stay.
+CI, no-cache runs and the release store are outside this policy.
+If a local writer lock is left behind after an interruption, check that its
+owner has exited before recovering that specific lock.
+
 ### Build-cache controls
 
 `npm run verify:web` reuses only a checksum-validated, credential-free debug
@@ -1318,6 +1363,14 @@ release build. `npm run verify:web -- --no-cache` bypasses both bundle reuse
 and Pub package reuse, building in a fresh temporary directory. On Windows,
 where Bash is unavailable, run `node scripts/web_build_cache.mjs --no-cache`
 with `FLUTTER_BIN` pointing to the installed Flutter launcher.
+
+After a successful cached local Web verification, retain the current and
+newest other validated debug entry in `.tools/ci-cache/web-debug`. Unknown
+and incomplete entries remain protected. A corrupt entry on the same key
+forces an isolated build without overwriting the questionable cache folder.
+Existing identical output files are left untouched. If `apps/mobile/build/web`
+contains unrelated outputs, inspect them before retrying. Never clear a mixed
+directory to make verification pass.
 
 GitHub's verification and automatic APK manual workflows expose `no_cache`.
 Repository variable `CI_NO_CACHE=true` also disables restore/save for all

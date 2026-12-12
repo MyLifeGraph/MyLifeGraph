@@ -52,7 +52,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/brand/
+    # Keep the full-resolution generator input out of every runtime bundle.
+    - assets/brand/app_brand_mark.svg
+    - assets/brand/app_icon_glass.png
     - assets/theme/
   fonts:
     - family: InstrumentSans

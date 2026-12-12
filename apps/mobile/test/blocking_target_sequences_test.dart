@@ -63,7 +63,9 @@ void main() {
           final viewport = t.getRect(find.byKey(const ValueKey('list')));
           final visible =
               source.where((id) {
-                final rect = t.getRect(find.byKey(ValueKey(id)));
+                final row = find.byKey(ValueKey(id));
+                if (row.evaluate().isEmpty) return false;
+                final rect = t.getRect(row);
                 return rect.top >= viewport.top &&
                     rect.bottom <= viewport.bottom;
               }).toList()..sort(
@@ -99,6 +101,7 @@ void main() {
         // selection callback. Neither may access disposed scroll/layout state.
         controller.jumpTo(0);
         await t.pumpAndSettle();
+        expect(controller.offset, closeTo(0, .5));
         final first = t
             .widget<BlockingTargetList>(find.byType(BlockingTargetList))
             .orderedIds

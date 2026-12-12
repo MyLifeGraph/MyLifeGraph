@@ -1,5 +1,20 @@
 # MyLifeGraph Mobile App
 
+## Date controls
+
+Setup, Planner and Deadline Plans share the Material date dialog, including
+year navigation and keyboard entry. Large text and short landscape layouts
+use compact calendar typography. Opening a date outside the editable range
+positions the picker at the nearest allowed day. Cancel preserves the draft.
+Morning and Evening retain their separate check-in calendar.
+
+## App blocking validation
+
+The Android plan editor reports per-plan app or website limits before sending
+a save. If usage access is missing, a retained daily budget can cover the
+original targets or a subset. Remove the budget or restore access to add new
+targets. Corrections stay in the same draft.
+
 ## No limit Focus
 
 Manual Focus supports `focus-open-end-v1` with a true elapsed stopwatch and manual
@@ -227,6 +242,10 @@ Writes, editors and active reordering suppress refresh; failed reads retain the
 previous data. Pulling does not reset a Strict unlock request or upload data.
 Switching the usage period clears the previous period's chart and app totals.
 A failed read for the newly selected period can be retried with Load usage.
+Repeated taps for the same period share one pending read. After 30 seconds the
+screen offers another attempt and ignores a late result from the old read.
+When a native update reports lost usage access, the screen discards old charts
+and pending results. Restoring access requires fresh measurements.
 Blocking Insights uses installed Android app icons in the unchanged leading
 slot. Missing/invalid icons retain the generic fallback; native PNGs are local,
 optional additive response fields, not a catalog upload or usage change.
@@ -1166,6 +1185,9 @@ push/back pages and nested scroll ownership remain unchanged. Reduced motion
 uses the shell's discrete swipe shortcut, without interactive sliding.
 Root-page transitions follow the same order in both directions, for navigation
 buttons and swipes: later tabs enter from the right, earlier tabs from the left.
+A direct button jump across multiple tabs slides the outgoing page next to
+the requested destination. Intermediate tabs stay unmounted. A second tap
+can supersede a pending slide without committing its temporary position.
 Auxiliary routes retain normal push/back behavior; reduced motion removes slides.
 While sliding and settling, pages retain the shared theme backdrop; the pager
 does not insert a solid background between Liquid Glass pages. PageView separates
@@ -1400,6 +1422,9 @@ data/window/scale, can show one measured dimension, and label missing values
 The shared 7/14/30/90-day choice is available in Compare, Top patterns, Trend
 overlay, Skillset and Matrix, including sparse data. Discovered is independent
 of that window and omits the control. Changing tabs preserves the selection.
+Trend overlay draws a single observation as a point. A line requires at
+least two observations for the same signal. The paired-day requirements
+for Compare and Top patterns are unchanged.
 Sport/Social contact questions appear directly at the end of Evening's
 context step, without a disclosure or extra section heading;
 `Study motivation (optional)` appears directly in Morning Check-in. All are

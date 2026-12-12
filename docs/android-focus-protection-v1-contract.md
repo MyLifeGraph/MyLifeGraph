@@ -146,7 +146,9 @@ channels remain unchanged. No cloud table, route, upload or analysis input is ad
 Plans hold id/name/icon, app/domain sets, enabled/paused state, up to twelve
 weekly windows, a timer, shared daily minute budget, Focus and Always selections.
 Rules combine with OR; overlapping plans also combine with OR. Editing,
-pausing or deleting one cannot clear another. Menus provide Details, Edit, Duplicate,
+pausing or deleting one cannot clear another. When duplicating a plan,
+the editor keeps complete graphemes within the existing name prefix limit
+before adding the copy suffix. Menus provide Details, Edit, Duplicate,
 Pause/Resume, ten-minute pause and confirmed Delete. Block now creates a
 normal plan with an initial one-hour timer; custom timers/budgets accept
 1–1440 minutes. Names are limited to sixty characters. Weekly windows retain
@@ -211,6 +213,13 @@ the Apps shortcut, selection count and Save above keyboard/navigation insets. Ch
 current theme's primary/on-primary contrast. Preset chips reflect whether all
 their installed apps are selected; tapping remains additive and never removes
 manual choices. Section changes and search preserve the draft; only Save persists it.
+The editor measures only newly added preset members when preserving the
+viewport. Repeating an already complete preset keeps the selection and scroll
+offset unchanged. Android's limits apply independently to apps and websites
+(500 each) and to the normalized host (253 characters). Validation leaves the
+draft editable. When usage access has been revoked, a retained budget can
+only cover previously saved targets. New ones require access or removing
+the budget. Android still rechecks the grant and revision on save.
 Missing categories are not guessed. Domains match exact host or subdomain boundaries;
 optional category suggestions never silently select websites. The editor snapshots
 selected targets first immediately after every selection, preserving the original
@@ -347,6 +356,16 @@ destruction; abrupt process death may lose the last unflushed interval.
 Returning to MyLifeGraph clears browser meter state. Attempts count blocking
 entries, not every redraw, with today/total counters.
 Usage charts display a range total from the returned daily measurements.
+Within one Insights visit, repeated requests for the current period share
+one pending read. A 30-second UI timeout allows retry. A late reply cannot
+replace a newer result or populate a different period. This deadline does
+not affect native enforcement or the daily budget. Every accepted native
+snapshot that reports lost usage access clears chart data, pending result
+eligibility and usage errors, even when received while switching tabs.
+Returning to a non-Discipline tab from system UI still refreshes protection
+and plan status. Animation frames outside Discipline do not repeat the tab's
+visibility command. Discipline continues to report movement and lifecycle
+changes to the native unlock guard.
 Today/Week additionally show each daily magnitude directly; enlarged text wraps
 dated values rather than shrinking them. Month keeps its thirty bars and
 individual accessible tooltips, with a compact total and peak scale instead of

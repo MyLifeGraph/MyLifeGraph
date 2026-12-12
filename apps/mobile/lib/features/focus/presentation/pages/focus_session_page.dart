@@ -118,7 +118,9 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(focusSessionControllerProvider(_launch));
+    final provider = focusSessionControllerProvider(_launch);
+    ref.watch(provider.select((state) => state.contentIdentity));
+    final state = ref.read(provider);
     return AppPage(
       title: 'Focus session',
       compactHeader: true,
@@ -144,7 +146,7 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
           _ActiveFocusCard(
             session: state.active!,
             target: state.targetFor(state.active!),
-            now: state.clockNow,
+            launch: _launch,
             isSaving: state.isSaving || state.isLoading,
             onFinish: _finish,
             onAbandon: _abandon,
@@ -182,7 +184,7 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
         ] else if (state.recoveryEndsAt?.isAfter(state.clockNow) == true)
           _RecoveryCard(
             endsAt: state.recoveryEndsAt!,
-            now: state.clockNow,
+            launch: _launch,
             onSkip: _controller.skipRecovery,
           )
         else ...[
@@ -1104,7 +1106,7 @@ class _ActiveFocusCard extends ConsumerWidget {
   const _ActiveFocusCard({
     required this.session,
     required this.target,
-    required this.now,
+    required this.launch,
     required this.isSaving,
     required this.onFinish,
     required this.onAbandon,
@@ -1112,7 +1114,7 @@ class _ActiveFocusCard extends ConsumerWidget {
 
   final FocusSession session;
   final FocusTargetOption? target;
-  final DateTime now;
+  final FocusSessionLaunch launch;
   final bool isSaving;
   final VoidCallback onFinish;
   final VoidCallback onAbandon;
@@ -1122,15 +1124,6 @@ class _ActiveFocusCard extends ConsumerWidget {
     final plannedEnd = session.plannedMinutes == null ? null : session.startedAt.add(
       Duration(minutes: session.plannedMinutes!),
     );
-    final elapsed = now.isAfter(session.startedAt)
-        ? now.difference(session.startedAt)
-        : Duration.zero;
-    final remaining = plannedEnd != null && plannedEnd.isAfter(now)
-        ? plannedEnd.difference(now)
-        : Duration.zero;
-    final progress = session.plannedMinutes == null ? 0.0 :
-        elapsed.inMilliseconds / Duration(minutes: session.plannedMinutes!).inMilliseconds;
-    final reachedPlan = plannedEnd != null && !plannedEnd.isAfter(now);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1176,30 +1169,12 @@ class _ActiveFocusCard extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.lg),
-          Semantics(
-            liveRegion: reachedPlan,
-            label: session.isOpenEnded ? '${_focusTimerText(elapsed)} focused' : reachedPlan
-                ? 'Planned focus time reached'
-                : '${_focusTimerText(remaining)} remaining',
-            child: Text(
-              session.isOpenEnded ? _focusTimerText(elapsed) : reachedPlan
-                  ? '+${_focusTimerText(now.difference(plannedEnd))}'
-                  : _focusTimerText(remaining),
-              key: const ValueKey('focus-countdown'),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          _FocusTimerDisplay(
+            launch: launch,
+            startedAt: session.startedAt,
+            plannedEnd: plannedEnd,
+            endLabel: plannedEnd == null ? null : 'Ends at ${_focusClock(ref, plannedEnd)}',
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            session.isOpenEnded ? 'Time focused' : reachedPlan
-                ? 'Planned time reached'
-                : 'Ends at ${_focusClock(ref, plannedEnd!)}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (!session.isOpenEnded) LinearProgressIndicator(value: progress.clamp(0, 1)),
           const SizedBox(height: AppSpacing.lg),
           Wrap(
             key: const ValueKey('active-focus-actions'),
@@ -1222,6 +1197,66 @@ class _ActiveFocusCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FocusTimerDisplay extends ConsumerWidget {
+  const _FocusTimerDisplay({
+    required this.launch,
+    required this.startedAt,
+    required this.plannedEnd,
+    required this.endLabel,
+  });
+
+  final FocusSessionLaunch launch;
+  final DateTime startedAt;
+  final DateTime? plannedEnd;
+  final String? endLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(
+      focusSessionControllerProvider(launch).select((s) => s.clockNow),
+    );
+    final end = plannedEnd;
+    final elapsed = now.isAfter(startedAt) ? now.difference(startedAt) : Duration.zero;
+    final reached = end != null && !end.isAfter(now);
+    final time = end == null
+        ? _focusTimerText(elapsed)
+        : reached
+        ? '+${_focusTimerText(now.difference(end))}'
+        : _focusTimerText(end.difference(now));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: reached,
+          label: end == null
+              ? '$time focused'
+              : reached
+              ? 'Planned focus time reached'
+              : '$time remaining',
+          child: Text(
+            time,
+            key: const ValueKey('focus-countdown'),
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          reached ? 'Planned time reached' : endLabel ?? 'Time focused',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (end != null)
+          LinearProgressIndicator(
+            value: (elapsed.inMilliseconds / end.difference(startedAt).inMilliseconds)
+                .clamp(0, 1),
+          ),
+      ],
     );
   }
 }
@@ -1451,19 +1486,16 @@ String _focusClock(
 class _RecoveryCard extends ConsumerWidget {
   const _RecoveryCard({
     required this.endsAt,
-    required this.now,
+    required this.launch,
     required this.onSkip,
   });
 
   final DateTime endsAt;
-  final DateTime now;
+  final FocusSessionLaunch launch;
   final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final remaining = endsAt.isAfter(now)
-        ? endsAt.difference(now)
-        : Duration.zero;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1488,16 +1520,24 @@ class _RecoveryCard extends ConsumerWidget {
             'This local countdown is not a focus session and does not add progress or preparation time.',
           ),
           const SizedBox(height: AppSpacing.lg),
-          Semantics(
-            liveRegion: true,
-            label: '${_focusTimerText(remaining)} recovery remaining',
-            child: Text(
-              _focusTimerText(remaining),
-              key: const ValueKey('recovery-countdown'),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          Consumer(
+            builder: (context, ref, _) {
+              final now = ref.watch(
+                focusSessionControllerProvider(launch).select((s) => s.clockNow),
+              );
+              final label = _focusTimerText(endsAt.difference(now));
+              return Semantics(
+                liveRegion: true,
+                label: '$label recovery remaining',
+                child: Text(
+                  label,
+                  key: const ValueKey('recovery-countdown'),
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.xs),
           Text('Reserved recovery ends at ${_focusClock(ref, endsAt)}'),

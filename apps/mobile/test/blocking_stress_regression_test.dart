@@ -18,8 +18,10 @@ import 'support/native_blocking_preview.dart';
 class _ConsentGateway extends UnsupportedFocusProtectionGateway {
   _ConsentGateway({this.activeLease = false});
   final bool activeLease;
+  Completer<void>? pending;
   @override
   Future<FocusProtectionStatus> readStatus() async {
+    if (pending case final gate?) await gate.future;
     final status = await super.readStatus();
     return FocusProtectionStatus(
       platformSupported: true,
@@ -117,13 +119,14 @@ Future<void> _pumpPage(
   WidgetTester tester,
   _Gateway gateway, {
   bool activeFocus = false,
+  _ConsentGateway? protection,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         blockingGatewayProvider.overrideWithValue(gateway),
         focusProtectionGatewayProvider.overrideWithValue(
-          _ConsentGateway(activeLease: activeFocus),
+          protection ?? _ConsentGateway(activeLease: activeFocus),
         ),
       ],
       child: MaterialApp(
@@ -175,6 +178,58 @@ Future<void> _retainedEditor(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(stubNativeBlockingPreview);
+  testWidgets('non-Discipline animation does not replay native visibility', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    await _pumpPage(tester, gateway);
+    for (final tab in ['Insights', 'Customize', 'Plans']) {
+      gateway.calls.clear();
+      await tester.tap(find.widgetWithText(TextButton, tab).last);
+      await tester.pumpAndSettle();
+      expect(gateway.calls, ['strictVisibility'], reason: tab);
+      expect(gateway.arguments.last['visible'], isFalse);
+    }
+    await tester.tap(find.widgetWithText(TextButton, 'Discipline').last);
+    await tester.pumpAndSettle();
+    expect(gateway.arguments.last['visible'], isTrue);
+    await _openInsights(tester);
+    expect(gateway.arguments.last['visible'], isFalse);
+  });
+
+  testWidgets('shade return on Plans refreshes status only once', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    await _pumpPage(tester, gateway);
+    gateway.calls.clear();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(gateway.calls, ['status']);
+  });
+
+  testWidgets('stale resume does not start another status read after pause', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    final protection = _ConsentGateway();
+    await _pumpPage(tester, gateway, protection: protection);
+    gateway.calls.clear();
+    protection.pending = Completer<void>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    protection.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(gateway.calls, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(gateway.calls, ['status']);
+  });
+
   testWidgets('active Focus plan tap explains lock without fallback overview', (
     tester,
   ) async {
@@ -291,6 +346,47 @@ void main() {
     },
   );
 
+  testWidgets('repeated taps share one pending usage read and allow retry', (
+    tester,
+  ) async {
+    final gateway = _Gateway(delayInsights: true);
+    await _pumpPage(tester, gateway);
+    await _openInsights(tester);
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Week'));
+      await tester.pump();
+    }
+    expect(gateway.reads, hasLength(1));
+    gateway.reads.single.$2.completeError(StateError('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Load usage'));
+    await tester.pump();
+    expect(gateway.reads, hasLength(2));
+    gateway.reads.last.$2.complete(_usage(7));
+    await tester.pumpAndSettle();
+    expect(find.text('Time spent'), findsOneWidget);
+  });
+
+  testWidgets('a stalled usage read releases retry and ignores late data', (
+    tester,
+  ) async {
+    final gateway = _Gateway(delayInsights: true);
+    await _pumpPage(tester, gateway);
+    await _openInsights(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('Usage unavailable. Try again.'), findsOneWidget);
+    await tester.tap(find.text('Load usage'));
+    await tester.pump();
+    expect(gateway.reads, hasLength(2));
+    gateway.reads.last.$2.complete(_usage(7));
+    await tester.pumpAndSettle();
+    gateway.reads.first.$2.complete(_usage(30));
+    await tester.pumpAndSettle();
+    expect(find.text('Range 7'), findsOneWidget);
+    expect(find.text('Range 30'), findsNothing);
+  });
+
   for (final staleFailure in [false, true]) {
     testWidgets(
       'new usage range survives stale ${staleFailure ? 'failure' : 'success'}',
@@ -352,6 +448,31 @@ void main() {
       expect(find.textContaining('Month unavailable'), findsNothing);
     },
   );
+
+  testWidgets('restoring access cannot bring back pre-revocation usage', (
+    tester,
+  ) async {
+    final gateway = _Gateway(delayInsights: true);
+    await _pumpPage(tester, gateway);
+    await _openInsights(tester);
+    gateway.reads.single.$2.complete(_usage(7));
+    await tester.pumpAndSettle();
+    expect(find.text('Range 7'), findsOneWidget);
+
+    gateway.state = {...snapshot(), 'usageGranted': false};
+    await tester.tap(find.widgetWithText(TextButton, 'Plans'));
+    await tester.pumpAndSettle();
+    gateway.state = snapshot();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await _openInsights(tester);
+    expect(gateway.reads, hasLength(2));
+    expect(find.text('Range 7'), findsNothing);
+    gateway.reads.last.$2.complete(_usage(7));
+    await tester.pumpAndSettle();
+    expect(find.text('Range 7'), findsOneWidget);
+  });
 
   testWidgets('usage request cannot invalidate pending status refresh', (
     tester,

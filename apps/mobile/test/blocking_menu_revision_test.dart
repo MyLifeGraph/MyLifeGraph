@@ -78,6 +78,21 @@ Future<void> _resume(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Duplicate keeps complete emoji at the name boundary', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    final prefix = 'a' * 52;
+    final original = '$prefix🏃‍♂️';
+    gateway.plans = [gateway.plans.single.copyWith(name: original)];
+    await _openMenu(tester, gateway);
+    await tester.tap(find.text('Duplicate'));
+    await tester.pumpAndSettle();
+    expect(gateway.plans.first.name, original);
+    expect(gateway.plans.last.name, '$prefix copy');
+    expect(gateway.plans.last.apps, {'old.app'});
+  });
+
   for (final action in ['Pause', 'Pause 10m', 'Duplicate']) {
     testWidgets(
       '$action preserves current fields after refresh under open menu',

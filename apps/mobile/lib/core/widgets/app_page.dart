@@ -7,6 +7,20 @@ import '../theme/app_icons.dart';
 import '../theme/app_liquid_glass.dart';
 import 'app_page_header_actions_scope.dart';
 
+double _singleLineWidth(BuildContext context, InlineSpan title) {
+  final painter = TextPainter(
+    text: title,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  );
+  try {
+    return (painter..layout()).width;
+  } finally {
+    painter.dispose();
+  }
+}
+
 class AppPage extends StatelessWidget {
   const AppPage({
     required this.title,
@@ -31,6 +45,7 @@ class AppPage extends StatelessWidget {
   final List<Widget>? actions;
   final bool compactHeader;
   final Widget? bottomPanel;
+
   /// Opt-in bounded content below a fixed header; ordinary pages still scroll.
   final Widget? viewportBody;
   final bool outlineBody;
@@ -38,6 +53,7 @@ class AppPage extends StatelessWidget {
   final String? backFallback;
   final bool showBackForFallback;
   final double maxWidth;
+
   /// Read-only pull refresh for the ordinary page scroller. Viewport-body
   /// pages wrap their own primary scroller to keep fixed controls in place.
   final Future<void> Function()? onRefresh;
@@ -54,78 +70,38 @@ class AppPage extends StatelessWidget {
           };
           final desktopShell = MediaQuery.sizeOf(context).width >= 1100;
           final bottomPadding = desktopShell ? AppSpacing.xxl : 116.0;
-          final pageTitleStyle = constraints.maxWidth >= 900
-              ? Theme.of(context).textTheme.headlineLarge
-              : Theme.of(context).textTheme.headlineMedium;
-          final scaledBodySize = MediaQuery.textScalerOf(context).scale(16);
-          final stackHeaderActions =
-              constraints.maxWidth < 600 || scaledBodySize >= 24;
-          // Query this route, not the navigator's top route. A Settings push
-          // must not insert Back into the still-mounted page underneath it.
-          final showBack = (ModalRoute.canPopOf(context) ?? false) ||
-              (backFallback != null && showBackForFallback);
-
-          final headerWidth = (constraints.maxWidth - horizontalPadding * 2)
-              .clamp(0.0, maxWidth);
-          final titleMeasure = TextPainter(
-            text: TextSpan(text: title, style: pageTitleStyle),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: 1,
-          )..layout();
-          final sharesTitleRow = compactHeader
-              ? scaledBodySize < 24
-              : !stackHeaderActions;
-          final menuWidth = sharesTitleRow
-              ? headerWidth - titleMeasure.width - AppSpacing.sm -
-                  (showBack ? 52 : 0)
-              : headerWidth;
-          titleMeasure.dispose();
-
-          final header = Padding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  compactHeader ? AppSpacing.md : AppSpacing.lg,
-                  horizontalPadding,
-                  compactHeader ? 0 : AppSpacing.sm,
-                ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: AppPageHeaderActionsScope(
-                        maxWidth: menuWidth.clamp(
-                          48.0,
-                          headerWidth.clamp(48.0, double.infinity),
-                        ),
-                        child: _AppPageHeader(
-                          title: title,
-                          subtitle: subtitle,
-                          titleStyle: pageTitleStyle,
-                          showBack: showBack,
-                          backFallback: backFallback,
-                          stackActions: stackHeaderActions,
-                          actions: actions,
-                          compact: compactHeader,
-                        ),
+          final header = _buildHeader(
+            context,
+            constraints.maxWidth,
+            horizontalPadding,
+          );
+          if (viewportBody != null) {
+            return Column(
+              children: [
+                header,
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      AppSpacing.md,
+                      horizontalPadding,
+                      desktopShell ? AppSpacing.md : AppSpacing.xl,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: viewportBody,
                       ),
                     ),
                   ),
-              );
-          if (viewportBody != null) {
-            return Column(children: [
-              header,
-              Expanded(child: Padding(
-                padding: EdgeInsets.fromLTRB(horizontalPadding, AppSpacing.md,
-                    horizontalPadding, desktopShell ? AppSpacing.md : AppSpacing.xl),
-                child: Center(child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: viewportBody,
-                )),
-              )),
-            ]);
+                ),
+              ],
+            );
           }
           final scrollView = CustomScrollView(
-            physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
+            physics: onRefresh == null
+                ? null
+                : const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: header),
               SliverPadding(
@@ -149,10 +125,9 @@ class AppPage extends StatelessWidget {
               ),
             ],
           );
-          final refreshable = onRefresh == null ? scrollView : RefreshIndicator(
-            onRefresh: onRefresh!,
-            child: scrollView,
-          );
+          final refreshable = onRefresh == null
+              ? scrollView
+              : RefreshIndicator(onRefresh: onRefresh!, child: scrollView);
           if (bottomPanel == null) return refreshable;
           final body = Column(
             children: [
@@ -164,7 +139,9 @@ class AppPage extends StatelessWidget {
                 child: SingleChildScrollView(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      horizontalPadding, AppSpacing.sm, horizontalPadding,
+                      horizontalPadding,
+                      AppSpacing.sm,
+                      horizontalPadding,
                       desktopShell ? AppSpacing.md : AppSpacing.xl,
                     ),
                     child: Center(
@@ -183,26 +160,26 @@ class AppPage extends StatelessWidget {
             anchor: outlineStartKey,
             body: body,
             outlineBuilder: (top) => Positioned.fill(
-                top: top,
-                bottom: desktopShell ? AppSpacing.sm : AppSpacing.lg,
-                child: IgnorePointer(
-                  child: Center(
-                    child: Container(
-                      key: const Key('app-page-body-outline'),
-                      width: maxWidth + AppSpacing.md,
-                      margin: EdgeInsets.symmetric(
-                        horizontal: horizontalPadding - AppSpacing.sm,
+              top: top,
+              bottom: desktopShell ? AppSpacing.sm : AppSpacing.lg,
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    key: const Key('app-page-body-outline'),
+                    width: maxWidth + AppSpacing.md,
+                    margin: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding - AppSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.outlineVariant,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                      ),
+                      borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
                   ),
                 ),
               ),
+            ),
           );
         },
       ),
@@ -212,10 +189,71 @@ class AppPage extends StatelessWidget {
     return Theme.of(context).extension<AppLiquidGlass>() == null
         ? content
         : DecoratedBox(
-      key: const ValueKey('liquid-glass-page-background'),
-      decoration: const BoxDecoration(gradient: AppLiquidGlass.backdrop),
+            key: const ValueKey('liquid-glass-page-background'),
+            decoration: const BoxDecoration(gradient: AppLiquidGlass.backdrop),
             child: LiquidGlassLightAccents(child: content),
           );
+  }
+
+  Widget _buildHeader(
+    BuildContext context,
+    double width,
+    double horizontalPadding,
+  ) {
+    final pageTitleStyle = width >= 900
+        ? Theme.of(context).textTheme.headlineLarge
+        : Theme.of(context).textTheme.headlineMedium;
+    final scaledBodySize = MediaQuery.textScalerOf(context).scale(16);
+    final stackHeaderActions = width < 600 || scaledBodySize >= 24;
+    // Query this route, not the navigator's top route. A Settings push
+    // must not insert Back into the still-mounted page underneath it.
+    final showBack =
+        (ModalRoute.canPopOf(context) ?? false) ||
+        (backFallback != null && showBackForFallback);
+
+    final headerWidth = (width - horizontalPadding * 2).clamp(0.0, maxWidth);
+    final sharesTitleRow = compactHeader
+        ? scaledBodySize < 24
+        : !stackHeaderActions;
+    var menuWidth = headerWidth;
+    if (sharesTitleRow && (actions?.isNotEmpty ?? false)) {
+      final titleWidth = _singleLineWidth(
+        context,
+        TextSpan(text: title, style: pageTitleStyle),
+      );
+      menuWidth =
+          headerWidth - titleWidth - AppSpacing.sm - (showBack ? 52 : 0);
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        horizontalPadding,
+        compactHeader ? AppSpacing.md : AppSpacing.lg,
+        horizontalPadding,
+        compactHeader ? 0 : AppSpacing.sm,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: AppPageHeaderActionsScope(
+            maxWidth: menuWidth.clamp(
+              48.0,
+              headerWidth.clamp(48.0, double.infinity),
+            ),
+            child: _AppPageHeader(
+              title: title,
+              subtitle: subtitle,
+              titleStyle: pageTitleStyle,
+              showBack: showBack,
+              backFallback: backFallback,
+              stackActions: stackHeaderActions,
+              actions: actions,
+              compact: compactHeader,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -246,12 +284,14 @@ class _AnchoredOutlineState extends State<_AnchoredOutline> {
       _measurementScheduled = false;
       if (!mounted) return;
       final body = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
-      final anchor = widget.anchor?.currentContext?.findRenderObject() as RenderBox?;
+      final anchor =
+          widget.anchor?.currentContext?.findRenderObject() as RenderBox?;
       if (body == null || !body.hasSize) return;
       final top = anchor == null || !anchor.hasSize
           ? AppSpacing.xs
-          : (anchor.localToGlobal(Offset.zero, ancestor: body).dy - AppSpacing.sm)
-              .clamp(0.0, body.size.height);
+          : (anchor.localToGlobal(Offset.zero, ancestor: body).dy -
+                    AppSpacing.sm)
+                .clamp(0.0, body.size.height);
       if (_top != top) setState(() => _top = top);
     });
   }
@@ -269,10 +309,7 @@ class _AnchoredOutlineState extends State<_AnchoredOutline> {
       },
       child: Stack(
         key: _bodyKey,
-        children: [
-          widget.body,
-          if (_top != null) widget.outlineBuilder(_top!),
-        ],
+        children: [widget.body, if (_top != null) widget.outlineBuilder(_top!)],
       ),
     );
   }
@@ -394,51 +431,48 @@ class AppPageHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
     final inheritedWidth = AppPageHeaderActionsScope.maxWidthOf(context);
-    return LayoutBuilder(builder: (context, constraints) {
-      var available = inheritedWidth ?? constraints.maxWidth;
-      // Loaded Today/Insights headings do not go through AppPage's string title.
-      // Reserve their actual glyph width too, without changing the title layout.
-      if (inheritedWidth == null && !largeText && title is Text) {
-        final text = title as Text;
-        final painter = TextPainter(
-          text: text.textSpan ??
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var available = inheritedWidth ?? constraints.maxWidth;
+        // Loaded Today/Insights headings do not go through AppPage's string title.
+        // Reserve their actual glyph width too, without changing the title layout.
+        if (inheritedWidth == null && !largeText && title is Text) {
+          final text = title as Text;
+          final span =
+              text.textSpan ??
               TextSpan(
                 text: text.data,
                 style: DefaultTextStyle.of(context).style.merge(text.style),
+              );
+          available -= _singleLineWidth(context, span) + AppSpacing.sm;
+        }
+        final scopedActions = AppPageHeaderActionsScope(
+          maxWidth: available.clamp(48.0, double.infinity),
+          child: actions,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (largeText) ...[
+              Align(alignment: Alignment.topRight, child: scopedActions),
+              const SizedBox(height: AppSpacing.xs),
+              title,
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: AppSpacing.xs),
+                  scopedActions,
+                ],
               ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        )..layout();
-        available -= painter.width + AppSpacing.sm;
-        painter.dispose();
-      }
-      final scopedActions = AppPageHeaderActionsScope(
-        maxWidth: available.clamp(48.0, double.infinity),
-        child: actions,
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (largeText) ...[
-            Align(alignment: Alignment.topRight, child: scopedActions),
-            const SizedBox(height: AppSpacing.xs),
-            title,
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: title),
-                const SizedBox(width: AppSpacing.xs),
-                scopedActions,
-              ],
-            ),
-          if (subtitle != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            subtitle!,
+            if (subtitle != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              subtitle!,
+            ],
           ],
-        ],
-      );
-    });
+        );
+      },
+    );
   }
 }

@@ -10,6 +10,7 @@ import 'package:my_life_graph/features/auth/application/profile_local_date_sourc
 import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import 'package:my_life_graph/features/quick_action/domain/quick_check_in.dart';
+import 'package:my_life_graph/features/quick_action/presentation/pages/capture_edit_context.dart';
 import 'package:my_life_graph/features/quick_action/presentation/pages/morning_calibration_page.dart';
 import 'package:my_life_graph/features/quick_action/presentation/widgets/daily_capture_controls.dart';
 import 'package:my_life_graph/features/quick_action/presentation/widgets/capture_date_picker.dart';
@@ -18,6 +19,57 @@ import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'support/ui_catalog_capture.dart';
 
 void main() {
+  group('shared Morning and Evening sleep prefill', () {
+    final day = DateTime(2026, 3, 30);
+    final earlier = EveningShutdownDraft.empty(DateTime(2026, 3, 28));
+    final yesterday = EveningShutdownDraft.empty(DateTime(2026, 3, 29));
+    final previous = DailyCaptureEntry(
+      entryDate: yesterday.entryDate,
+      evening: yesterday,
+    );
+
+    test('today uses an earlier plan, even across a gap', () async {
+      final store = _MorningStore(initial: previous, sleepPlan: earlier);
+      expect(await loadPriorSleepPlan(store, day, () => '2026-03-30'), earlier);
+      expect(store.attempts, isEmpty);
+    });
+
+    test('past dates and a midnight transition use the prior local day', () async {
+      final store = _MorningStore(initial: previous, sleepPlan: earlier);
+      expect(await loadPriorSleepPlan(store, day, () => '2026-04-01'), yesterday);
+      final dates = ['2026-03-30', '2026-03-31'].iterator;
+      expect(await loadPriorSleepPlan(store, day, () {
+        expect(dates.moveNext(), isTrue);
+        return dates.current;
+      }), yesterday);
+    });
+
+    test('never prefills from the edited day or a future evening', () async {
+      for (final date in [day, DateTime(2026, 3, 31)]) {
+        final store = _MorningStore(
+          initial: previous,
+          sleepPlan: EveningShutdownDraft.empty(date),
+        );
+        expect(await loadPriorSleepPlan(store, day, () => '2026-03-30'), yesterday);
+      }
+    });
+  });
+
+  testWidgets('typing updates the morning note without rebuilding the flow', (tester) async {
+    await _pumpPage(tester, _MorningStore());
+    await _tapVisible(tester, find.text('Next'));
+    final note = find.byType(TextField);
+    final flow = find.byType(CaptureFlowScaffold);
+    await tester.enterText(note, 'A');
+    await tester.pumpAndSettle();
+    final edited = tester.widget<CaptureFlowScaffold>(flow);
+    expect(edited.hasUnsavedChanges, isTrue);
+    await tester.enterText(note, 'AB');
+    await tester.pumpAndSettle();
+    expect(find.text('2/500'), findsOneWidget);
+    expect(tester.widget(flow), same(edited));
+  });
+
   testWidgets(
     'Morning conflict retains draft and requests review instead of retry',
     (tester) async {

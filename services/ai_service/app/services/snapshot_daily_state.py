@@ -6,6 +6,10 @@ from math import isfinite
 from typing import Any, Literal
 
 from app.contracts.daily_capture_v4 import (
+    DAY_SHAPES,
+    FOCUS_BANDS,
+    STRESS_CONTROLLABILITY,
+    STRESS_SOURCES,
     parse_daily_capture_sleep_episode,
     parse_daily_capture_sleep_plan,
 )
@@ -437,10 +441,10 @@ def _parse_v2_capture(
             else:
                 values[field] = value
         stress = values.get("stress_intensity")
-        source = _enum_value(raw.get("stress_source"), _STRESS_SOURCES)
+        source = _enum_value(raw.get("stress_source"), STRESS_SOURCES)
         controllability = _enum_value(
             raw.get("stress_controllability"),
-            _STRESS_CONTROLLABILITY,
+            STRESS_CONTROLLABILITY,
         )
         if "stress_source" in raw and source is None:
             _append_issue(issues, "evening.invalid_stress_source")
@@ -455,7 +459,7 @@ def _parse_v2_capture(
             values["stress_controllability"] = controllability
 
         if "focus_band" in raw:
-            focus_band = _enum_value(raw.get("focus_band"), _FOCUS_BANDS)
+            focus_band = _enum_value(raw.get("focus_band"), FOCUS_BANDS)
             if focus_band is None:
                 _append_issue(issues, "evening.invalid_focus_band")
             else:
@@ -506,7 +510,7 @@ def _parse_v2_capture(
         if branch_version != "daily-capture-v5":
             required["day_shape"] = _enum_value(
                 raw.get("day_shape"),
-                _DAY_SHAPES,
+                DAY_SHAPES,
             )
         for field, value in required.items():
             if value is None:
@@ -1544,16 +1548,6 @@ def _sleep_target_minutes(value: Any) -> int | None:
     return minutes
 
 
-def _is_sleep_clock(value: Any) -> bool:
-    if not isinstance(value, str) or len(value) != 5:
-        return False
-    try:
-        parsed = datetime.strptime(value, "%H:%M")
-    except ValueError:
-        return False
-    return parsed.strftime("%H:%M") == value
-
-
 def _enum_value(value: Any, allowed: frozenset[str]) -> str | None:
     return value if isinstance(value, str) and value in allowed else None
 
@@ -1585,26 +1579,4 @@ def _as_float(value: Any) -> float | None:
     return numeric if isfinite(numeric) else None
 
 
-_STRESS_SOURCES = frozenset(
-    {
-        "workload",
-        "avoidable_pressure",
-        "private_emotional",
-        "physical_recovery",
-        "external_environment",
-    },
-)
-_STRESS_CONTROLLABILITY = frozenset(
-    {"hardly_controllable", "partly_controllable", "mostly_controllable"},
-)
-_FOCUS_BANDS = frozenset(
-    {
-        "none",
-        "under_30_minutes",
-        "30_to_60_minutes",
-        "1_to_2_hours",
-        "over_2_hours",
-    },
-)
-_DAY_SHAPES = frozenset({"normal", "constrained", "flexible"})
 _STRESS_LABELS = frozenset({"low", "medium", "high"})

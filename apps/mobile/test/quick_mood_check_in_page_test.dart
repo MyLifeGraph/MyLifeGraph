@@ -29,6 +29,29 @@ import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'support/ui_catalog_capture.dart';
 
 void main() {
+  testWidgets('typing and cursor changes keep the evening flow mounted without rebuilding', (tester) async {
+    await _pumpEveningPage(tester, _RecordingCaptureStore());
+    await _completeEveningDraft(tester);
+    final flow = find.byType(CaptureFlowScaffold);
+    final reflection = _textFieldWithLabel('Reflection (optional)');
+    final blocker = _textFieldWithLabel('Specific blocker (optional)');
+    await tester.enterText(reflection, 'A');
+    await tester.pumpAndSettle();
+    final edited = tester.widget<CaptureFlowScaffold>(flow);
+    expect(edited.hasUnsavedChanges, isTrue);
+    await tester.enterText(reflection, 'AB');
+    await tester.pumpAndSettle();
+    expect(find.text('2/500'), findsOneWidget);
+    expect(tester.widget(flow), same(edited));
+    await tester.enterText(blocker, 'ABC');
+    await tester.pumpAndSettle();
+    expect(find.text('3/240'), findsOneWidget);
+    tester.widget<TextField>(blocker).controller!.selection =
+        const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+    expect(tester.widget(flow), same(edited));
+  });
+
   testWidgets(
     'Evening conflict retains notes and requests review instead of retry',
     (tester) async {

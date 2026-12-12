@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from math import isfinite
 from typing import Literal
 from app.contracts.skillset_capture import valid_skillset_signals
 
@@ -116,40 +115,7 @@ def validate_daily_capture_v4_branch(
         if branch == "morning"
         else parse_daily_capture_v4_sleep_plan(raw, row_date=row_date)
     )
-    issues.extend(parsed.issues)
-
-    integer_fields = (
-        (
-            "sleep_quality",
-            "current_energy",
-            "estimated_sleep_minutes",
-            "sleep_target_minutes",
-        )
-        if branch == "morning"
-        else ("mood", "energy", "stress_intensity", "sleep_target_minutes")
-    )
-    for field in integer_fields:
-        if field in raw and type(raw[field]) is not int:
-            issues.append(f"{branch}.invalid_{field}")
-    if type(raw.get("captured_at")) is not str:
-        issues.append(f"{branch}.invalid_captured_at")
-
-    if branch == "evening":
-        focus_band = raw.get("focus_band")
-        if focus_band is not None and focus_band not in _FOCUS_BANDS:
-            issues.append("evening.invalid_focus_band")
-        for field, maximum in (
-            ("tomorrow_priority", 160),
-            ("reflection_note", 1_000),
-            ("specific_blocker", 280),
-        ):
-            if (
-                field in raw
-                and _optional_bounded_text(raw[field], maximum=maximum) is None
-            ):
-                issues.append(f"evening.invalid_{field}")
-
-    return tuple(_dedupe(issues))
+    return _validate_common_fields(raw, branch, issues, parsed)
 
 
 def validate_daily_capture_branch(
@@ -208,7 +174,18 @@ def validate_daily_capture_branch(
             container_version=version,
         )
     )
+    return _validate_common_fields(raw, branch, issues, parsed)
+
+
+def _validate_common_fields(
+    raw: dict[str, object],
+    branch: DailyCaptureV4Branch,
+    issues: list[str],
+    parsed: DailyCaptureV4ParseResult,
+) -> tuple[str, ...]:
+    """Append V4/V5 field errors after version-specific issues in wire order."""
     issues.extend(parsed.issues)
+
     integer_fields = (
         (
             "sleep_quality",
@@ -224,20 +201,19 @@ def validate_daily_capture_branch(
             issues.append(f"{branch}.invalid_{field}")
     if type(raw.get("captured_at")) is not str:
         issues.append(f"{branch}.invalid_captured_at")
+
     if branch == "evening":
         focus_band = raw.get("focus_band")
-        if focus_band is not None and focus_band not in _FOCUS_BANDS:
+        if focus_band is not None and not _is_choice(focus_band, FOCUS_BANDS):
             issues.append("evening.invalid_focus_band")
         for field, maximum in (
             ("tomorrow_priority", 160),
             ("reflection_note", 1_000),
             ("specific_blocker", 280),
         ):
-            if (
-                field in raw
-                and _optional_bounded_text(raw[field], maximum=maximum) is None
-            ):
+            if field in raw and _bounded_string(raw[field], maximum=maximum) is None:
                 issues.append(f"evening.invalid_{field}")
+
     return tuple(_dedupe(issues))
 
 
@@ -309,20 +285,15 @@ def _parse_sleep_plan(
         issues.append("evening.invalid_stress_intensity")
     source = raw.get("stress_source")
     controllability = raw.get("stress_controllability")
-    if (
-        stress is not None
-        and stress >= 5
-        and (
-            source not in _STRESS_SOURCES
-            or controllability not in _STRESS_CONTROLLABILITY
-        )
-    ):
+    valid_source = _is_choice(source, STRESS_SOURCES)
+    valid_control = _is_choice(controllability, STRESS_CONTROLLABILITY)
+    if stress is not None and stress >= 5 and not (valid_source and valid_control):
         issues.append("evening.missing_stress_context")
     if (source is None) != (controllability is None):
         issues.append("evening.incomplete_stress_context")
-    if source is not None and source not in _STRESS_SOURCES:
+    if source is not None and not valid_source:
         issues.append("evening.invalid_stress_source")
-    if controllability is not None and controllability not in _STRESS_CONTROLLABILITY:
+    if controllability is not None and not valid_control:
         issues.append("evening.invalid_stress_controllability")
     expected_label = _stress_label(stress) if stress is not None else None
     if raw.get("stress_intensity_label") != expected_label:
@@ -449,7 +420,7 @@ def _parse_sleep_episode(
         issues.append("morning.invalid_sleep_quality")
     if current_energy is None:
         issues.append("morning.invalid_current_energy")
-    if version == "daily-capture-v4" and day_shape not in _DAY_SHAPES:
+    if version == "daily-capture-v4" and not _is_choice(day_shape, DAY_SHAPES):
         issues.append("morning.invalid_day_shape")
     if version == DAILY_CAPTURE_CONTRACT_VERSION and "day_shape" in raw:
         issues.append("morning.unexpected_fields")
@@ -579,17 +550,18 @@ def _aware_datetime(value: object) -> datetime | None:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
-    return parsed.astimezone(UTC)
+    try:
+        return parsed.astimezone(UTC)
+    except OverflowError:
+        # A local timestamp at the edge of datetime's range may be outside it in UTC.
+        return None
+
+
+def _is_choice(value: object, choices: frozenset[str]) -> bool:
+    return isinstance(value, str) and value in choices
 
 
 def _bounded_string(value: object, *, maximum: int) -> str | None:
-    if not isinstance(value, str):
-        return None
-    clean = value.strip()
-    return clean if clean and len(clean) <= maximum else None
-
-
-def _optional_bounded_text(value: object, *, maximum: int) -> str | None:
     if not isinstance(value, str):
         return None
     clean = value.strip()
@@ -604,18 +576,15 @@ def _whole_number(
 ) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    numeric = float(value)
-    if not isfinite(numeric) or not numeric.is_integer():
+    if not minimum <= value <= maximum:
         return None
-    integer = int(numeric)
-    return integer if minimum <= integer <= maximum else None
+    return int(value) if isinstance(value, int) or value.is_integer() else None
 
 
 def _finite_number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    numeric = float(value)
-    return numeric if isfinite(numeric) and 0 <= numeric <= 16 else None
+    return float(value) if 0 <= value <= 16 else None
 
 
 def _sleep_target_minutes(value: object) -> int | None:
@@ -644,7 +613,7 @@ def _stress_label(stress: int) -> str:
     return "low"
 
 
-_STRESS_SOURCES = frozenset(
+STRESS_SOURCES = frozenset(
     {
         "workload",
         "avoidable_pressure",
@@ -653,10 +622,10 @@ _STRESS_SOURCES = frozenset(
         "external_environment",
     },
 )
-_STRESS_CONTROLLABILITY = frozenset(
+STRESS_CONTROLLABILITY = frozenset(
     {"hardly_controllable", "partly_controllable", "mostly_controllable"},
 )
-_FOCUS_BANDS = frozenset(
+FOCUS_BANDS = frozenset(
     {
         "none",
         "under_30_minutes",
@@ -665,4 +634,4 @@ _FOCUS_BANDS = frozenset(
         "over_2_hours",
     },
 )
-_DAY_SHAPES = frozenset({"normal", "constrained", "flexible"})
+DAY_SHAPES = frozenset({"normal", "constrained", "flexible"})

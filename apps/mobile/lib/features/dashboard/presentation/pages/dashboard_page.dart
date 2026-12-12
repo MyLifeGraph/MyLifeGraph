@@ -31,21 +31,48 @@ class DashboardPage extends ConsumerStatefulWidget {
   ConsumerState<DashboardPage> createState() => _DashboardPageState();
 }
 
+enum _TaskGroup { all, completed, cancelled }
+
 class _DashboardPageState extends ConsumerState<DashboardPage> {
-  bool _showCompletedTasks = false;
-  bool _showCancelledTasks = false;
-  bool _showAllTasks = false;
+  final _taskVisibility = ValueNotifier(
+    const TodayTaskVisibility(
+      showAll: false,
+      showCompleted: false,
+      showCancelled: false,
+    ),
+  );
   bool _showFullWeek = false;
   Future<void>? _refreshing;
 
-  Future<void> _refreshToday() => _refreshing ??= _readToday()
-      .whenComplete(() => _refreshing = null);
+  @override
+  void dispose() {
+    _taskVisibility.dispose();
+    super.dispose();
+  }
+
+  void _toggleTasks(_TaskGroup group) {
+    final old = _taskVisibility.value;
+    _taskVisibility.value = TodayTaskVisibility(
+      showAll: group == _TaskGroup.all ? !old.showAll : old.showAll,
+      showCompleted: group == _TaskGroup.completed
+          ? !old.showCompleted
+          : old.showCompleted,
+      showCancelled: group == _TaskGroup.cancelled
+          ? !old.showCancelled
+          : old.showCancelled,
+    );
+  }
+
+  Future<void> _refreshToday() =>
+      _refreshing ??= _readToday().whenComplete(() => _refreshing = null);
 
   Future<void> _readToday() async {
     final commands = ref.read(todayCommandControllerProvider);
     final snapshot = ref.read(dashboardSnapshotProvider);
-    if (commands.updatingTaskIds.isNotEmpty || commands.updatingHabitIds.isNotEmpty ||
-        commands.projectionStatus == TodayProjectionStatus.refreshingAfterMutation ||
+    if (commands.updatingTaskIds.isNotEmpty ||
+        commands.updatingHabitIds.isNotEmpty ||
+        commands.projectionStatus ==
+            TodayProjectionStatus.refreshingAfterMutation ||
         snapshot.isLoading) {
       return;
     }
@@ -59,11 +86,16 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         refreshed = await ref.refresh(dashboardSnapshotProvider.future);
       }
       if (!mounted) return;
-      final date = (refreshed ?? ref.read(todayCommandControllerProvider).displayedSnapshot ??
-          ref.read(dashboardSnapshotProvider).valueOrNull)?.localDate;
+      final date =
+          (refreshed ??
+                  ref.read(todayCommandControllerProvider).displayedSnapshot ??
+                  ref.read(dashboardSnapshotProvider).valueOrNull)
+              ?.localDate;
       await Future.wait<Object?>([
-        if (date != null) ref.refresh(dashboardLatestCheckInProvider(date).future),
-        if (date != null && _showFullWeek) ref.refresh(dashboardFullWeekProvider(date).future),
+        if (date != null)
+          ref.refresh(dashboardLatestCheckInProvider(date).future),
+        if (date != null && _showFullWeek)
+          ref.refresh(dashboardFullWeekProvider(date).future),
         if (!capabilities.isLocalDemo && capabilities.canUseDeadlinePlanner)
           ref.refresh(examPlanHealthProvider.future),
       ]);
@@ -80,33 +112,27 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final visibleSnapshot = commands.displayedSnapshot ?? snapshot.valueOrNull;
 
     if (visibleSnapshot == null) {
+      Widget placeholder(Widget child) => AppPage(
+        title: 'Today',
+        onRefresh: _refreshToday,
+        compactHeader: true,
+        actions: const [AppHeaderActions()],
+        children: [child],
+      );
       return snapshot.when(
-        loading: () => AppPage(
-          title: 'Today',
-          onRefresh: _refreshToday,
-          compactHeader: true,
-          actions: [AppHeaderActions()],
-          children: [
-            Center(child: CircularProgressIndicator()),
-          ],
-        ),
-        error: (error, stackTrace) => AppPage(
-          title: 'Today',
-          onRefresh: _refreshToday,
-          compactHeader: true,
-          actions: const [AppHeaderActions()],
-          children: [
-            _DashboardLoadError(
-              onRetry: () => ref.invalidate(dashboardSnapshotProvider),
-            ),
-          ],
+        loading: () =>
+            placeholder(const Center(child: CircularProgressIndicator())),
+        error: (_, _) => placeholder(
+          _DashboardLoadError(
+            onRetry: () => ref.invalidate(dashboardSnapshotProvider),
+          ),
         ),
         data: (_) => const SizedBox.shrink(),
       );
     }
     final projectionCurrent =
         commands.projectionStatus == TodayProjectionStatus.current &&
-            !snapshot.isRefreshing;
+        !snapshot.isRefreshing;
     final data = visibleSnapshot;
     final localDate = data.localDate;
     final latestCheckIn = localDate == null
@@ -120,7 +146,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final fullWeek = _showFullWeek && localDate != null
         ? ref.watch(dashboardFullWeekProvider(localDate))
         : null;
-    final examPlanHealth = data.origin == DashboardOrigin.account &&
+    final examPlanHealth =
+        data.origin == DashboardOrigin.account &&
             capabilities.canUseDeadlinePlanner
         ? ref.watch(examPlanHealthProvider)
         : const AsyncValue<ExamPlanHealth?>.data(null);
@@ -151,11 +178,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
       ),
       latestCheckIn: latestCheckIn,
-      taskVisibility: TodayTaskVisibility(
-        showAll: _showAllTasks,
-        showCompleted: _showCompletedTasks,
-        showCancelled: _showCancelledTasks,
-      ),
+      taskVisibility: _taskVisibility,
       taskActions: TodayTaskActions(
         onOpenPlanner: () => context.push(AppRoutes.planner),
         onComplete: _completeTask,
@@ -163,32 +186,19 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         onStartFocus: (task) => context.push(
           '${AppRoutes.deepWork}?target_kind=task&target_id=${task.id}',
         ),
-        onToggleAll: () {
-          setState(() => _showAllTasks = !_showAllTasks);
-        },
-        onToggleCompleted: () {
-          setState(() => _showCompletedTasks = !_showCompletedTasks);
-        },
-        onToggleCancelled: () {
-          setState(() => _showCancelledTasks = !_showCancelledTasks);
-        },
+        onToggleAll: () => _toggleTasks(_TaskGroup.all),
+        onToggleCompleted: () => _toggleTasks(_TaskGroup.completed),
+        onToggleCancelled: () => _toggleTasks(_TaskGroup.cancelled),
       ),
       habitActions: TodayHabitActions(
-        onSetOutcome: (habit, outcome) => _setHabitOutcome(
-          habit,
-          outcome,
-          data.localDate,
-        ),
-        onUndo: (habit) => _undoHabitOutcome(
-          habit,
-          data.localDate,
-        ),
+        onSetOutcome: (habit, outcome) =>
+            _setHabitOutcome(habit, outcome, data.localDate),
+        onUndo: (habit) => _undoHabitOutcome(habit, data.localDate),
       ),
       examPlanHealth: examPlanHealth,
       onRetryExamPlanHealth: () => ref.invalidate(examPlanHealthProvider),
-      onOpenExamPlan: (planId) => context.push(
-        '${AppRoutes.preparationPlans}?plan_id=$planId',
-      ),
+      onOpenExamPlan: (planId) =>
+          context.push('${AppRoutes.preparationPlans}?plan_id=$planId'),
       supportingSections: DashboardSupportingSections(
         fullWeekExpanded: _showFullWeek,
         state: DashboardSupportingState(
@@ -270,56 +280,47 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     DateTime? targetDate,
   ) async {
     if (targetDate == null) {
-      _showTaskMessage(
-        'Today is unavailable. Reload before changing habits.',
-      );
-      return;
-    }
-    final result =
-        await ref.read(todayCommandControllerProvider.notifier).setHabitOutcome(
-              habitId: habit.id,
-              outcome: outcome,
-              targetDate: targetDate,
-            );
-    if (!mounted || !result.accepted) return;
-    _showTaskMessage(
-      result.committed
-          ? result.projectionCurrent
-              ? outcome == HabitOutcome.completed
-                  ? 'Habit completed.'
-                  : 'Habit intentionally skipped.'
-              : 'Saved; Today could not reload.'
-          : result.error is TodayHabitCommandFailure
-              ? (result.error! as TodayHabitCommandFailure).message
-              : 'Habit update could not be saved.',
-    );
-  }
-
-  Future<void> _undoHabitOutcome(
-    TodayHabit habit,
-    DateTime? targetDate,
-  ) async {
-    if (targetDate == null) {
-      _showTaskMessage(
-        'Today is unavailable. Reload before changing habits.',
-      );
+      _showTaskMessage('Today is unavailable. Reload before changing habits.');
       return;
     }
     final result = await ref
         .read(todayCommandControllerProvider.notifier)
-        .undoHabitOutcome(
+        .setHabitOutcome(
           habitId: habit.id,
+          outcome: outcome,
           targetDate: targetDate,
         );
     if (!mounted || !result.accepted) return;
     _showTaskMessage(
       result.committed
           ? result.projectionCurrent
-              ? 'Habit outcome undone.'
-              : 'Saved; Today could not reload.'
+                ? outcome == HabitOutcome.completed
+                      ? 'Habit completed.'
+                      : 'Habit intentionally skipped.'
+                : 'Saved; Today could not reload.'
           : result.error is TodayHabitCommandFailure
-              ? (result.error! as TodayHabitCommandFailure).message
-              : 'Habit undo could not be saved.',
+          ? (result.error! as TodayHabitCommandFailure).message
+          : 'Habit update could not be saved.',
+    );
+  }
+
+  Future<void> _undoHabitOutcome(TodayHabit habit, DateTime? targetDate) async {
+    if (targetDate == null) {
+      _showTaskMessage('Today is unavailable. Reload before changing habits.');
+      return;
+    }
+    final result = await ref
+        .read(todayCommandControllerProvider.notifier)
+        .undoHabitOutcome(habitId: habit.id, targetDate: targetDate);
+    if (!mounted || !result.accepted) return;
+    _showTaskMessage(
+      result.committed
+          ? result.projectionCurrent
+                ? 'Habit outcome undone.'
+                : 'Saved; Today could not reload.'
+          : result.error is TodayHabitCommandFailure
+          ? (result.error! as TodayHabitCommandFailure).message
+          : 'Habit undo could not be saved.',
     );
   }
 
@@ -327,10 +328,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     if (_openManagedPreparationPlan(task)) return;
     await _mutateTaskWithUndo(
       successMessage: 'Task completed.',
-      command: (controller, targetDate) => controller.completeTask(
-        taskId: task.id,
-        targetDate: targetDate,
-      ),
+      command: (controller, targetDate) =>
+          controller.completeTask(taskId: task.id, targetDate: targetDate),
     );
   }
 
@@ -338,10 +337,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     if (_openManagedPreparationPlan(task)) return;
     await _runTaskCommand(
       successMessage: 'Task restored.',
-      command: (controller, targetDate) => controller.restoreTask(
-        taskId: task.id,
-        targetDate: targetDate,
-      ),
+      command: (controller, targetDate) =>
+          controller.restoreTask(taskId: task.id, targetDate: targetDate),
     );
   }
 
@@ -362,7 +359,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     required Future<TodayCommandResult<TaskUndoToken>> Function(
       TodayCommandController controller,
       DateTime targetDate,
-    ) command,
+    )
+    command,
   }) async {
     await _runTaskCommand<TaskUndoToken>(
       successMessage: successMessage,
@@ -388,10 +386,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   Future<void> _undoTask(TaskUndoToken token) async {
     await _runTaskCommand(
       successMessage: 'Task change undone.',
-      command: (controller, targetDate) => controller.undoTask(
-        token: token,
-        targetDate: targetDate,
-      ),
+      command: (controller, targetDate) =>
+          controller.undoTask(token: token, targetDate: targetDate),
     );
   }
 
@@ -400,7 +396,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     required Future<TodayCommandResult<T>> Function(
       TodayCommandController controller,
       DateTime targetDate,
-    ) command,
+    )
+    command,
     void Function(T? value)? onSuccess,
   }) async {
     final targetDate = _currentAuthenticatedLocalDate();
@@ -434,7 +431,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   DateTime? _currentAuthenticatedLocalDate() {
     final snapshot =
         ref.read(todayCommandControllerProvider).displayedSnapshot ??
-            ref.read(dashboardSnapshotProvider).valueOrNull;
+        ref.read(dashboardSnapshotProvider).valueOrNull;
     if (snapshot?.origin != DashboardOrigin.account) return null;
     return snapshot?.localDate;
   }
@@ -476,7 +473,7 @@ class _DashboardHome extends StatelessWidget {
   final Future<void> Function() onReloadToday;
   final TodayOverviewActions overviewActions;
   final AsyncValue<DashboardCheckIn?> latestCheckIn;
-  final TodayTaskVisibility taskVisibility;
+  final ValueNotifier<TodayTaskVisibility> taskVisibility;
   final TodayTaskActions taskActions;
   final TodayHabitActions habitActions;
   final AsyncValue<ExamPlanHealth?> examPlanHealth;
@@ -492,119 +489,128 @@ class _DashboardHome extends StatelessWidget {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final horizontalPadding =
-              constraints.maxWidth < 600 ? AppSpacing.md : AppSpacing.xl;
+          final horizontalPadding = constraints.maxWidth < 600
+              ? AppSpacing.md
+              : AppSpacing.xl;
           final desktopShell = MediaQuery.sizeOf(context).width >= 1100;
           final bottomPadding = desktopShell ? AppSpacing.xxl : 116.0;
-          return RefreshIndicator(onRefresh: onReloadToday, child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  AppSpacing.md,
-                  horizontalPadding,
-                  0,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: dashboardFullWeekMaximumWidth,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _DashboardHeader(snapshot: snapshot),
-                          if (projectionStale) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            AppCard(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    AppIcons.syncProblemOutlined,
-                                    color: Theme.of(context).colorScheme.error,
-                                  ),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Saved; Today could not reload.',
-                                        ),
-                                        const SizedBox(height: AppSpacing.sm),
-                                        OutlinedButton.icon(
-                                          onPressed: onReloadToday,
-                                          icon: const Icon(AppIcons.refresh),
-                                          label: const Text('Reload Today'),
-                                        ),
-                                      ],
+          return RefreshIndicator(
+            onRefresh: onReloadToday,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    AppSpacing.md,
+                    horizontalPadding,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: dashboardFullWeekMaximumWidth,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _DashboardHeader(snapshot: snapshot),
+                            if (projectionStale) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              AppCard(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      AppIcons.syncProblemOutlined,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Saved; Today could not reload.',
+                                          ),
+                                          const SizedBox(height: AppSpacing.sm),
+                                          OutlinedButton.icon(
+                                            onPressed: onReloadToday,
+                                            icon: const Icon(AppIcons.refresh),
+                                            label: const Text('Reload Today'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.md),
+                            TodayOverviewSections(
+                              snapshot: snapshot,
+                              canExecute: canExecute,
+                              actions: overviewActions,
+                              latestCheckIn: latestCheckIn,
+                            ),
+                            const SizedBox(height: AppSpacing.xl),
+                            ValueListenableBuilder<TodayTaskVisibility>(
+                              valueListenable: taskVisibility,
+                              builder: (_, visibility, _) => TodayTaskSections(
+                                snapshot: snapshot,
+                                commands: commands,
+                                canExecute: canExecute,
+                                visibility: visibility,
+                                actions: taskActions,
                               ),
                             ),
-                          ],
-                          const SizedBox(height: AppSpacing.md),
-                          TodayOverviewSections(
-                            snapshot: snapshot,
-                            canExecute: canExecute,
-                            actions: overviewActions,
-                            latestCheckIn: latestCheckIn,
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          TodayTaskSections(
-                            snapshot: snapshot,
-                            commands: commands,
-                            canExecute: canExecute,
-                            visibility: taskVisibility,
-                            actions: taskActions,
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          TodayHabitSection(
-                            snapshot: snapshot,
-                            commands: commands,
-                            canExecute: canExecute,
-                            actions: habitActions,
-                          ),
-                          TodayExamPlanHealthSection(
-                            value: examPlanHealth,
-                            onRetry: onRetryExamPlanHealth,
-                            onOpenPlan: onOpenExamPlan,
-                          ),
-                          if (supportingSections.hasCompactContent) ...[
                             const SizedBox(height: AppSpacing.xl),
-                            supportingSections.compact,
+                            TodayHabitSection(
+                              snapshot: snapshot,
+                              commands: commands,
+                              canExecute: canExecute,
+                              actions: habitActions,
+                            ),
+                            TodayExamPlanHealthSection(
+                              value: examPlanHealth,
+                              onRetry: onRetryExamPlanHealth,
+                              onOpenPlan: onOpenExamPlan,
+                            ),
+                            if (supportingSections.hasCompactContent) ...[
+                              const SizedBox(height: AppSpacing.xl),
+                              supportingSections.compact,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  AppSpacing.sm,
-                  horizontalPadding,
-                  bottomPadding,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: dashboardFullWeekMaximumWidth,
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    AppSpacing.sm,
+                    horizontalPadding,
+                    bottomPadding,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: dashboardFullWeekMaximumWidth,
+                        ),
+                        child: supportingSections.fullWeek,
                       ),
-                      child: supportingSections.fullWeek,
                     ),
                   ),
                 ),
-              ),
-            ],
-          ));
+              ],
+            ),
+          );
         },
       ),
     );

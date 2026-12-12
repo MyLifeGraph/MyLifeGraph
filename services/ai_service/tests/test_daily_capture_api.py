@@ -252,6 +252,18 @@ def test_daily_capture_v5_rejects_retired_day_shape_as_unexpected() -> None:
     "overrides",
     [
         {"mood": 0},
+        {"focus_band": []},
+        {"focus_band": {}, "branch_version": "daily-capture-v5"},
+        {"stress_source": ["study"], "stress_controllability": "low"},
+        {"stress_controllability": {}},
+        {
+            "branch_version": "daily-capture-v5",
+            "stress_intensity": 8,
+            "stress_intensity_label": "high",
+            "stress_source": {},
+        },
+        {"energy": 10**400},
+        {"captured_at": "0001-01-01T00:00:00+01:00"},
         {"stress_intensity_label": "Low"},
         {"stress_intensity": 8, "stress_intensity_label": "high"},
     ],
@@ -282,6 +294,9 @@ def test_daily_capture_put_rejects_evening_values_the_read_contract_rejects(
     "overrides",
     [
         {"day_shape": "invalid"},
+        {"day_shape": []},
+        {"sleep_hours": 10**400},
+        {"woke_at": "9999-12-31T23:59:59-02:00"},
         {
             "estimated_sleep_started_at": "2026-07-28T22:59:30Z",
             "estimated_sleep_minutes": 480,

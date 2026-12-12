@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../entities/correlation.dart';
 
@@ -12,17 +13,31 @@ class CorrelationAnalyzer {
     required int windowDays,
     required List<CorrelationDataPoint> points,
     List<CorrelationMetric> metrics = correlationMetrics,
+    bool checkInEvidence = false,
   }) {
     final sortedPoints = points.toList(growable: false)
       ..sort((a, b) => a.date.compareTo(b.date));
-    final availableMetrics = metrics
-        .where(
-          (metric) => sortedPoints.any((point) {
-            final value = point.values[metric.id];
-            return value != null && value.isFinite;
-          }),
-        )
-        .toList(growable: false);
+    // Read each day once per signal. Missing entries keep their row index
+    // so each pair still uses exactly its own shared days, in date order.
+    final availableMetrics = <CorrelationMetric>[];
+    final columns = <Float64List>[];
+    for (final metric in metrics) {
+      final column = Float64List(sortedPoints.length);
+      var measured = false;
+      for (var row = 0; row < sortedPoints.length; row++) {
+        final value = sortedPoints[row].values[metric.id];
+        if (value != null && value.isFinite) {
+          column[row] = value;
+          measured = true;
+        } else {
+          column[row] = double.nan;
+        }
+      }
+      if (measured) {
+        availableMetrics.add(metric);
+        columns.add(column);
+      }
+    }
     final results = <CorrelationResult>[];
 
     for (var i = 0; i < availableMetrics.length; i++) {
@@ -31,7 +46,9 @@ class CorrelationAnalyzer {
           _analyzePair(
             metricA: availableMetrics[i],
             metricB: availableMetrics[j],
-            points: sortedPoints,
+            a: columns[i],
+            b: columns[j],
+            checkInDays: checkInEvidence ? sortedPoints : null,
           ),
         );
       }
@@ -39,9 +56,11 @@ class CorrelationAnalyzer {
 
     return CorrelationReport(
       windowDays: windowDays,
-      metrics: availableMetrics,
+      metrics: availableMetrics.toList(growable: false),
       points: sortedPoints,
       results: results,
+      isCheckInFallback: checkInEvidence,
+      checkInPoints: checkInEvidence ? sortedPoints : const [],
     );
   }
 
@@ -76,86 +95,125 @@ class CorrelationAnalyzer {
   CorrelationResult _analyzePair({
     required CorrelationMetric metricA,
     required CorrelationMetric metricB,
-    required List<CorrelationDataPoint> points,
+    required Float64List a,
+    required Float64List b,
+    required List<CorrelationDataPoint>? checkInDays,
   }) {
-    final values = pairValues(
-      points: points,
-      metricAId: metricA.id,
-      metricBId: metricB.id,
-    );
     if (const CorrelationPairPolicy().isBlocked(metricA.id, metricB.id)) {
       return CorrelationResult(
         metricAId: metricA.id,
         metricBId: metricB.id,
         sampleSize: 0,
+        isCheckInEvidence: checkInDays != null,
         status: CorrelationStatus.overlappingSignals,
         summary: 'Not compared · overlapping signals',
       );
     }
 
-    if (values.length < minimumSampleSize) {
+    final (count, coefficient) = _measure(a, b, 0, a.length);
+    if (count < minimumSampleSize) {
       return CorrelationResult(
         metricAId: metricA.id,
         metricBId: metricB.id,
-        sampleSize: values.length,
+        sampleSize: count,
+        isCheckInEvidence: checkInDays != null,
         status: CorrelationStatus.notEnoughData,
         summary:
             'Need at least $minimumSampleSize shared days to compare ${metricA.label} and ${metricB.label}.',
       );
     }
 
-    final coefficient = _pearson(values);
     if (coefficient == null) {
       return CorrelationResult(
         metricAId: metricA.id,
         metricBId: metricB.id,
-        sampleSize: values.length,
+        sampleSize: count,
+        isCheckInEvidence: checkInDays != null,
         status: CorrelationStatus.notEnoughVariation,
         summary:
             '${metricA.label} and ${metricB.label} did not vary enough in this window.',
       );
     }
 
+    final mature = checkInDays == null
+        ? count >= matureSampleSize
+        : _consistentCheckIns(checkInDays, a, b, count, coefficient);
     return CorrelationResult(
       metricAId: metricA.id,
       metricBId: metricB.id,
-      sampleSize: values.length,
+      sampleSize: count,
       coefficient: coefficient,
-      status: values.length < matureSampleSize
-          ? CorrelationStatus.earlyEvidence
-          : CorrelationStatus.ready,
+      isCheckInEvidence: checkInDays != null,
+      status: mature
+          ? CorrelationStatus.ready
+          : CorrelationStatus.earlyEvidence,
       summary: _summary(metricA, metricB, coefficient),
     );
   }
 
-  double? _pearson(List<MetricPairValues> values) {
-    final meanA = values
-            .map((value) => value.metricAValue)
-            .reduce((value, element) => value + element) /
-        values.length;
-    final meanB = values
-            .map((value) => value.metricBValue)
-            .reduce((value, element) => value + element) /
-        values.length;
+  // Split by shared observations, not the midpoint of the whole calendar.
+  // Reuse the ordered columns rather than constructing reports for both halves.
+  bool _consistentCheckIns(
+    List<CorrelationDataPoint> days,
+    Float64List a,
+    Float64List b,
+    int count,
+    double coefficient,
+  ) {
+    if (count < 28 || coefficient.abs() < .2) return false;
+    var seen = 0;
+    var first = 0;
+    var middle = 0;
+    var last = 0;
+    for (var row = 0; row < a.length; row++) {
+      if (a[row].isNaN || b[row].isNaN) continue;
+      if (seen == 0) first = row;
+      if (seen == count ~/ 2) middle = row;
+      last = row;
+      seen++;
+    }
+    if (days[last].date.difference(days[first].date).inDays < 27) return false;
+    bool matches(double? value) =>
+        value != null && value.abs() >= .2 && value.sign == coefficient.sign;
+    return matches(_measure(a, b, first, middle).$2) &&
+        matches(_measure(a, b, middle, last + 1).$2);
+  }
 
+  (int, double?) _measure(Float64List a, Float64List b, int start, int end) {
+    var count = 0;
+    var sumA = 0.0;
+    var sumB = 0.0;
+    for (var row = start; row < end; row++) {
+      final x = a[row];
+      final y = b[row];
+      if (x.isNaN || y.isNaN) continue;
+      count++;
+      sumA += x;
+      sumB += y;
+    }
+    if (count < minimumSampleSize) return (count, null);
+    final meanA = sumA / count;
+    final meanB = sumB / count;
     var numerator = 0.0;
     var sumSquaredA = 0.0;
     var sumSquaredB = 0.0;
 
-    for (final value in values) {
-      final diffA = value.metricAValue - meanA;
-      final diffB = value.metricBValue - meanB;
+    for (var row = start; row < end; row++) {
+      final x = a[row];
+      final y = b[row];
+      if (x.isNaN || y.isNaN) continue;
+      final diffA = x - meanA;
+      final diffB = y - meanB;
       numerator += diffA * diffB;
       sumSquaredA += diffA * diffA;
       sumSquaredB += diffB * diffB;
     }
 
     final denominator = math.sqrt(sumSquaredA * sumSquaredB);
-    if (denominator == 0) {
-      return null;
-    }
-
-    return (numerator / denominator).clamp(-1, 1);
+    return (
+      count,
+      denominator == 0 ? null : (numerator / denominator).clamp(-1, 1),
+    );
   }
 
   String _summary(

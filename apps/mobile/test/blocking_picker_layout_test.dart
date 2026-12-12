@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -90,7 +91,55 @@ Finder get _outer => find
     )
     .first;
 
+class _ObservedApp extends MapView<dynamic, dynamic> {
+  _ObservedApp(super.map);
+
+  int categoryReads = 0;
+
+  @override
+  dynamic operator [](Object? key) {
+    if (key == 'category') categoryReads++;
+    return super[key];
+  }
+}
+
 void main() {
+  testWidgets('catalog presets are indexed once and use the first package row', (
+    tester,
+  ) async {
+    final catalog = [
+      for (final app in _catalog) _ObservedApp(app),
+      _ObservedApp({
+        'packageName': 'com.instagram.android',
+        'label': 'Duplicate',
+        'category': 'Games',
+      }),
+    ];
+    int reads() => catalog.fold(0, (sum, app) => sum + app.categoryReads);
+    await _pumpEditor(tester, loadCatalog: () async => catalog);
+    await tester.tap(_toggle);
+    await tester.pumpAndSettle();
+    final initial = reads();
+    final games = find.widgetWithText(FilterChip, 'Games');
+    await tester.ensureVisible(games);
+    await tester.tap(games);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(games).selected, isTrue);
+    expect(
+      tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'Instagram'),
+      ).value,
+      isFalse,
+    );
+    expect(find.text('Duplicate'), findsNothing);
+    final game = find.widgetWithText(CheckboxListTile, 'Example game');
+    await tester.tap(game);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(games).selected, isFalse);
+    expect(reads(), initial, reason: 'Selection must reuse the catalog index');
+    expect(initial, _catalog.length);
+  });
+
   testWidgets('a new downward pull at the top dismisses without saving', (tester) async {
     var saves = 0;
     await _pumpEditor(tester, modal: true, save: (_) async => saves++);

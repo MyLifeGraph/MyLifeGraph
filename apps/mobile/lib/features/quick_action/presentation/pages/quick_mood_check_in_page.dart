@@ -17,6 +17,7 @@ import '../../domain/capture_draft_proposal.dart';
 import 'package:my_life_graph/composition/quick_check_in_providers.dart';
 import '../widgets/daily_capture_controls.dart';
 import '../widgets/capture_date_picker.dart';
+import 'capture_edit_context.dart';
 import '../../../../composition/skillset_providers.dart';
 import '../../domain/skillset_signals.dart';
 import '../widgets/optional_skillset_controls.dart';
@@ -37,7 +38,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
   final _blockerController = TextEditingController();
 
   late EveningShutdownDraft _draft;
-  late final (String?, String?) _draftScope;
+  late final CaptureDraftScope _draftScope;
   EveningShutdownDraft? _cleanDraft;
   String _cleanReflection = '';
   String _cleanBlocker = '';
@@ -55,7 +56,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
   String? _saveError;
   final _dateDrafts =
       <
-        (String?, String?, String),
+        CaptureDraftKey,
         ({
           EveningShutdownDraft draft,
           EveningShutdownDraft? clean,
@@ -94,22 +95,25 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
   @override
   void initState() {
     super.initState();
-    _draftScope = (
-      ref.read(captureDraftOwnerProvider),
-      ref.read(profileLocalDateSourceProvider).timezoneName,
-    );
+    _draftScope = currentDraftScope(ref);
     final capturedAt = ref.read(currentInstantProvider)();
     _draft = EveningShutdownDraft.empty(
       capturedAt,
       entryDate: ref.read(profileLocalDateSourceProvider).dateKeyAt(capturedAt),
     );
     Future<void>.microtask(_loadToday);
-    _reflectionController.addListener(_textChanged);
-    _blockerController.addListener(_textChanged);
   }
 
-  void _textChanged() {
-    if (mounted) setState(() {});
+  bool get _hasTextChanges =>
+      _reflectionController.text != _cleanReflection ||
+      _blockerController.text != _cleanBlocker;
+
+  bool _renderedTextChanges = false;
+
+  void _textChanged(String _) {
+    // Saving reads both controllers directly. Rebuild the flow only when
+    // the discard guard can change, including edits back to the saved value.
+    if (_renderedTextChanges != _hasTextChanges) setState(() {});
   }
 
   @override
@@ -121,12 +125,13 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(captureDraftOwnerProvider);
+    final owner = ref.watch(captureDraftOwnerProvider);
     ref.watch(profileLocalDateSourceProvider);
     final proposalOwnerMatches =
         widget.proposal == null ||
-        ref.watch(captureDraftOwnerProvider) == widget.proposal!.ownerId;
+        owner == widget.proposal!.ownerId;
     final step = _steps[_stepIndex];
+    _renderedTextChanges = _hasTextChanges;
     return CaptureFlowScaffold(
       eyebrow: step.eyebrow,
       title: step.title,
@@ -145,9 +150,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       saveLabel: 'Save',
       hasUnsavedChanges:
           (_cleanDraft != null &&
-              (!identical(_draft, _cleanDraft) ||
-                  _reflectionController.text != _cleanReflection ||
-                  _blockerController.text != _cleanBlocker)) ||
+              (!identical(_draft, _cleanDraft) || _renderedTextChanges)) ||
           _dateDrafts.values.any(
             (d) =>
                 d.clean != null &&
@@ -159,7 +162,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       loadErrorMessage: !_proposalMatchesContext
           ? widget.proposal == null
                 ? 'The account or timezone changed. Reopen this check-in.'
-                : 'This voice draft belongs to a different account, day or timezone. Start a new check-in.'
+                : voiceDraftMismatch
           : _loadError,
       onRetryLoad: _loadToday,
       onClose: () =>
@@ -340,7 +343,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
           label: 'Reflection (optional)',
           hint: 'How did the day feel?',
           enabled: !_isLoading && !_isSaving,
-          onChanged: (_) => setState(() {}),
+          onChanged: _textChanged,
           onBusyChanged: (value) => setState(() => _dictating = value),
         ),
         if (_todayFocusSessions.isNotEmpty) ...[
@@ -419,7 +422,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
           controller: controller,
           maxLength: maxLength,
           maxLines: maxLines,
-          onChanged: (_) => setState(() {}),
+          onChanged: _textChanged,
           decoration: InputDecoration(
             border: connected ? InputBorder.none : null,
             enabledBorder: connected ? InputBorder.none : null,
@@ -437,9 +440,12 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
           right: 12,
           bottom: 8,
           child: IgnorePointer(
-            child: Text(
-              '${controller.text.length}/$maxLength',
-              style: countStyle,
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) => Text(
+                '${value.text.length}/$maxLength',
+                style: countStyle,
+              ),
             ),
           ),
         ),
@@ -497,7 +503,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       final store = ref.read(quickCheckInStoreProvider);
       final coordinator = ref.read(projectionRefreshCoordinatorProvider);
       final clock = ref.read(currentInstantProvider);
-      final draftKey = (_draftScope.$1, _draftScope.$2, draft.entryDate);
+      final draftKey = _draftScope.keyFor(draft.entryDate);
       await store.saveEvening(draft);
       final now = clock().toUtc();
       _draft = draft.copyWith(
@@ -538,11 +544,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       if (!mounted) {
         return;
       }
-      final message = error is QuickCheckInConflictException
-          ? error.message
-          : error is QuickCheckInUnavailableException
-          ? 'Synced check-in saving is unavailable. Your answers are still here; try again when your account connection is available.'
-          : 'Could not save. Your answers are still here. Try again.';
+      final message = captureSaveFailure(error);
       setState(() => _saveError = message);
       _showMessage(message);
     } finally {
@@ -564,8 +566,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       setState(() {
         _safeCaptureLoaded = false;
         _isLoading = false;
-        _loadError =
-            'This voice draft belongs to a different account, day or timezone. Start a new check-in.';
+        _loadError = voiceDraftMismatch;
       });
       return;
     }
@@ -597,18 +598,11 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       _safeCaptureLoaded = true;
       EveningShutdownDraft? sleepPlan;
       try {
-        if (_draft.entryDate ==
-            ref.read(profileLocalDateSourceProvider).todayKey()) {
-          sleepPlan = await store.loadLatestEvening();
-        }
-        if (_draft.entryDate !=
-                ref.read(profileLocalDateSourceProvider).todayKey() ||
-            (sleepPlan != null &&
-                sleepPlan.entryDate.compareTo(_draft.entryDate) >= 0)) {
-          sleepPlan = (await store.loadToday(
-            captureDayOffset(targetDate, -1),
-          ))?.evening;
-        }
+        sleepPlan = await loadPriorSleepPlan(
+          store,
+          targetDate,
+          () => ref.read(profileLocalDateSourceProvider).todayKey(),
+        );
       } catch (_) {
         // A prior Evening value is only a convenience here. The current
         // branch read above is the required CAS baseline.
@@ -677,8 +671,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       if (mounted) {
         setState(() {
           _safeCaptureLoaded = false;
-          _loadError =
-              'This day’s saved check-in could not be loaded. Retry before saving. Your draft is still here.';
+          _loadError = captureLoadFailure;
         });
       }
     } finally {
@@ -689,24 +682,8 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     }
   }
 
-  bool get _proposalMatchesContext {
-    final proposal = widget.proposal;
-    if (proposal == null) {
-      return _draftScope ==
-          (
-            ref.read(captureDraftOwnerProvider),
-            ref.read(profileLocalDateSourceProvider).timezoneName,
-          );
-    }
-    final dates = ref.read(profileLocalDateSourceProvider);
-    return proposal.matches(
-          ownerId: ref.read(captureDraftOwnerProvider),
-          entryDate: dates.todayKey(),
-          timezone: dates.timezoneName,
-          branch: 'evening',
-        ) &&
-        proposal.entryDate == _draft.entryDate;
-  }
+  bool get _proposalMatchesContext =>
+      _draftScope.matches(ref, widget.proposal, _draft.entryDate, 'evening');
 
   Future<void> _changeDate(DateTime date) async {
     if (_isLoading || _isSaving || _dictating || widget.proposal != null) {
@@ -714,11 +691,8 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     }
     if (dailyCaptureEntryDate(date) == _draft.entryDate) return;
     if (!_proposalMatchesContext) return;
-    final contextKey = (
-      ref.read(captureDraftOwnerProvider),
-      ref.read(profileLocalDateSourceProvider).timezoneName,
-    );
-    _dateDrafts[(contextKey.$1, contextKey.$2, _draft.entryDate)] = (
+    final scope = currentDraftScope(ref);
+    _dateDrafts[scope.keyFor(_draft.entryDate)] = (
       draft: _draft,
       clean: _cleanDraft,
       reflection: _reflectionController.text,
@@ -731,12 +705,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       sessions: _todayFocusSessions,
       reflections: _todayFocusReflections,
     );
-    final cached =
-        _dateDrafts[(
-          contextKey.$1,
-          contextKey.$2,
-          dailyCaptureEntryDate(date),
-        )];
+    final cached = _dateDrafts[scope.keyFor(dailyCaptureEntryDate(date))];
     _automaticDateResolved = true;
     if (cached != null) {
       setState(() {

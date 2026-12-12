@@ -20,19 +20,6 @@ class TaskSupabaseDataSource {
   final SupabaseClient _client;
   final TaskNowProvider _nowProvider;
 
-  Future<List<ExecutableTask>> fetchTasks({int limit = 100}) async {
-    final userId = await AppUserResolver(_client).resolveUserId();
-    final rows = await _client
-        .from(SupabaseTables.tasks)
-        .select(_columns)
-        .eq('user_id', userId)
-        .order('deadline', ascending: true)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows as List)
-        .map(ExecutableTask.fromRow)
-        .toList();
-  }
-
   Future<ExecutableTask> createTask({
     required String taskId,
     required ExecutableTaskDraft draft,

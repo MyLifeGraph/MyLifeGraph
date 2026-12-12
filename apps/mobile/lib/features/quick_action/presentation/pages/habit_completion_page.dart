@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../domain/habit_v1.dart';
+import 'habit_list_state.dart';
 
 class HabitCompletionPage extends ConsumerStatefulWidget {
   const HabitCompletionPage({super.key});
@@ -24,18 +25,10 @@ class HabitCompletionPage extends ConsumerStatefulWidget {
       _HabitCompletionPageState();
 }
 
-class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
-  List<HabitV1> _habits = const [];
-  final Set<String> _savingHabitIds = {};
-  bool _isLoading = true;
-  String? _loadError;
-  int _loadGeneration = 0;
+class _HabitCompletionPageState extends HabitListState<HabitCompletionPage> {
+  _HabitCompletionPageState() : super(HabitListKind.today);
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_loadHabits);
-  }
+  final Set<String> _savingHabitIds = {};
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +41,7 @@ class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
         IconButton(
           tooltip: 'Refresh',
           onPressed:
-              _isLoading || _savingHabitIds.isNotEmpty ? null : _loadHabits,
+              isLoading || _savingHabitIds.isNotEmpty ? null : loadHabits,
           icon: const Icon(AppIcons.refresh),
         ),
         IconButton(
@@ -58,21 +51,9 @@ class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
         ),
       ],
       children: [
-        if (_isLoading)
-          const AppCard(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          )
-        else if (_loadError != null)
-          _HabitLoadErrorCard(
-            message: _loadError!,
-            onRetry: _savingHabitIds.isEmpty ? _loadHabits : null,
-          )
-        else if (_habits.isEmpty)
+        if (isLoading || hasLoadError)
+          buildLoadStatus(saving: _savingHabitIds.isNotEmpty)
+        else if (habits.isEmpty)
           const AppCard(
             child: Row(
               children: [
@@ -85,7 +66,7 @@ class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
             ),
           )
         else
-          ..._habits.map(
+          ...habits.map(
             (habit) => HabitOutcomeTile(
               habit: habit,
               today: today,
@@ -95,67 +76,19 @@ class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
                 HabitOutcome.completed,
               ),
               onSkip: () => _setOutcome(habit, HabitOutcome.skipped),
-              onUndo: () => _undoOutcome(habit),
+              onUndo: () => _setOutcome(habit, null),
             ),
           ),
       ],
     );
   }
 
-  Future<void> _loadHabits() async {
-    if (!mounted) return;
-    final generation = ++_loadGeneration;
-    final config = ref.read(appConfigProvider);
-    final source = ref.read(habitCompletionPageDataSourceProvider);
-    if (config.useMockData) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _habits = const [];
-          _loadError = null;
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-    if (source == null) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _loadError = 'Synced habits are unavailable.';
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-
-    setState(() {
-      _loadError = null;
-      _isLoading = true;
-    });
-    try {
-      final habits = await source.fetchActiveHabits();
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _habits = habits;
-          _loadError = null;
-          _isLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _loadError = 'Could not load today\'s habits.';
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _setOutcome(HabitV1 habit, HabitOutcome outcome) async {
+  Future<void> _setOutcome(HabitV1 habit, HabitOutcome? outcome) async {
     final targetDate = ref.read(profileLocalDateSourceProvider).today();
     final config = ref.read(appConfigProvider);
     final source = ref.read(habitCompletionPageDataSourceProvider);
     if (config.useMockData || source == null) {
-      _showMessage('Synced habits are unavailable. Nothing was changed.');
+      showMessage('Synced habits are unavailable. Nothing was changed.');
       return;
     }
     if (_savingHabitIds.contains(habit.id)) {
@@ -165,109 +98,38 @@ class _HabitCompletionPageState extends ConsumerState<HabitCompletionPage> {
     final projectionRefresh = ref.read(projectionRefreshCoordinatorProvider);
     setState(() => _savingHabitIds.add(habit.id));
     try {
-      await source.setTodayOutcome(
-        habitId: habit.id,
-        outcome: outcome,
-        targetDate: targetDate,
-      );
-      await projectionRefresh.habitOutcomeChanged(
-        targetDate: habitDateKey(targetDate),
-      );
-      if (!mounted) return;
-      await _loadHabits();
-      if (mounted) {
-        _showMessage(
-          outcome == HabitOutcome.completed
-              ? 'Habit completed.'
-              : 'Habit intentionally skipped.',
+      if (outcome == null) {
+        await source.undoTodayOutcome(habitId: habit.id, targetDate: targetDate);
+      } else {
+        await source.setTodayOutcome(
+          habitId: habit.id,
+          outcome: outcome,
+          targetDate: targetDate,
         );
       }
-    } catch (_) {
-      if (mounted) {
-        _showMessage('Could not save the habit outcome.');
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _savingHabitIds.remove(habit.id));
-      }
-    }
-  }
-
-  Future<void> _undoOutcome(HabitV1 habit) async {
-    final targetDate = ref.read(profileLocalDateSourceProvider).today();
-    final config = ref.read(appConfigProvider);
-    final source = ref.read(habitCompletionPageDataSourceProvider);
-    if (config.useMockData || source == null) {
-      _showMessage('Synced habits are unavailable. Nothing was changed.');
-      return;
-    }
-    if (_savingHabitIds.contains(habit.id)) {
-      return;
-    }
-
-    final projectionRefresh = ref.read(projectionRefreshCoordinatorProvider);
-    setState(() => _savingHabitIds.add(habit.id));
-    try {
-      await source.undoTodayOutcome(
-        habitId: habit.id,
-        targetDate: targetDate,
-      );
       await projectionRefresh.habitOutcomeChanged(
         targetDate: habitDateKey(targetDate),
       );
       if (!mounted) return;
-      await _loadHabits();
+      await loadHabits();
       if (mounted) {
-        _showMessage('Habit outcome undone.');
+        showMessage(switch (outcome) {
+          HabitOutcome.completed => 'Habit completed.',
+          HabitOutcome.skipped => 'Habit intentionally skipped.',
+          null => 'Habit outcome undone.',
+        });
       }
     } catch (_) {
       if (mounted) {
-        _showMessage('Could not undo the habit outcome.');
+        showMessage(outcome == null
+            ? 'Could not undo the habit outcome.'
+            : 'Could not save the habit outcome.');
       }
     } finally {
       if (mounted) {
         setState(() => _savingHabitIds.remove(habit.id));
       }
     }
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
-  }
-}
-
-class _HabitLoadErrorCard extends StatelessWidget {
-  const _HabitLoadErrorCard({
-    required this.message,
-    required this.onRetry,
-  });
-
-  final String message;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(message, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          const Text(
-            'Your saved habits were not changed. Check your connection and '
-            'try again.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(AppIcons.refresh),
-            label: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
   }
 }
 

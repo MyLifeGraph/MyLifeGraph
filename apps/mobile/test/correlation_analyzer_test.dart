@@ -1,9 +1,106 @@
+import 'dart:collection';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/features/insights/domain/entities/correlation.dart';
 import 'package:my_life_graph/features/insights/domain/services/correlation_analyzer.dart';
 
 void main() {
   const analyzer = CorrelationAnalyzer();
+
+  test('matrix lookup preserves order, symmetry and missing pairs', () {
+    CorrelationResult pair(String a, String b) => CorrelationResult(
+      metricAId: a,
+      metricBId: b,
+      sampleSize: 9,
+      summary: 'test',
+    );
+    final results = [pair('b', 'a'), pair('a', 'b'), pair('b', 'b')];
+    final report = CorrelationReport(
+      windowDays: 30,
+      metrics: [..._testMetrics, ...correlationMetrics],
+      points: const [],
+      results: results,
+    );
+    final lookup = report.matrixLookup();
+    for (final a in _testMetrics) {
+      for (final b in _testMetrics) {
+        expect(lookup(a.id, b.id), same(report.resultFor(a.id, b.id)));
+      }
+    }
+    results.clear();
+    expect(lookup('a', 'b'), isNotNull);
+    expect(report.matrixLookup()('a', 'b'), isNull);
+  });
+
+  test('pair decisions match the overlap policy for every ordering', () {
+    const policy = CorrelationPairPolicy();
+    final ids = {for (final metric in correlationMetrics) metric.id, 'other'};
+    for (final first in ids) {
+      for (final second in ids) {
+        final pair = {first, second};
+        final blocked = pair.containsAll({'sleep_hours', 'sleep_target_deviation_minutes'}) ||
+            pair.containsAll({'activity_level', 'steps'});
+        expect(policy.isBlocked(first, second), blocked, reason: '$first / $second');
+      }
+    }
+  });
+
+  test('paired missing and nonfinite values preserve the same shared days', () {
+    final points = _points([
+      for (var day = 0; day < 7; day++) (1000000000.0 + day, 2.0 - day),
+      (double.nan, 99.0),
+      (4.0, double.infinity),
+      (double.negativeInfinity, double.nan),
+    ]);
+    final r = analyzer
+        .analyze(
+          windowDays: 14,
+          metrics: _testMetrics,
+          points: points.reversed.toList(),
+        )
+        .results
+        .single;
+    expect(r.status, CorrelationStatus.earlyEvidence);
+    expect(r.sampleSize, 7);
+    expect(r.coefficient, -1.0);
+  });
+
+  test('the matrix reads each signal at most once per source day', () {
+    final inputs = List.generate(
+      30,
+      (i) => _DayValues({
+        for (var j = 0; j < correlationMetrics.length; j++)
+          if ((i + j) % 4 != 0)
+            correlationMetrics[j].id: (i * (j + 1) % 13).toDouble(),
+      }),
+    );
+    final report = analyzer.analyze(
+      windowDays: 30,
+      points: [
+        for (var i = 0; i < inputs.length; i++)
+          CorrelationDataPoint(
+            date: DateTime.utc(2026, 1, 30 - i),
+            values: inputs[i],
+          ),
+      ],
+    );
+    expect(report.metrics, correlationMetrics);
+    expect(report.results, isNotEmpty);
+    expect(
+      inputs.map((day) => day.reads),
+      everyElement(lessThanOrEqualTo(correlationMetrics.length)),
+    );
+    final lookup = report.matrixLookup();
+    for (final r in report.results) {
+      expect(lookup(r.metricBId, r.metricAId), same(r));
+      final shared = analyzer.pairValues(
+        points: report.points,
+        metricAId: r.metricAId,
+        metricBId: r.metricBId,
+      );
+      expect(r.sampleSize, shared.length);
+    }
+  });
 
   test('detects a perfect positive correlation', () {
     final report = analyzer.analyze(
@@ -56,25 +153,19 @@ void main() {
       windowDays: 7,
       metrics: _testMetrics,
       points: [
-        CorrelationDataPoint(
-          date: today,
-          values: const {'a': 1, 'b': 2},
-        ),
+        CorrelationDataPoint(date: today, values: const {'a': 1, 'b': 2}),
         CorrelationDataPoint(
           date: today.add(const Duration(days: 1)),
           values: const {'a': 2},
         ),
-        ..._points(
-          [
-            (2, 4),
-            (3, 6),
-            (4, 8),
-            (5, 10),
-            (6, 12),
-            (7, 14),
-          ],
-          start: today.add(const Duration(days: 2)),
-        ),
+        ..._points([
+          (2, 4),
+          (3, 6),
+          (4, 8),
+          (5, 10),
+          (6, 12),
+          (7, 14),
+        ], start: today.add(const Duration(days: 2))),
       ],
     );
 
@@ -89,14 +180,7 @@ void main() {
     final report = analyzer.analyze(
       windowDays: 7,
       metrics: _testMetrics,
-      points: _points([
-        (1, 2),
-        (2, 4),
-        (3, 6),
-        (4, 8),
-        (5, 10),
-        (6, 12),
-      ]),
+      points: _points([(1, 2), (2, 4), (3, 6), (4, 8), (5, 10), (6, 12)]),
     );
 
     final result = report.resultFor('a', 'b');
@@ -221,10 +305,7 @@ void main() {
           },
         ),
     ];
-    final report = analyzer.analyze(
-      windowDays: 14,
-      points: points,
-    );
+    final report = analyzer.analyze(windowDays: 14, points: points);
 
     expect(
       report.resultFor('sleep_hours', 'sleep_target_deviation_minutes')?.status,
@@ -278,6 +359,18 @@ const _testMetrics = [
   ),
 ];
 
+class _DayValues extends UnmodifiableMapView<String, double> {
+  _DayValues(super.map);
+
+  int reads = 0;
+
+  @override
+  double? operator [](Object? key) {
+    reads++;
+    return super[key];
+  }
+}
+
 List<CorrelationDataPoint> _points(
   List<(double, double)> values, {
   DateTime? start,
@@ -287,10 +380,7 @@ List<CorrelationDataPoint> _points(
     for (var index = 0; index < values.length; index++)
       CorrelationDataPoint(
         date: firstDate.add(Duration(days: index)),
-        values: {
-          'a': values[index].$1,
-          'b': values[index].$2,
-        },
+        values: {'a': values[index].$1, 'b': values[index].$2},
       ),
   ];
 }
