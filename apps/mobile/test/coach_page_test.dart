@@ -25,6 +25,37 @@ import 'support/coach_fixtures.dart';
 import 'support/header_actions.dart';
 
 void main() {
+  testWidgets('typing a draft does not rebuild the coach transcript', (tester) async {
+    final repository = _FakeCoachRepository();
+    await _pumpPage(tester, repository);
+    final input = find.byKey(const Key('coach-message-field'));
+    final timeline = find.byKey(const Key('coach-chat-timeline'));
+    await tester.enterText(input, 'A');
+    await tester.pumpAndSettle();
+    final original = tester.widget(timeline);
+    await tester.enterText(input, 'AB');
+    await tester.pumpAndSettle();
+    expect(tester.widget(timeline), same(original));
+    expect(find.text('AB'), findsOneWidget);
+    expect(find.text('2/$coachMessageCodepoints'), findsOneWidget);
+    final tooLong = 'x' * (coachMessageCodepoints + 1);
+    await tester.enterText(input, tooLong);
+    await tester.pumpAndSettle();
+    expect(find.text('Keep the question within 2,000 characters.'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(repository.messages, isEmpty);
+    await tester.enterText(input, '  A😀B  ');
+    await tester.pumpAndSettle();
+    expect(find.text('3/$coachMessageCodepoints'), findsOneWidget);
+    expect(find.text('Keep the question within 2,000 characters.'), findsNothing);
+    await tester.enterText(input, 'My final question');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+    expect(repository.messages, ['My final question']);
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final readingOlder in [false, true]) {
     testWidgets(

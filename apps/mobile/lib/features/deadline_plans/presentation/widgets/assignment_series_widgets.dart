@@ -394,9 +394,9 @@ class _AssignmentSeriesEditorSheetState
     final initial = _nextDeadline == null
         ? DateTime(now.year, now.month, now.day + 7, now.hour, now.minute)
         : _profileLocal(_nextDeadline!);
-    final date = await showDatePicker(
+    final date = await showAppDatePicker(
       context: context,
-      initialDate: initial.isAfter(lastDate) ? lastDate : initial,
+      initialDate: initial,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: lastDate,
       helpText: 'Next weekly assignment due date',

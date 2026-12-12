@@ -40,7 +40,7 @@ bash scripts/test_start_local_stack.sh
 bash scripts/test_e2e_web_process_ownership.sh
 
 node --check scripts/check_docs_consistency.mjs
-node --test scripts/web_build_cache.test.mjs
+node --test scripts/web_build_cache.test.mjs scripts/local_build_storage.test.mjs
 node --test scripts/local_release_retention.test.mjs
 node --test scripts/vercel_deployment_retention.test.mjs
 node --test apps/website/website.test.mjs

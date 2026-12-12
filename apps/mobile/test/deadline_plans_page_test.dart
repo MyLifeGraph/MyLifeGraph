@@ -461,6 +461,7 @@ void main() {
   for (final ambiguous in [false, true]) {
     testWidgets('new Series exposes ${ambiguous ? 'unchanged retry' : 'the open-plan limit'}',
         (tester) async {
+      if (captureUiCatalog) await loadCatalogFonts();
       final seriesRepository = _FakeAssignmentSeriesRepository(
         proposalErrors: [
           AppException('Failed request', cause: ApiFailure(
@@ -488,7 +489,11 @@ void main() {
         find.byKey(const ValueKey('assignment-series-title')), 'Weekly algorithms sheet',
       );
       await _tap(tester, find.byKey(const ValueKey('assignment-series-next-deadline')));
+      expect(tester.takeException(), isNull, reason: 'Series date picker');
+      expect(find.text('OK').hitTestable(), findsOneWidget);
       await _tap(tester, find.text('OK'));
+      expect(tester.takeException(), isNull, reason: 'Series time picker');
+      expect(find.text('OK').hitTestable(), findsOneWidget);
       await _tap(tester, find.text('OK'));
       await _tap(tester, find.text('Continue'));
       await _tap(tester, find.byKey(const ValueKey('assignment-series-estimate-1h')));
@@ -1074,6 +1079,28 @@ void main() {
     expect(draft.creditedPriorMinutes, 0);
     expect(draft.deadlineAt.toUtc(), DateTime.utc(2026, 7, 25, 12, 45));
     expect(repository.confirmCalls, 0);
+  });
+
+  testWidgets('expired Exam cannot open an inverted planning range', (
+    tester,
+  ) async {
+    final plan = _planWithDeadline('2026-07-30T08:00:00Z');
+    final repository = _FakeDeadlinePlanRepository(
+      feeds: [DeadlinePlanFeed(plans: [plan])],
+    );
+    await _pumpPage(
+      tester,
+      repository: repository,
+      page: DeadlinePlansPage(currentTime: DateTime(2026, 8, 2, 10)),
+    );
+    await _tapPlanAction(tester, 'Edit plan');
+    await _tap(tester, find.text('Change values'));
+    await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.textContaining('Start · '));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DatePickerDialog), findsNothing);
+    expect(find.text('The finish-by time must be in the future.'), findsOneWidget);
+    expect(repository.proposalDrafts, isEmpty);
   });
 
   testWidgets('full Exam edit keeps exact saved custom settings through collapse',

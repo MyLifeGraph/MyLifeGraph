@@ -224,6 +224,9 @@ motion retains the discrete shortcut instead of dragging page content.
 Root-page transitions enter from the right for a later destination and from the
 left for an earlier destination, consistently for buttons and swipes. Reduced
 motion removes the slide; auxiliary push/back navigation is unchanged.
+A distant button selection uses one slide between its two endpoints. It
+does not preview unselected tabs. The latest destination wins if another
+button interrupts that slide. A finger drag still reveals the real neighbour.
 The pager exposes the unchanged shared theme backdrop during dragging, animated
 tab changes and settlement. PageView separates/clips neighbouring content; no
 moving-only solid background may obscure Liquid Glass lighting.
@@ -797,6 +800,12 @@ the conservative luminance bound for every possible backdrop pixel.
 
 ## Responsive And Accessibility Gates
 
+Material date dialogs keep scheme-resolved selected, disabled and today
+colours. In particular today's selected day uses on-primary text over the
+primary fill. Keep two-digit days legible inside the selection at large text
+sizes and reserve height for actions on short landscape screens. Compact
+month labels must retain the year, the year selector and manual entry.
+
 ### Liquid Glass
 
 Liquid Glass is an additional dark, graphite/silver Flutter appearance inspired
@@ -853,6 +862,8 @@ are unchanged. Compare uses a short `Relationship` heading and wrapping coeffici
 strength badge above its unchanged chart. Insufficient-data explanations and the
 longer-period action remain visible. Computable-pair summaries are available in
 Details, with the shared-day count and non-causal qualifier directly visible.
+Trend overlay uses the series colour and ordinary point marker for a
+single observation. There is no connecting segment or peak ring for it.
 Fixed commitments use a neutral category accent, not the error palette, in all
 themes; actual conflicts retain their status color and text.
 

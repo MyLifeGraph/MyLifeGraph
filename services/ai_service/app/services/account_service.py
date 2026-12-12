@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.account_deletion_journal import (
     DeletionJournalEnvelope,
@@ -13,6 +12,7 @@ from app.account_deletion_journal import (
     InMemoryDeletionJournalWriter,
 )
 from app.core.lossless_json import lossless_json_text
+from app.core.profile_timezone import profile_zone
 from app.models.account import (
     ACCOUNT_EXPORT_CONTRACT_VERSION,
     ACCOUNT_EXPORT_MAX_JSON_BYTES,
@@ -549,14 +549,10 @@ def _setting_fingerprint(payload: dict[str, object]) -> str:
 
 
 def _validate_timezone(value: str) -> None:
-    if value in {"localtime", "posixrules"} or value.startswith(("posix/", "right/")):
-        raise InvalidAccountTimezoneError("timezone must be a stable IANA name")
     try:
-        zone = ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise InvalidAccountTimezoneError("timezone must be a valid IANA name") from exc
-    if zone.key != value:
-        raise InvalidAccountTimezoneError("timezone must be a valid IANA name")
+        profile_zone(value)
+    except ValueError as exc:
+        raise InvalidAccountTimezoneError(str(exc)) from exc
 
 
 def _validate_preparation_budget(value: int | None) -> None:

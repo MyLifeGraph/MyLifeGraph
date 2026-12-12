@@ -26,6 +26,7 @@ from app.services.local_time import LocalTimeResolutionError, resolve_local_date
 from app.services.planning_availability import (
     BusySources,
     allocate_task_intervals,
+    calendar_days,
 )
 
 
@@ -630,7 +631,7 @@ def _sleep_busy_intervals(
     planned_time = time.fromisoformat(sleep_plan.planned_sleep_time)
     intervals: list[dict[str, Any]] = []
     complete = True
-    for day in _days(starts_on, ends_on):
+    for day in calendar_days(starts_on, ends_on):
         try:
             starts_at = resolve_local_datetime(
                 local_date=day,
@@ -725,10 +726,3 @@ def _int(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError("Outlook integer is invalid.")
     return value
-
-
-def _days(starts_on: date, ends_on: date) -> Iterable[date]:
-    cursor = starts_on
-    while cursor <= ends_on:
-        yield cursor
-        cursor += timedelta(days=1)

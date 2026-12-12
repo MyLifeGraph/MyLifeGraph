@@ -18,10 +18,6 @@ class CoachEvidencePersistenceError(RuntimeError):
     pass
 
 
-class CoachEvidenceNotFound(CoachEvidencePersistenceError):
-    pass
-
-
 @dataclass(frozen=True)
 class EvidenceRows:
     rows: list[dict[str, Any]]

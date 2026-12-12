@@ -55,6 +55,20 @@ class _RootTabPagerState extends State<RootTabPager> {
     keepPage: false,
   );
   bool _moving = false;
+  bool _focusedEditor = false;
+  // Like TabBarView, put the outgoing page next to a distant destination
+  // for one slide. Never load the skipped pages or report the staging jump.
+  ({int source, int adjacent})? _swap;
+  bool _staging = false;
+
+  int _slot(int index) {
+    final swap = _swap;
+    if (swap == null) return index;
+    if (index == swap.source) return swap.adjacent;
+    if (index == swap.adjacent) return swap.source;
+    return index;
+  }
+
   int _origin = 0;
   Offset? _touchStart;
   Offset _touchDelta = Offset.zero;
@@ -68,7 +82,9 @@ class _RootTabPagerState extends State<RootTabPager> {
   }
 
   void _focusChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final editing = _hasFocusedEditor();
+    if (editing != _focusedEditor) setState(() => _focusedEditor = editing);
   }
 
   @override
@@ -82,9 +98,34 @@ class _RootTabPagerState extends State<RootTabPager> {
             ModalRoute.of(context)?.isCurrent != false) {
           return;
         }
-        _controller.jumpToPage(widget.index);
+        _jumpToDestination(widget.index);
       });
     }
+  }
+
+  void _jumpToDestination(int index) {
+    _jumpSilently(index);
+    _finishMovement();
+  }
+
+  void _jumpSilently(int index) {
+    // jumpToPage first ends the previous scroll at its *old* offset.
+    // Neither that synthetic end nor the jump should navigate a second time.
+    _staging = true;
+    try {
+      _controller.jumpToPage(index);
+    } finally {
+      _staging = false;
+    }
+  }
+
+  void _finishMovement() {
+    if (!_moving && _swap == null) return;
+    setState(() {
+      _swap = null;
+      _moving = false;
+    });
+    widget.onMovementChanged?.call(false);
   }
 
   @override
@@ -93,22 +134,47 @@ class _RootTabPagerState extends State<RootTabPager> {
     if (oldWidget.index == widget.index && oldWidget.count == widget.count) {
       return;
     }
+    if (oldWidget.count != widget.count) _swap = null;
     final requested = widget.index;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients || requested != widget.index) {
         return;
       }
       _origin = requested;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.jumpToPage(requested);
-      } else {
-        _controller.animateToPage(
-          requested,
-          duration: context.motionTokens.emphasisFor(context),
-          curve: context.motionTokens.curve,
-        );
+      if (MediaQuery.disableAnimationsOf(context) ||
+          ModalRoute.of(context)?.isCurrent == false ||
+          _swap != null) {
+        _jumpToDestination(requested);
+        return;
       }
+      _stageDistantPage(requested);
+      _controller.animateToPage(
+        requested,
+        duration: context.motionTokens.emphasisFor(context),
+        curve: context.motionTokens.curve,
+      );
     });
+  }
+
+  void _stageDistantPage(int requested) {
+    final page = _controller.page;
+    if (_moving ||
+        page == null ||
+        page != page.round() ||
+        (requested - page).abs() <= 1 ||
+        page >= widget.count) {
+      return;
+    }
+    final source = page.round();
+    final adjacent = requested - (requested - source).sign;
+    // jumpToPage may continue straight into ballistic movement. Mark
+    // the slide explicitly since its ScrollStart can occur in staging.
+    setState(() {
+      _swap = (source: source, adjacent: adjacent);
+      _moving = true;
+    });
+    widget.onMovementChanged?.call(true);
+    _jumpSilently(adjacent);
   }
 
   @override
@@ -118,8 +184,7 @@ class _RootTabPagerState extends State<RootTabPager> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  bool _hasFocusedEditor() {
     final candidate = FocusManager.instance.primaryFocus?.context;
     final focusContext = candidate?.mounted == true ? candidate : null;
     var focusedEditor = focusContext?.widget is EditableText;
@@ -135,36 +200,43 @@ class _RootTabPagerState extends State<RootTabPager> {
       }
       focusedEditor = true;
     }
+    return focusedEditor;
+  }
+
+  bool _handleScroll(ScrollNotification notification) {
+    if (_staging ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.horizontal) {
+      return false;
+    }
+    if (notification is ScrollStartNotification) {
+      _origin = widget.index;
+      if (!_moving) {
+        setState(() => _moving = true);
+        widget.onMovementChanged?.call(true);
+      }
+    } else if (notification is ScrollEndNotification) {
+      final wasDirect = _swap != null;
+      _finishMovement();
+      // A pushed page owns navigation while this route is covered. A late
+      // swipe must not change its history or leave a different page on Back.
+      if (wasDirect || ModalRoute.of(context)?.isCurrent == false) {
+        return false;
+      }
+      final settled = _controller.page!.round().clamp(0, widget.count - 1);
+      if (settled != widget.index) widget.onSettled(settled);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _focusedEditor = _hasFocusedEditor();
     final editing =
-        MediaQuery.viewInsetsOf(context).bottom > 0 || focusedEditor;
+        MediaQuery.viewInsetsOf(context).bottom > 0 || _focusedEditor;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     return NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification.depth != 0 ||
-            notification.metrics.axis != Axis.horizontal) {
-          return false;
-        }
-        if (notification is ScrollStartNotification) {
-          _origin = widget.index;
-          if (!_moving) {
-            setState(() => _moving = true);
-            widget.onMovementChanged?.call(true);
-          }
-        } else if (notification is ScrollEndNotification) {
-          if (_moving) {
-            setState(() => _moving = false);
-            widget.onMovementChanged?.call(false);
-          }
-          // A pushed page owns navigation while this route is covered. A late
-          // swipe must not change its history or leave a different page on Back.
-          if (ModalRoute.of(context)?.isCurrent == false) {
-            return false;
-          }
-          final settled = _controller.page!.round().clamp(0, widget.count - 1);
-          if (settled != widget.index) widget.onSettled(settled);
-        }
-        return false;
-      },
+      onNotification: _handleScroll,
       child: Listener(
         onPointerDown: (event) {
           _touchStart = event.position;
@@ -184,28 +256,41 @@ class _RootTabPagerState extends State<RootTabPager> {
             scrollbars: false,
             overscroll: false,
           ),
-          child: PageView.builder(
-            key: const ValueKey('root-tab-pager'),
-            controller: _controller,
-            pageSnapping: false,
-            physics: !widget.enabled || editing || reducedMotion
-                ? const NeverScrollableScrollPhysics()
-                : _RootSnapPhysics(
-                    origin: () => _origin,
-                    canAdvance: () =>
-                        !_cancelled &&
-                        _touchDelta.dx.abs() > _touchDelta.dy.abs() * 2.5,
-                    parent: const ClampingScrollPhysics(),
+          child: IgnorePointer(
+            ignoring: _swap != null,
+            child: PageView.builder(
+              key: const ValueKey('root-tab-pager'),
+              controller: _controller,
+              pageSnapping: false,
+              physics: !widget.enabled || editing || reducedMotion
+                  ? const NeverScrollableScrollPhysics()
+                  : _RootSnapPhysics(
+                      origin: () => _origin,
+                      canAdvance: () =>
+                          !_cancelled &&
+                          _touchDelta.dx.abs() > _touchDelta.dy.abs() * 2.5,
+                      parent: const ClampingScrollPhysics(),
+                    ),
+              itemCount: widget.count,
+              findChildIndexCallback: (key) {
+                if (key is! ValueKey<int> || key.value >= widget.count) {
+                  return null;
+                }
+                return _slot(key.value);
+              },
+              itemBuilder: (context, slot) {
+                final index = _slot(slot);
+                return ColoredBox(
+                  key: ValueKey<int>(index),
+                  // PageView separates/clips the page content. Keep the shared
+                  // theme backdrop visible throughout dragging and settlement.
+                  color: Colors.transparent,
+                  child: RootTabVisibility(
+                    visible: !_moving && index == widget.index,
+                    child: widget.pageBuilder(context, index),
                   ),
-            itemCount: widget.count,
-            itemBuilder: (context, index) => ColoredBox(
-              // PageView separates/clips the page content. Keep the shared
-              // theme backdrop visible throughout dragging and settlement.
-              color: Colors.transparent,
-              child: RootTabVisibility(
-                visible: !_moving && index == widget.index,
-                child: widget.pageBuilder(context, index),
-              ),
+                );
+              },
             ),
           ),
         ),

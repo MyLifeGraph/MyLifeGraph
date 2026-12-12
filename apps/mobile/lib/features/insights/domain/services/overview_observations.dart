@@ -162,10 +162,12 @@ OverviewObservations overviewObservations(PersonalPatterns report) {
     );
   }
 
+  final correlations = checkInCorrelationReport(report, windowDays: 90);
+  final ranked = correlations.rankedResults;
   return OverviewObservations(
-    study: _checkInPattern(report, sleep: false) ?? study,
+    study: _checkInPattern(correlations, ranked, sleep: false) ?? study,
     sleep:
-        _checkInPattern(report, sleep: true) ??
+        _checkInPattern(correlations, ranked, sleep: true) ??
         (sleepMetrics.isNotEmpty
             ? _descriptive(
                 title: 'Your sleep observations',
@@ -192,17 +194,16 @@ OverviewObservations overviewObservations(PersonalPatterns report) {
 }
 
 OverviewObservation? _checkInPattern(
-  PersonalPatterns report, {
+  CorrelationReport correlations,
+  List<CorrelationResult> ranked, {
   required bool sleep,
 }) {
-  final correlations = checkInCorrelationReport(report, windowDays: 90);
-  final matches = correlations.rankedResults
+  const sleepIds = {'sleep_hours', 'sleep_quality'};
+  final matches = ranked
       .where((r) => r.isCheckInEvidence)
       .where((r) {
-        final sleepPair = {
-          r.metricAId,
-          r.metricBId,
-        }.any((id) => id == 'sleep_hours' || id == 'sleep_quality');
+        final sleepPair =
+            sleepIds.contains(r.metricAId) || sleepIds.contains(r.metricBId);
         return sleepPair == sleep;
       })
       .take(2)

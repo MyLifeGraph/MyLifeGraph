@@ -1448,7 +1448,7 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
         : requestedInitial;
     final date = timeOnly && _deadline != null
         ? DateTime(initial.year, initial.month, initial.day)
-        : await showDatePicker(
+        : await showAppDatePicker(
             context: context,
             initialDate: initial,
             firstDate: DateTime(now.year, now.month, now.day),
@@ -1498,14 +1498,16 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
         ? now.add(const Duration(days: 365))
         : DateTime(deadlineDate.year, deadlineDate.month, deadlineDate.day);
     final firstDate = today;
-    final initialDate = _planningStart.isAfter(lastDate)
-        ? lastDate
-        : _planningStart.isBefore(firstDate)
-        ? firstDate
-        : _planningStart;
-    final selected = await showDatePicker(
+    if (lastDate.isBefore(firstDate)) {
+      _showValidation(
+        'The finish-by time must be in the future.',
+        revealDetails: true,
+      );
+      return;
+    }
+    final selected = await showAppDatePicker(
       context: context,
-      initialDate: initialDate,
+      initialDate: _planningStart,
       firstDate: firstDate,
       lastDate: lastDate,
       helpText: 'Preparation planning start',

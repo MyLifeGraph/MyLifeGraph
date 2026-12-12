@@ -106,16 +106,6 @@ String quickCheckInMoodCode(int rating) {
   return 'very_low';
 }
 
-String quickCheckInMoodLabel(int rating) {
-  return switch (quickCheckInMoodCode(rating)) {
-    'great' => 'Great',
-    'good' => 'Good',
-    'neutral' => 'Neutral',
-    'low' => 'Low',
-    _ => 'Heavy',
-  };
-}
-
 String dailyCaptureEntryDate(DateTime value) {
   final month = value.month.toString().padLeft(2, '0');
   final day = value.day.toString().padLeft(2, '0');
@@ -1077,17 +1067,6 @@ class DailyCaptureEntry {
     );
   }
 
-  DailyCaptureEntry mergeEntry(DailyCaptureEntry other) {
-    _requireMatchingEntryDate(other.entryDate);
-    return DailyCaptureEntry(
-      entryDate: entryDate,
-      evening: other.evening ?? evening,
-      morning: other.morning ?? morning,
-      legacy: other.legacy ?? legacy,
-      preservedMetadata: {...preservedMetadata, ...other.preservedMetadata},
-    );
-  }
-
   DailyCaptureEntry forAuthenticatedMigration() {
     final migratedEvening = evening?.branchVersion == dailyCaptureV4
         ? evening!.forEditing()
@@ -1160,113 +1139,6 @@ class DailyCaptureEntry {
         'Capture date $other does not match daily entry $entryDate.',
       );
     }
-  }
-}
-
-/// Read-only compatibility model for legacy guest JSON and older call sites.
-@Deprecated(
-  'Use EveningShutdownDraft, MorningCalibrationDraft, and DailyCaptureEntry.',
-)
-class QuickCheckInDraft {
-  const QuickCheckInDraft({
-    required this.captureId,
-    required this.capturedAt,
-    required this.mood,
-    required this.energy,
-    required this.sleepHours,
-    required this.stress,
-    required this.contextNote,
-  });
-
-  factory QuickCheckInDraft.empty(DateTime capturedAt) => QuickCheckInDraft(
-    captureId: 'daily-${capturedAt.toUtc().microsecondsSinceEpoch}',
-    capturedAt: capturedAt,
-    mood: null,
-    energy: null,
-    sleepHours: null,
-    stress: null,
-    contextNote: '',
-  );
-
-  factory QuickCheckInDraft.fromJson(Map<String, dynamic> json) {
-    final legacy = LegacyQuickCheckInValues.fromV1GuestJson(json);
-    return QuickCheckInDraft(
-      captureId: legacy.captureId,
-      capturedAt: legacy.capturedAt,
-      mood: legacy.mood,
-      energy: legacy.energy,
-      sleepHours: legacy.sleepHours,
-      stress: legacy.stress,
-      contextNote: legacy.contextNote,
-    );
-  }
-
-  final String captureId;
-  final DateTime capturedAt;
-  final int? mood;
-  final int? energy;
-  final double? sleepHours;
-  final int? stress;
-  final String contextNote;
-
-  bool get isComplete =>
-      mood != null && energy != null && sleepHours != null && stress != null;
-
-  String get entryDate => dailyCaptureEntryDate(capturedAt);
-
-  QuickCheckInDraft copyWith({
-    int? mood,
-    int? energy,
-    double? sleepHours,
-    int? stress,
-    String? contextNote,
-  }) => QuickCheckInDraft(
-    captureId: captureId,
-    capturedAt: capturedAt,
-    mood: mood ?? this.mood,
-    energy: energy ?? this.energy,
-    sleepHours: sleepHours ?? this.sleepHours,
-    stress: stress ?? this.stress,
-    contextNote: contextNote ?? this.contextNote,
-  );
-
-  QuickCheckInDraft normalized() => copyWith(contextNote: contextNote.trim());
-
-  void validate() {
-    if (!isComplete) {
-      throw const FormatException('All check-in ratings must be selected.');
-    }
-    _validateRating('mood', mood!);
-    _validateRating('energy', energy!);
-    _validateRating('stress', stress!);
-    final halfHours = sleepHours! * 2;
-    if ((halfHours - halfHours.round()).abs() > 0.0001) {
-      throw const FormatException('Sleep hours must use half-hour steps.');
-    }
-    LegacyQuickCheckInValues(
-      captureId: captureId,
-      capturedAt: capturedAt,
-      mood: mood,
-      energy: energy,
-      sleepHours: sleepHours,
-      stress: stress,
-      contextNote: contextNote,
-    ).validatePresentValues();
-  }
-
-  Map<String, dynamic> toJson() {
-    validate();
-    final value = normalized();
-    return {
-      'captureId': value.captureId,
-      'createdAt': value.capturedAt.toIso8601String(),
-      'entryDate': value.entryDate,
-      'mood': value.mood,
-      'energy': value.energy,
-      'sleepHours': value.sleepHours,
-      'stress': value.stress,
-      'contextNote': value.contextNote,
-    };
   }
 }
 

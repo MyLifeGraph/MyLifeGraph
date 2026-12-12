@@ -31,6 +31,248 @@ Local migration tests never substitute for inspecting the actual Cloud project.
 
 ## Current Verified Baseline
 
+### Local follow-up on weekly goals and Insights — 2026-12-12
+
+On the same working copy over `25c4f078`, the 23:36 CET continuation passed
+217 Flutter tests across eleven files. A previously empty one-day Trend
+plot now paints one marker and no path. The observation projection scanned
+input three times in a mixed sleep/study case. It now needs at most two
+passes and the two fallback cards share the result for that build.
+
+A long weekly Habit streak read each date 55 times. The regression test
+now observes one read per log, including a history beyond the 53-week
+cap. A local Dart replay of 420 histories returned identical progress,
+skips, open count, target, missed count and streak before and after.
+SHA-256 of both replay files was
+`d616483b4d20e1a21824355c18dee3f7a193a5eb8126fdd6f9916e0227901796`.
+On this Windows host with concurrent local checks, the median of seven
+batches of 36 calculations after two warm-ups for a completed weekly
+target of one took 3.52 to 0.89 ms for seven logs, 75.62 to 4.89 ms for
+90 logs and 828.31 to 19.90 ms for 365 logs. These are isolated synthetic
+calculation timings. The Habit rules, wire formats and backend are unchanged.
+The six previously documented Windows component comparisons remain open.
+Two further App Blocking test files passed 32 tests. Duplicating a plan
+with a multi-code-unit emoji across the existing prefix boundary previously
+produced a broken name. The widget test now verifies the intact original,
+complete copied characters, suffix and retained target. This checks the
+Flutter save payload through a fake gateway.
+
+### Local calendar, Insights and editor pass — 2026-12-12
+
+The [local review](audits/2026-12-12-2226-testing-from-experience.md) started
+at 22:26 CET on the working copy over `25c4f078`, including earlier uncommitted
+work. This is local evidence only. No migration or external service was run.
+
+- FastAPI under Linux as a normal user in a temporary environment with
+  38 hash-checked development packages passed **2,085 tests**. Two explicit
+  Coach integrations were skipped (the prepared analysis image and the live
+  subscription smoke). The Windows Capture selection passed 317 tests.
+  Windows also passed 57 account/personal-pattern tests with three POSIX
+  journal cases deselected. The Linux suite covers those platform cases.
+  Ten malformed V4/V5 request replays that raised unexpected exceptions
+  now return 422 with no repository write. Ruff passed for the touched code.
+- The UI catalog passed **641 tests** in 28 files with two workers. An
+  earlier four-worker attempt exhausted local memory. Both previously failing
+  320 × 900 Series tests pass with real fonts. Compared with the earlier
+  cleanup output, 126 of 127 catalog PNGs matched byte for byte. Only the
+  running Focus start time changed (610 pixels in a 91 × 10 rectangle).
+  An additional calendar probe covered seven viewports at 100%, 150% and
+  200%. Android offline Java 21 debug unit tests passed 152 cases in 22
+  suites. Debug lint reported 117 warnings and no errors.
+- In the main local Flutter run, `flutter test --no-pub -r expanded
+  --concurrency=3 --name "^(?!.*component reference golden).*"` passed
+  **2,158 tests** before the final targeted performance pass. The targeted
+  runs and the UI catalog overlap this suite. Do not sum those counts.
+- Later, two regressions reproduced unnecessary work. Replacing an
+  equivalent search list read 500 old IDs and a recovery tick recreated
+  the end-time label. The final targeted Flutter run across twelve files
+  passed **248 tests**, including zero old-ID reads without anchor padding,
+  stable end-time widget identity and countdown changes across one minute.
+  The updated tests cover both check-ins, month boundaries, Series,
+  editor selection and typed values. Flutter analysis passed. Documentation
+  consistency and the frontend visual contract passed.
+  A separate Dart comparison of 248 occurrence lookups from draft and
+  active Series matched the old per-series maps, including missing plans,
+  empty feeds and last-value selection for duplicate feed IDs.
+- All six previously failing Windows component reference tests still differ
+  from their checked-in images. An isolated run produced 24 diagnostic
+  PNGs byte-identical by SHA-256 to the earlier failures. No stored baseline,
+  renderer tolerance or required check was changed. The separate calendar
+  renders passed all four theme checks. These are local Flutter test images.
+- A Windows Dart JIT comparison covered 128 seeded fixtures and four
+  windows. All 512 serialized reports (14,611 metric pairs, evidence
+  labels, order, coefficients, ranking and check-in points) matched across
+  two before and two after runs. SHA-256 of each 4,187,206-byte output was
+  `d22d1c8a0d5871349d64ac9e798bd984777cffaefc17006ca55fffb4b6d7dec0`.
+  Each timing is the median of nine batches of 240 operations after four
+  warm-up batches, in microseconds per report. This measures calculation
+  only and does not establish a phone, network or whole-app speedup.
+
+| Days and fixture | Before (two runs) | After (two runs) |
+| --- | ---: | ---: |
+| 90 complete | 586.23 / 546.74 | 150.22 / 141.33 |
+| 90 sparse | 363.98 / 323.61 | 146.04 / 143.52 |
+| 30 complete | 225.38 / 223.15 | 52.33 / 57.14 |
+| 14 complete | 62.27 / 62.57 | 29.70 / 29.75 |
+| 7 sparse | 57.26 / 41.30 | 38.51 / 32.78 |
+
+With 250 catalog entries and one remaining Games selection, distinct
+rendered row keys per tap fell from 250 to 18 and then zero on a repeated
+tap. Tests check the scroll anchor and submitted IDs. These are counts of
+work, not elapsed times. No physical device, real NFC, FCM, database or
+hosted delivery is attested by these checks.
+
+### Local Android debug and cache maintenance — 2026-12-12
+
+The local working copy over `25c4f078` included the earlier uncommitted
+cleanup. These comparisons used JDK 21, the pinned Gradle 8.14 and local
+debug defaults. An initial run with the shared Gradle home had failed
+reading transform metadata. The test builds succeeded offline using a
+project home and read-only access to the shared dependency cache.
+
+- Universal debug APK 274,220,179 bytes, ARM64 124,792,911 bytes and x86_64
+  114,632,645 bytes. The single-ABI APKs contained the Flutter engine and
+  both required speech libraries. The last ARM64 build also passed an
+  independent comparison with Flutter's install checksum. Repeated Gradle
+  builds took 12–15 seconds. No Android speedup is established.
+- Logical size of `apps/mobile/build` went from 4,195,681,826 bytes after
+  the universal build to 2,446,976,999 during the ARM64 run. This includes
+  changes in test data and excludes Gradle's separate working cache.
+  Two old generated kernels accounted for 157,236,968 bytes. A second
+  maintenance pass reported zero eligible bytes.
+- The local verification Web bundle took 89.84 seconds to build from
+  scratch and 1.70 seconds on immediate reuse. The cache hit preserved
+  the modification time of `main.dart.js`. Two independent fresh builds
+  produced identical `main.dart.js`. Flutter's hook runner flagged
+  `package_config.json` during initial compilation on this Windows host.
+  A direct rebuild in the same disposable folder emitted no warning.
+  Only `flutter_bootstrap.js` differed between those successive passes.
+  These times compare a build with reuse of verified output.
+- Flutter analysis and 51 tests across app brand, Morning and Evening
+  passed. The six local Node suites for build storage, Web cache, fast
+  verification, Android configuration, release identity and release retention
+  passed 60 tests. The standalone Android release configuration check passed.
+  No AVD or phone was started, and this did not exercise signed releases,
+  application installation, hosted services or the full CI matrix.
+
+### Local project cleanup and before/after comparison — 2026-12-12
+
+The [cleanup audit](audits/2026-12-12-1833-testing-from-experience.md)
+started at 18:33 CET on the uncommitted tree over `25c4f078`. Local comparison
+included the earlier performance and Flutter work. The snapshot counted
+physical lines including blanks, normalized to LF, and includes new helpers.
+Flutter production went from 99,006 to 98,270 lines and FastAPI production
+from 59,948 to 59,860. Six new Planner cases add 143 test lines.
+
+- The six replay cases passed before and after the Planner extraction.
+  Targeted post-change runs passed 206 and 379 tests respectively. The full
+  run with `flutter test --no-pub -r expanded --concurrency=5 --name "^(?!.*component reference golden).*"`
+  passed 2,134 tests. Flutter analysis and the visual contract passed.
+  The six component comparisons run separately still failed. All 24 diagnostic
+  images matched the existing failures by SHA-256. No reference was updated.
+- The opt-in UI catalog ran 28 test files on each tree with separate output
+  directories. Each run passed 627 tests and failed the same two new Series
+  cases at 320 × 900 and 200% text with a 27-pixel bottom overflow.
+  Both cases pass normally. The catalog-font variant reproduced the overflow
+  separately. Of 127 captures, 126 were byte-identical. The only differing
+  region in the live Focus capture was the start time, 403 pixels within a
+  74 × 10 rectangle. The elapsed value and controls matched.
+- Offline Java 21 `:app:testDebugUnitTest --rerun` passed 152 tests in
+  22 suites. The environment's Java 25 could not configure Gradle 8.14.
+  Both local FastAPI runs as a normal Linux user passed 2,070 tests and
+  skipped the prepared Coach analysis image and subscription smoke tests.
+  The Windows selection passed 315 before and after. Linux covered the
+  executor socket tests. Ruff passed. The differential probe matched 24,862
+  synthetic V4/V5 checks, including issue order and exception behavior.
+- The storage dry-run protected the oldest, pinned and current releases.
+  The normal Windows run of `npm run verify:release-cleanup` passed all 36
+  tests after sandbox restrictions affected link and Git fixtures. Real
+  historical downloads were checked separately with streamed GitHub hashes.
+  No remote systems, migrations, installed devices or live providers were tested
+  by these code checks.
+
+### Local Flutter refactoring — 2026-12-12
+
+The broad local run on the final Flutter sources passed 2,128 tests using
+`flutter test --no-pub -r expanded --concurrency=4 --name "^(?!.*component reference golden).*"`.
+The six excluded image comparisons were checked separately below. Additional
+local differential probes compared the initial and final Dart logic for
+10,000 seeded inputs each for tasks, websites, budgets and metric fallback,
+99,840 Coach input combinations and 5,000 successive synthetic package
+catalogs (45,000 searches and 214,764 icon lookups). All results matched.
+These probes are checks against extracted logic with test doubles. They
+are separate from the maintained Flutter and Android suites.
+
+The [refactoring audit](audits/2026-12-12-1623-testing-from-experience.md)
+compares the uncommitted Flutter tree at 16:23 CET over `25c4f078` with
+the refactored tree. Targeted runs passed for navigation and list behavior
+(111), Coach (140), Insights and feature boundaries (133), and Today (87).
+These selections overlap. The opt-in UI catalog run passed 259 tests. Its
+73 synthetic renders and 10 additional local Coach and Today renders matched
+their pre-edit counterparts byte for byte. The six component reference
+goldens still differed from the stored references when run separately.
+All 24 diagnostic images matched the existing failures by SHA-256.
+
+Offline Android `:app:testDebugUnitTest --rerun` passed 152 tests in
+22 suites without skips. Flutter analysis and the visual contract passed.
+This is local verification with synthetic inputs. It does not certify
+installed hardware, production data, or end-to-end network timing.
+
+### Local Flutter performance and regression pass — 2026-12-12
+
+The [timing and regression audit](audits/2026-12-12-1536-testing-from-experience.md)
+compares local changes over `25c4f078` with the earlier working tree.
+The broad Flutter run passed 2,118 tests using
+`flutter test --no-pub -r expanded --concurrency=6 --name "^(?!.*component reference golden).*"`.
+The six excluded component reference goldens failed in a separate isolated
+run. All 24 diagnostic images match the pre-existing files by SHA-256.
+The tracked baselines and prior diagnostics were left untouched.
+
+After two lint-only edits and adding the Liquid Glass guest router probe,
+362 tests passed across 16 files covering the affected pages, app router,
+shell, pager, Coach, Insights, daily capture, dashboard and Blocking.
+An earlier targeted invocation had a missing Size import in the new test,
+corrected before this final selection. The full suite preceded that addition.
+Offline Android `:app:testDebugUnitTest --rerun` passed 152 tests in
+22 suites, with zero skipped. Flutter analysis, documentation consistency,
+the visual contract and the whitespace check passed.
+
+Separate deterministic probes compared the before and after reports for 256
+data sets, including 19,141 pair results, and exercised 72 direct tab changes
+followed by 256 more changes in longer cycles with the guest app router.
+The Android tests exercise JVM logic. No installed-device frame trace, physical
+NFC test, signed APK, remote deployment or live service timing was attempted.
+
+### Local App blocking and Focus performance pass — 2026-12-12
+
+The local changes on top of `25c4f078` passed 484 targeted Flutter tests.
+The selection includes blocking, Focus, Phone lock, Discipline and root
+navigation. It covers staggered and failed usage reads, a 30-second timeout
+with a late result, 120 tab changes, repeated variable-height selections,
+bulk moves in a 250-row picker and both timer modes across the planned end.
+Five extra taps on a pending Week read previously issued six reads in total.
+The regression now requires one read and a working retry after failure.
+Flutter analysis, the documentation and visual checks, and 152 Android JVM
+tests passed. A fresh Android lint run reported zero errors and 117 warnings.
+The Windows run used Java 21 and an isolated Gradle home after the shared
+transform cache failed to load. Local SDK paths used escaped drive separators.
+
+The 390 × 844 Liquid Glass widget test mounted six checkbox rows on first
+display of a 250-app catalog, down from 250. This measures a synthetic
+Flutter viewport. Package discovery, Android frame timing and OEM behavior
+still need installed-device evidence. This local pass does not publish an APK.
+
+The second pass compared the local first-pass code with the revised picker.
+Two taps before the next layout in a scrolled 250-row list built 21 tiles
+instead of 500. A 236-row group move built 250 instead of 500. Eight extra
+fixed-seed runs exercised 400 steps with uniform and mixed row heights,
+including return to the first row. The regression tests also cover
+stale status reads after pause and discarding old charts on access loss.
+In a simulated gateway trace, 18 taps cycling through Insights, Customize
+and Plans issued 18 visibility calls instead of 54. Returning from inactive
+on Plans kept the status read without an extra visibility call. These are
+counts of Flutter work and bridge requests, not on-device speed estimates.
+
 ### Published RC45 — App blocking controls and Insights — 2026-12-12
 
 [PR 79](https://github.com/MyLifeGraph/MyLifeGraph/pull/79) merged at 01:36:29 UTC
@@ -7123,7 +7365,13 @@ hits. E2E, Vercel and signed APKs have different build identities/settings and
 never consume this verification bundle. Signed candidates are freshly built,
 bound to the current SHA/tag and certificate verified before upload.
 `npm run verify:build-cache` tests identity invalidation, corruption handling,
-environment isolation and retained workflow gates; it is part of the source gate.
+environment isolation, local retention and retained workflow gates. It is
+part of the source gate. The [local build profiles](local-dev.md#small-local-android-test-builds)
+are optional device-test commands. They never substitute for universal APK,
+signing, lint, device or CI verification. Local retention protects the current
+verified Web output and the newest other valid one. Safety tests cover
+unexpected files, redirects, hardlinks, concurrent locks, dry runs, age limits
+and idempotence. Only the normal cached local path performs maintenance.
 
 Manual verification/automatic APK workflows accept `no_cache=true`; repository
 variable `CI_NO_CACHE=true` covers all build workflows, including tag builds.

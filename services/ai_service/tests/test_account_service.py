@@ -279,6 +279,8 @@ def test_pilot_participation_is_owner_derived_and_versioned() -> None:
         "Mars/Olympus_Mons",
         " Europe/Berlin",
         "Europe/Berlin ",
+        "Europe/Berlin\t",
+        "Europe /Berlin",
         "localtime",
         "posixrules",
         "right/UTC",

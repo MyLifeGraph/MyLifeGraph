@@ -39,6 +39,9 @@ run_flutter_checks() {
   "$FLUTTER_BIN" pub get
   "$FLUTTER_BIN" analyze
   "$FLUTTER_BIN" test
+  if [[ -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" && "${CI_NO_CACHE:-}" != true ]]; then
+    node "$ROOT_DIR/scripts/local_build_storage.mjs" --apply
+  fi
 }
 
 run_backend_checks() {

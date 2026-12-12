@@ -224,15 +224,7 @@ class PlannerController extends StateNotifier<PlannerState> {
       await write(draft, pending.requestId);
       if (!mounted) return false;
       _pendingManualHabit = null;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
+      _recordCommit(state.preview);
       await _reloadAfterMutation();
       return true;
     } catch (error) {
@@ -281,30 +273,20 @@ class PlannerController extends StateNotifier<PlannerState> {
     }
   }
 
-  PlannerPendingMutation? prepareTaskProposal(PlannerTaskDraft draft) {
-    if (!state.canMutate) return null;
-    final requestId = newClientUuid();
-    final targetId = draft.targetId ?? newClientUuid();
-    final existing = _actionPlanFor('task', targetId);
-    final body = draft.proposalJson(
-      requestId: requestId,
-      planId: existing?.id ?? newClientUuid(),
-      newTargetId: targetId,
-      baseRevision: existing?.latestRevision ?? 0,
-      planningStartOn: _planningDate(),
-    );
-    return PlannerPendingMutation(
-      kind: PlannerPendingKind.proposal,
-      requestId: requestId,
-      body: body,
-    );
-  }
+  PlannerPendingMutation? prepareTaskProposal(PlannerTaskDraft draft) =>
+      _prepareProposal('task', draft);
 
-  PlannerPendingMutation? prepareHabitProposal(PlannerHabitDraft draft) {
+  PlannerPendingMutation? prepareHabitProposal(PlannerHabitDraft draft) =>
+      _prepareProposal('habit', draft);
+
+  PlannerPendingMutation? _prepareProposal(
+    String kind,
+    PlannerProposalDraft draft,
+  ) {
     if (!state.canMutate) return null;
     final requestId = newClientUuid();
     final targetId = draft.targetId ?? newClientUuid();
-    final existing = _actionPlanFor('habit', targetId);
+    final existing = _actionPlanFor(kind, targetId);
     final body = draft.proposalJson(
       requestId: requestId,
       planId: existing?.id ?? newClientUuid(),
@@ -328,28 +310,14 @@ class PlannerController extends StateNotifier<PlannerState> {
 
   Future<PlannerActionPlan?> _propose(PlannerPendingMutation pending) async {
     if (!state.canMutate) return null;
-    state = state.copyWith(
-      operation: PlannerOperation.proposing,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
+    _beginMutation(PlannerOperation.proposing);
     try {
       final plan = await _api.propose(
         accessToken: await _token(),
         body: pending.body!,
       );
       if (!mounted) return null;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        preview: plan,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
+      _recordCommit(plan);
       await _reloadAfterMutation();
       return plan;
     } catch (error) {
@@ -373,40 +341,16 @@ class PlannerController extends StateNotifier<PlannerState> {
     return _confirm(pending);
   }
 
-  Future<bool> _confirm(PlannerPendingMutation pending) async {
-    state = state.copyWith(
-      operation: PlannerOperation.confirming,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
-    try {
-      await _api.mutatePlan(
-        accessToken: await _token(),
-        planId: pending.planId!,
-        operation: 'confirm',
-        requestId: pending.requestId,
-        expectedRevision: pending.expectedRevision!,
-      );
-      if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        preview: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
-      await _reloadAfterMutation();
-      return true;
-    } catch (error) {
-      if (!mounted) return false;
-      _recordFailure(error, pending);
-      return false;
-    }
-  }
+  Future<bool> _confirm(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.confirming, (token) {
+        return _api.mutatePlan(
+          accessToken: token,
+          planId: pending.planId!,
+          operation: 'confirm',
+          requestId: pending.requestId,
+          expectedRevision: pending.expectedRevision!,
+        );
+      }, clearPreview: true);
 
   Future<bool> cancelPlan(PlannerActionPlan plan) async {
     if (!state.canMutate) return false;
@@ -423,40 +367,16 @@ class PlannerController extends StateNotifier<PlannerState> {
     );
   }
 
-  Future<bool> _cancelPlan(PlannerPendingMutation pending) async {
-    state = state.copyWith(
-      operation: PlannerOperation.cancelling,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
-    try {
-      await _api.mutatePlan(
-        accessToken: await _token(),
-        planId: pending.planId!,
-        operation: 'cancel',
-        requestId: pending.requestId,
-        expectedRevision: pending.expectedRevision!,
-      );
-      if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        preview: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
-      await _reloadAfterMutation();
-      return true;
-    } catch (error) {
-      if (!mounted) return false;
-      _recordFailure(error, pending);
-      return false;
-    }
-  }
+  Future<bool> _cancelPlan(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.cancelling, (token) {
+        return _api.mutatePlan(
+          accessToken: token,
+          planId: pending.planId!,
+          operation: 'cancel',
+          requestId: pending.requestId,
+          expectedRevision: pending.expectedRevision!,
+        );
+      }, clearPreview: true);
 
   Future<bool> createCommitment(PlannerCommitmentDraft draft) async {
     if (!state.canMutate) return false;
@@ -473,36 +393,13 @@ class PlannerController extends StateNotifier<PlannerState> {
     return _createCommitment(pending);
   }
 
-  Future<bool> _createCommitment(PlannerPendingMutation pending) async {
-    state = state.copyWith(
-      operation: PlannerOperation.savingCommitment,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
-    try {
-      await _api.createCommitment(
-        accessToken: await _token(),
-        body: pending.body!,
-      );
-      if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
-      await _reloadAfterMutation();
-      return true;
-    } catch (error) {
-      if (!mounted) return false;
-      _recordFailure(error, pending);
-      return false;
-    }
-  }
+  Future<bool> _createCommitment(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.savingCommitment, (token) {
+        return _api.createCommitment(
+          accessToken: token,
+          body: pending.body!,
+        );
+      });
 
   Future<bool> updateCommitment(
     PlannerCommitment commitment,
@@ -524,37 +421,14 @@ class PlannerController extends StateNotifier<PlannerState> {
     );
   }
 
-  Future<bool> _updateCommitment(PlannerPendingMutation pending) async {
-    state = state.copyWith(
-      operation: PlannerOperation.savingCommitment,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
-    try {
-      await _api.updateCommitment(
-        accessToken: await _token(),
-        commitmentId: pending.commitmentId!,
-        body: pending.body!,
-      );
-      if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
-      await _reloadAfterMutation();
-      return true;
-    } catch (error) {
-      if (!mounted) return false;
-      _recordFailure(error, pending);
-      return false;
-    }
-  }
+  Future<bool> _updateCommitment(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.savingCommitment, (token) {
+        return _api.updateCommitment(
+          accessToken: token,
+          commitmentId: pending.commitmentId!,
+          body: pending.body!,
+        );
+      });
 
   Future<bool> updateCalendarPreference(bool enabled) async {
     if (!state.canMutate) {
@@ -569,38 +443,15 @@ class PlannerController extends StateNotifier<PlannerState> {
     return _updatePreferences(pending);
   }
 
-  Future<bool> _updatePreferences(PlannerPendingMutation pending) async {
-    state = state.copyWith(
-      operation: PlannerOperation.savingPreferences,
-      operationError: null,
-      reloadSuggested: false,
-      mutationOutcome: null,
-    );
-    try {
-      await _api.updatePreferences(
-        accessToken: await _token(),
-        requestId: pending.requestId,
-        expectedUpdatedAt: pending.expectedUpdatedAt,
-        useCalendarBusyTime: pending.body!['enabled'] as bool,
-      );
-      if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
-      await _reloadAfterMutation();
-      return true;
-    } catch (error) {
-      if (!mounted) return false;
-      _recordFailure(error, pending);
-      return false;
-    }
-  }
+  Future<bool> _updatePreferences(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.savingPreferences, (token) {
+        return _api.updatePreferences(
+          accessToken: token,
+          requestId: pending.requestId,
+          expectedUpdatedAt: pending.expectedUpdatedAt,
+          useCalendarBusyTime: pending.body!['enabled'] as bool,
+        );
+      });
 
   Future<bool> archiveCommitment(PlannerCommitment commitment) async {
     if (!state.canMutate) return false;
@@ -613,30 +464,50 @@ class PlannerController extends StateNotifier<PlannerState> {
     return _archiveCommitment(pending);
   }
 
-  Future<bool> _archiveCommitment(PlannerPendingMutation pending) async {
+  Future<bool> _archiveCommitment(PlannerPendingMutation pending) =>
+      _mutate(pending, PlannerOperation.archiving, (token) {
+        return _api.archiveCommitment(
+          accessToken: token,
+          commitmentId: pending.commitmentId!,
+          requestId: pending.requestId,
+          expectedUpdatedAt: pending.expectedUpdatedAt!,
+        );
+      });
+
+  void _beginMutation(PlannerOperation operation) {
     state = state.copyWith(
-      operation: PlannerOperation.archiving,
+      operation: operation,
       operationError: null,
       reloadSuggested: false,
       mutationOutcome: null,
     );
+  }
+
+  void _recordCommit(PlannerActionPlan? preview) {
+    state = state.copyWith(
+      operation: PlannerOperation.idle,
+      pendingMutation: null,
+      preview: preview,
+      projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
+      mutationOutcome: const PlannerMutationOutcome(
+        committed: true,
+        projectionCurrent: false,
+      ),
+    );
+  }
+
+  Future<bool> _mutate(
+    PlannerPendingMutation pending,
+    PlannerOperation operation,
+    Future<Object> Function(String token) send, {
+    bool clearPreview = false,
+  }) async {
+    _beginMutation(operation);
     try {
-      await _api.archiveCommitment(
-        accessToken: await _token(),
-        commitmentId: pending.commitmentId!,
-        requestId: pending.requestId,
-        expectedUpdatedAt: pending.expectedUpdatedAt!,
-      );
+      await send(await _token());
       if (!mounted) return false;
-      state = state.copyWith(
-        operation: PlannerOperation.idle,
-        pendingMutation: null,
-        projectionStatus: PlannerProjectionStatus.refreshingAfterMutation,
-        mutationOutcome: const PlannerMutationOutcome(
-          committed: true,
-          projectionCurrent: false,
-        ),
-      );
+      // Once acknowledged, only the overview can need a retry.
+      _recordCommit(clearPreview ? null : state.preview);
       await _reloadAfterMutation();
       return true;
     } catch (error) {
@@ -672,11 +543,6 @@ class PlannerController extends StateNotifier<PlannerState> {
       pending: pending,
       disposition: disposition,
     );
-  }
-
-  Future<void> discardPendingAndReload() async {
-    if (!await reloadBeforeDiscardingPending()) return;
-    clearPendingFailureAfterSuccessfulReload();
   }
 
   Future<bool> reloadBeforeDiscardingPending() async {

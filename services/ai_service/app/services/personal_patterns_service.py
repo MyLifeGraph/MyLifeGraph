@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
 from typing import Any, Protocol
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
+from app.core.profile_timezone import profile_zone
 from app.models.learning import LearningPreferencesState
 from app.services.skillset_observations import skillset_observations
 from app.models.personal_patterns import (
@@ -1368,17 +1369,10 @@ def _evidence_fingerprint(
 
 
 def _zone(value: str) -> ZoneInfo:
-    if value in {"localtime", "posixrules"} or value.startswith(
-        ("posix/", "right/"),
-    ):
-        raise PersonalPatternsDataError("Profile timezone is invalid.")
     try:
-        zone = ZoneInfo(value)
-    except (ValueError, ZoneInfoNotFoundError) as exc:
+        return profile_zone(value)
+    except ValueError as exc:
         raise PersonalPatternsDataError("Profile timezone is invalid.") from exc
-    if zone.key != value:
-        raise PersonalPatternsDataError("Profile timezone is invalid.")
-    return zone
 
 
 def _time_window(hour: int) -> str:

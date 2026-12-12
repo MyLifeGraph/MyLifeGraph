@@ -27,7 +27,80 @@ import 'checkin_correlations_test.dart' as checkin;
 const _fingerprint =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
+class _ObservedReport extends CorrelationReport {
+  _ObservedReport({required super.metrics})
+    : super(windowDays: 14, points: const [], results: const []);
+
+  int rankings = 0;
+
+  @override
+  List<CorrelationResult> get rankedResults {
+    rankings++;
+    return super.rankedResults;
+  }
+}
+
 void main() {
+  for (final sparse in [true, false]) {
+    testWidgets('personal cards skip the unused example ranking, sparse=$sparse', (
+      tester,
+    ) async {
+      final report = _ObservedReport(metrics: sparse ? [] : correlationMetrics);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            _skillsetSelectionOverride(),
+            _realSurfaceOverride(),
+            insightsProvider.overrideWith((_) async => const []),
+            correlationReportProvider.overrideWith((_) async => report),
+            personalPatternsProvider.overrideWith((_) async => _personalPatterns()),
+            sleepRecommendationProvider.overrideWith(
+              (_) async => _sleepRecommendation(SleepRecommendationStatus.ready),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.liquidGlass,
+            home: const Scaffold(body: InsightsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Overview'), findsOneWidget);
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Overview'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(report.rankings, 0);
+    });
+  }
+
+  testWidgets('Overview defers the first Advanced mount and retains it after visiting', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _loadedOverrides(),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const Scaffold(body: InsightsPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pane = find.byKey(const Key('insights-advanced-pane-trend'), skipOffstage: false);
+    expect(pane, findsNothing);
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+    final visited = tester.element(pane);
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    expect(tester.element(pane), same(visited));
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final theme in {
     'glass': AppTheme.liquidGlass,
@@ -1284,6 +1357,41 @@ void main() {
       },
     );
   }
+
+  testWidgets('a single day in Trend shows a point without a trend line', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _loadedOverrides(
+          points: [
+            CorrelationDataPoint(
+              date: DateTime.utc(2026, 9, 1),
+              values: const {'sleep_hours': 7, 'energy_level': 4},
+            ),
+          ],
+        ),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const Scaffold(body: InsightsPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+    final tab = find.byKey(const Key('insights-advanced-pane-trend'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const ValueKey('insights-trend-plot'));
+    await tester.ensureVisible(chart);
+    await tester.pumpAndSettle();
+    final plot = tester.renderObject<RenderCustomPaint>(chart);
+    expect(plot, paints..circle(radius: 2.7));
+    expect(plot, isNot(paints..path()));
+  });
 
   testWidgets('trend signal disclosure preserves order and selection rules', (
     tester,
@@ -2718,16 +2826,19 @@ void _expectMatrixLabelFits(
 Override _skillsetSelectionOverride() =>
     skillsetPreferenceScopeProvider.overrideWith((ref) => 'guest');
 
-List<Override> _loadedOverrides({List<Insight> insights = const []}) => [
+List<Override> _loadedOverrides({
+  List<Insight> insights = const [],
+  List<CorrelationDataPoint> points = const [],
+}) => [
   _skillsetSelectionOverride(),
   _demoSurfaceOverride(),
   insightsProvider.overrideWith((ref) async => insights),
   correlationReportProvider.overrideWith(
-    (ref) async => const CorrelationReport(
+    (ref) async => CorrelationReport(
       windowDays: 14,
       metrics: correlationMetrics,
-      points: [],
-      results: [],
+      points: points,
+      results: const [],
     ),
   ),
   skillsetProfileProvider.overrideWith((ref) async => _skillsetProfile()),

@@ -265,6 +265,16 @@ change lockfiles; review and report those changes instead of discarding them.
 Do not push, deploy, open a pull request, mutate remote state, or perform a
 destructive action without explicit authorization.
 
+### Local test build storage
+
+Use `npm run build:android:local` for standard local ARM64 debug APKs or
+`npm run build:android:local -- x64` for x86_64 emulators. Follow
+`docs/local-dev.md` for the isolated Gradle home and temporary emulator mode.
+Successful local verification manages only recognized debug Web cache entries
+and old Flutter test kernels through the repository scripts. Preserve unknown
+files and shared caches. This does not authorize cleaning original downloads,
+release assets or user data. Keep universal signed builds on the release path.
+
 ### Mandatory Local Release Retention
 
 After an authorized GitHub Release publication, complete

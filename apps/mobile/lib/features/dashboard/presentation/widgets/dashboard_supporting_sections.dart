@@ -134,8 +134,6 @@ class _WeeklyReviewEntry extends StatelessWidget {
 
 const dashboardFullWeekMinimumWebCardWidth = 208.0;
 const dashboardFullWeekDayGap = AppSpacing.sm;
-const dashboardFullWeekNarrowBreakpoint = 400.0;
-const dashboardFullWeekLargeTextThreshold = 24.0;
 // Shared by the main Today content and its supporting sections.
 const dashboardFullWeekMaximumWidth = 1080.0;
 

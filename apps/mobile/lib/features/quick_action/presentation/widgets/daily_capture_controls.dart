@@ -517,67 +517,6 @@ class CaptureRatingControl extends StatelessWidget {
   }
 }
 
-class CaptureSleepHoursControl extends StatelessWidget {
-  const CaptureSleepHoursControl({
-    required this.value,
-    required this.onChanged,
-    super.key,
-  });
-
-  final double? value;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value == null ? '—' : '${formatCaptureHours(value!)} h',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Semantics(
-          label: 'Morning sleep hours',
-          value: value == null ? '—' : formatCaptureHours(value!),
-          child: Slider(
-            value: value ?? 7,
-            min: 0,
-            max: 12,
-            divisions: 24,
-            semanticFormatterCallback: (next) =>
-                '${formatCaptureHours(next)} hours',
-            onChanged: onChanged,
-          ),
-        ),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: const [4.0, 5.5, 7.0, 8.5, 10.0].map((hours) {
-            final label = '${formatCaptureHours(hours)} h';
-            return Semantics(
-              button: true,
-              selected: hours == value,
-              label: 'morning sleep $label',
-              onTap: () => onChanged(hours),
-              child: ExcludeSemantics(
-                child: OutlinedButton(
-                  onPressed: () => onChanged(hours),
-                  child: Text(label),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-}
-
-String formatCaptureHours(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(1);
-
 class CaptureClockControl extends StatelessWidget {
   const CaptureClockControl({
     required this.label,

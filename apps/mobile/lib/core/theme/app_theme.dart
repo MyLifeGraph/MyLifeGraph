@@ -698,18 +698,9 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         headerBackgroundColor: surfaceMaterial.overlay(tokens.surfaceSubtle),
         headerForegroundColor: tokens.textPrimary,
-        todayForegroundColor: WidgetStatePropertyAll(tokens.brand),
+        // Material resolves today, selected and disabled states from the
+        // scheme, including onPrimary text over a selected primary fill.
         todayBorder: BorderSide(color: tokens.brand),
-        dayForegroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? tokens.onBrand
-              : tokens.textPrimary,
-        ),
-        dayBackgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? tokens.brand
-              : Colors.transparent,
-        ),
         shape: surfaceShape(AppRadii.lg, effects),
       ),
       timePickerTheme: TimePickerThemeData(

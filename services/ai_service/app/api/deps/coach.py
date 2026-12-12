@@ -4,7 +4,6 @@ from app.api.deps.composition import get_application_composition
 from app.clients.supabase import SupabaseConfigurationError
 from app.composition import CoachServices
 from app.services.coach_agent_service import CoachAgentService
-from app.services.coach_service import CoachService
 
 
 async def get_coach_services(request: Request) -> CoachServices:
@@ -19,10 +18,6 @@ async def get_coach_services(request: Request) -> CoachServices:
                 "retryable": False,
             },
         ) from exc
-
-
-async def get_coach_service(request: Request) -> CoachService:
-    return (await get_coach_services(request)).legacy
 
 
 async def get_coach_agent_service(request: Request) -> CoachAgentService:

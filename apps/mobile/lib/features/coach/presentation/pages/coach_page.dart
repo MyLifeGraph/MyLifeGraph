@@ -93,7 +93,9 @@ class _CoachPageState extends ConsumerState<CoachPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _tailCheckScheduled = false;
       if (!mounted || !_chatScrollController.hasClients) return;
-      if (_followLatest && !_tailAnimating && _noticeVisible &&
+      if (_followLatest &&
+          !_tailAnimating &&
+          _noticeVisible &&
           ModalRoute.of(context)?.isCurrent != false) {
         final position = _chatScrollController.position;
         if ((position.maxScrollExtent - position.pixels).abs() > 0.5) {
@@ -113,7 +115,9 @@ class _CoachPageState extends ConsumerState<CoachPage> {
     try {
       final duration = context.motionTokens.emphasisFor(context);
       if (duration == Duration.zero) {
-        _chatScrollController.jumpTo(_chatScrollController.position.maxScrollExtent);
+        _chatScrollController.jumpTo(
+          _chatScrollController.position.maxScrollExtent,
+        );
       } else {
         await _chatScrollController.animateTo(
           _chatScrollController.position.maxScrollExtent,
@@ -162,21 +166,25 @@ class _CoachPageState extends ConsumerState<CoachPage> {
         bottom: AppSpacing.sm,
         left: 0,
         right: 0,
-        child: Center(child: ValueListenableBuilder<bool>(
-          valueListenable: _showScrollToLatest,
-          builder: (context, visible, _) => visible
-              ? IconButton.filledTonal(
-                  key: const Key('coach-scroll-to-latest'),
-                  tooltip: 'Latest message',
-                  style: IconButton.styleFrom(
-                    shape: const CircleBorder(),
-                    side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-                  ),
-                  onPressed: _scrollToLatest,
-                  icon: const Icon(AppIcons.arrowDownward, size: 20),
-                )
-              : const SizedBox.shrink(),
-        )),
+        child: Center(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _showScrollToLatest,
+            builder: (context, visible, _) => visible
+                ? IconButton.filledTonal(
+                    key: const Key('coach-scroll-to-latest'),
+                    tooltip: 'Latest message',
+                    style: IconButton.styleFrom(
+                      shape: const CircleBorder(),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    onPressed: _scrollToLatest,
+                    icon: const Icon(AppIcons.arrowDownward, size: 20),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
       ),
     ],
   );
@@ -193,127 +201,75 @@ class _CoachPageState extends ConsumerState<CoachPage> {
 
   @override
   Widget build(BuildContext context) {
-    _noticeVisible = ModalRoute.of(context)?.isCurrent != false &&
+    _noticeVisible =
+        ModalRoute.of(context)?.isCurrent != false &&
         RootTabVisibility.of(context);
-    final state = ref.watch(coachControllerProvider);
+    // Draft keystrokes belong to the composer. The transcript only renders
+    // draft text while the outgoing message is pending.
+    ref.watch(
+      coachControllerProvider.select(
+        (s) => (
+          s.history,
+          s.latestResponse,
+          s.latestMessage,
+          s.capabilities,
+          s.isLoading,
+          s.isSending,
+          s.isDeletingHistory,
+          s.activityMessage,
+          s.historyError,
+          s.historyActionError,
+          s.capabilityError,
+          s.isRateLimited,
+          s.exactRetryMessage != null,
+          s.busyRetrySeconds > 0,
+          s.isSending ? s.draft : null,
+        ),
+      ),
+    );
+    final state = ref.read(coachControllerProvider);
     ref.listen(coachControllerProvider, (_, next) {
       // A fast history refresh can finish between two frames. Observe the
       // transition itself so its loading frame need not have been rendered.
       if (next.isLoading && !_sendingFromPage) _historyPositioned = false;
     });
     ref.listen(coachTurnNoticeProvider, (_, __) => _scheduleReadCheck());
-    _syncDraft(state.isSending ? '' : state.draft);
-    final history = [
-      ...state.history.turns.where(
-        (turn) => turn.requestId != state.latestResponse?.requestId,
-      ),
-      if (state.latestResponse != null && state.latestMessage != null)
-        CoachHistoryTurn(
-          requestId: state.latestResponse!.requestId,
-          message: state.latestMessage!,
-          response: state.latestResponse!,
-          createdAt: state.latestResponse!.provenance.generatedAt,
-        ),
-    ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final history = _visibleHistory(state);
     final page = AppPage(
       title: 'Coach',
       compactHeader: true,
-      actions: [
-        AppHeaderActions(
-          showOverflowControl: true,
-          pageActions: [
-            IconButton(tooltip: 'Coach data', icon: const Icon(AppIcons.deviceMobile),
-              onPressed: !ref.watch(appSurfaceCapabilitiesProvider).canUseSyncedExecution || state.isSending
-                ? null : () => showCoachPhoneData(context)),
-            AssistantLanguageButton(
-              scope: 'coach',
-              enabled: !state.isSending && !state.isLoading &&
-                  !state.isDeletingHistory && state.exactRetryMessage == null,
-            ),
-            if (MediaQuery.sizeOf(context).width >= 600) IconButton(
-              tooltip: 'Refresh Coach',
-              onPressed: state.isLoading ||
-                      state.isSending ||
-                      state.isDeletingHistory ||
-                      state.busyRetrySeconds > 0
-                  ? null
-                  : () => ref.read(coachControllerProvider.notifier).load(),
-              icon: const Icon(AppIcons.refreshOutlined),
-            ),
-          ],
-        ),
-      ],
+      actions: [_headerActions(state)],
       viewportBody: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        if (state.capabilities?.canRespond != true ||
-            state.isRateLimited || state.capabilityError != null ||
-            state.capabilities?.provider == CoachProviderName.fake ||
-            state.capabilities?.provider == CoachProviderName.localCodexOauth) ...[
-        _CapabilityCard(
-          state: state,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        ],
-        Expanded(child: DecoratedBox(
-          key: const Key('app-page-body-outline'),
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(AppRadii.md),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: LayoutBuilder(builder: (context, constraints) {
-            final timeline = SizeChangedLayoutNotifier(child: _ChatTimeline(
-              state: state,
-              turns: history,
-              onDelete: _confirmDeleteHistory,
-              latestResponseKey: _latestResponseKey,
-              readMarkerKey: _latestReadMarkerKey,
-              pendingMessageKey: _pendingMessageKey,
-            ));
-            final composer = SizeChangedLayoutNotifier(
-                key: _composerViewportKey,
-                child: _ComposerCard(
-                  state: state,
-                  allowLocalDictation: ref.watch(coachLocalDictationProvider),
-                  controller: _messageController,
-                  failureReadMarkerKey: _failureReadMarkerKey,
-                  onChanged: ref.read(coachControllerProvider.notifier).updateDraft,
-                  onSend: _send,
-                  onCancel: ref.read(coachControllerProvider.notifier).cancelAnalysis,
-                  onProviderChanged: () => ref.read(coachControllerProvider.notifier).providerChanged(),
+          if (state.capabilities?.canRespond != true ||
+              state.isRateLimited ||
+              state.capabilityError != null ||
+              state.capabilities?.provider == CoachProviderName.fake ||
+              state.capabilities?.provider ==
+                  CoachProviderName.localCodexOauth) ...[
+            _CapabilityCard(state: state),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Expanded(
+            child: DecoratedBox(
+              key: const Key('app-page-body-outline'),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
                 ),
-            );
-            final compactHeight = constraints.maxHeight <
-                MediaQuery.textScalerOf(context).scale(240);
-            final scroll = SingleChildScrollView(
-              key: const Key('coach-chat-scroll'),
-              controller: _chatScrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(AppSpacing.sm, 0, AppSpacing.sm, AppSpacing.sm),
-              child: compactHeight
-                  ? Column(children: [timeline, const SizedBox(height: AppSpacing.sm), composer])
-                  : timeline,
-            );
-            final refreshable = RefreshIndicator(
-              key: const ValueKey('coach-pull-refresh'),
-              onRefresh: () => ref.read(coachControllerProvider.notifier).load(),
-              child: _observeChatScroll(scroll),
-            );
-            // At very small heights keep all controls reachable in this same
-            // chat viewport rather than adding another page/composer scroller.
-            if (compactHeight) return _withScrollToLatest(refreshable);
-            return Column(children: [
-              Expanded(child: _withScrollToLatest(refreshable)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.sm, 0, AppSpacing.sm, AppSpacing.sm),
-                child: composer,
+                borderRadius: BorderRadius.circular(AppRadii.md),
               ),
-            ]);
-          })),
-        )),
-      ],
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: LayoutBuilder(
+                  builder: (context, constraints) =>
+                      _buildConversation(context, constraints, state, history),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       children: const [],
     );
@@ -323,7 +279,9 @@ class _CoachPageState extends ConsumerState<CoachPage> {
       _followLatest = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && history.isNotEmpty && _chatScrollController.hasClients) {
-          _chatScrollController.jumpTo(_chatScrollController.position.maxScrollExtent);
+          _chatScrollController.jumpTo(
+            _chatScrollController.position.maxScrollExtent,
+          );
           _scheduleReadCheck();
         }
       });
@@ -341,6 +299,139 @@ class _CoachPageState extends ConsumerState<CoachPage> {
         },
         child: page,
       ),
+    );
+  }
+
+  List<CoachHistoryTurn> _visibleHistory(CoachState state) => [
+    ...state.history.turns.where(
+      (turn) => turn.requestId != state.latestResponse?.requestId,
+    ),
+    if (state.latestResponse != null && state.latestMessage != null)
+      CoachHistoryTurn(
+        requestId: state.latestResponse!.requestId,
+        message: state.latestMessage!,
+        response: state.latestResponse!,
+        createdAt: state.latestResponse!.provenance.generatedAt,
+      ),
+  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  Widget _headerActions(CoachState state) => AppHeaderActions(
+    showOverflowControl: true,
+    pageActions: [
+      IconButton(
+        tooltip: 'Coach data',
+        icon: const Icon(AppIcons.deviceMobile),
+        onPressed:
+            !ref.watch(appSurfaceCapabilitiesProvider).canUseSyncedExecution ||
+                state.isSending
+            ? null
+            : () => showCoachPhoneData(context),
+      ),
+      AssistantLanguageButton(
+        scope: 'coach',
+        enabled: !state.isBusy && state.exactRetryMessage == null,
+      ),
+      if (MediaQuery.sizeOf(context).width >= 600)
+        IconButton(
+          tooltip: 'Refresh Coach',
+          onPressed: state.isBusy || state.busyRetrySeconds > 0
+              ? null
+              : () => ref.read(coachControllerProvider.notifier).load(),
+          icon: const Icon(AppIcons.refreshOutlined),
+        ),
+    ],
+  );
+
+  Widget _buildConversation(
+    BuildContext context,
+    BoxConstraints constraints,
+    CoachState state,
+    List<CoachHistoryTurn> history,
+  ) {
+    final timeline = SizeChangedLayoutNotifier(
+      child: _ChatTimeline(
+        state: state,
+        turns: history,
+        onDelete: _confirmDeleteHistory,
+        latestResponseKey: _latestResponseKey,
+        readMarkerKey: _latestReadMarkerKey,
+        pendingMessageKey: _pendingMessageKey,
+      ),
+    );
+    final composer = SizeChangedLayoutNotifier(
+      key: _composerViewportKey,
+      child: Consumer(builder: _buildComposer),
+    );
+    final compactHeight =
+        constraints.maxHeight < MediaQuery.textScalerOf(context).scale(240);
+    final scroll = SingleChildScrollView(
+      key: const Key('coach-chat-scroll'),
+      controller: _chatScrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.sm,
+        0,
+        AppSpacing.sm,
+        AppSpacing.sm,
+      ),
+      child: compactHeight
+          ? Column(
+              children: [
+                timeline,
+                const SizedBox(height: AppSpacing.sm),
+                composer,
+              ],
+            )
+          : timeline,
+    );
+    final refreshable = RefreshIndicator(
+      key: const ValueKey('coach-pull-refresh'),
+      onRefresh: () => ref.read(coachControllerProvider.notifier).load(),
+      child: _observeChatScroll(scroll),
+    );
+    // At very small heights keep all controls reachable in this same
+    // chat viewport rather than adding another page/composer scroller.
+    if (compactHeight) return _withScrollToLatest(refreshable);
+    return Column(
+      children: [
+        Expanded(child: _withScrollToLatest(refreshable)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            0,
+            AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: composer,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildComposer(BuildContext context, WidgetRef ref, Widget? child) {
+    // Keep the text field, microphone and actions intact while
+    // typing within the same validity/availability state.
+    ref.watch(
+      coachControllerProvider.select(
+        (s) =>
+            (s.draftActions, s.isCancelling, s.sendError, s.busyRetrySeconds),
+      ),
+    );
+    ref.listen(coachControllerProvider, (_, next) {
+      _syncDraft(next.isSending ? '' : next.draft);
+    });
+    final current = ref.read(coachControllerProvider);
+    _syncDraft(current.isSending ? '' : current.draft);
+    return _ComposerCard(
+      state: current,
+      allowLocalDictation: ref.watch(coachLocalDictationProvider),
+      controller: _messageController,
+      failureReadMarkerKey: _failureReadMarkerKey,
+      onChanged: ref.read(coachControllerProvider.notifier).updateDraft,
+      onSend: _send,
+      onCancel: ref.read(coachControllerProvider.notifier).cancelAnalysis,
+      onProviderChanged: () =>
+          ref.read(coachControllerProvider.notifier).providerChanged(),
     );
   }
 
@@ -390,9 +481,11 @@ class _CoachPageState extends ConsumerState<CoachPage> {
     };
     final markerContext = markerKey.currentContext;
     final marker = markerContext?.findRenderObject();
-    final scrollable =
-        markerContext == null ? null : Scrollable.maybeOf(markerContext);
-    final viewport = notice.status == CoachTurnNoticeStatus.failed && scrollable == null
+    final scrollable = markerContext == null
+        ? null
+        : Scrollable.maybeOf(markerContext);
+    final viewport =
+        notice.status == CoachTurnNoticeStatus.failed && scrollable == null
         ? _composerViewportKey.currentContext?.findRenderObject()
         : scrollable?.context.findRenderObject();
     if (marker is! RenderBox ||
@@ -406,12 +499,14 @@ class _CoachPageState extends ConsumerState<CoachPage> {
     final markerTop = marker.localToGlobal(Offset.zero).dy;
     final markerBottom = marker.localToGlobal(Offset(0, marker.size.height)).dy;
     final viewportTop = viewport.localToGlobal(Offset.zero).dy;
-    final viewportBottom =
-        viewport.localToGlobal(Offset(0, viewport.size.height)).dy;
+    final viewportBottom = viewport
+        .localToGlobal(Offset(0, viewport.size.height))
+        .dy;
     const tolerance = 0.5;
     final viewportLeft = viewport.localToGlobal(Offset.zero).dx;
-    final viewportRight =
-        viewport.localToGlobal(Offset(viewport.size.width, 0)).dx;
+    final viewportRight = viewport
+        .localToGlobal(Offset(viewport.size.width, 0))
+        .dx;
     if (viewportLeft < -tolerance ||
         viewportRight > MediaQuery.sizeOf(context).width + tolerance) {
       return;
@@ -420,7 +515,9 @@ class _CoachPageState extends ConsumerState<CoachPage> {
         markerBottom - tolerance > viewportBottom) {
       return;
     }
-    ref.read(coachTurnNoticeProvider.notifier).markRead(
+    ref
+        .read(coachTurnNoticeProvider.notifier)
+        .markRead(
           profileId: profileId,
           requestId: notice.requestId,
           status: notice.status,
@@ -463,14 +560,16 @@ class _CapabilityCard extends StatelessWidget {
     final capability = state.capabilities;
     if (state.isLoading && capability == null) {
       return const AppCard(
-        child: Row(children: [
-          SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text('Loading Coach …')),
-        ]),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text('Loading Coach …')),
+          ],
+        ),
       );
     }
     if (capability == null) {
@@ -478,8 +577,10 @@ class _CapabilityCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Coach availability error',
-                style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Coach availability error',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: AppSpacing.sm),
             _ErrorText(coachErrorMessage(state.capabilityError)),
           ],
@@ -509,7 +610,8 @@ class _CapabilityCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
-          if (demo || capability.provider == CoachProviderName.fake ||
+          if (demo ||
+              capability.provider == CoachProviderName.fake ||
               capability.provider == CoachProviderName.localCodexOauth)
             Text(_availabilitySummary(capability)),
           if (state.capabilityError != null) ...[
@@ -535,7 +637,7 @@ String _availabilitySummary(CoachCapabilities capability) {
   if (capability.provider == CoachProviderName.localCodexOauth) {
     return capability.state == CoachCapabilityState.ready
         ? 'Local development-only agent · gpt-5.5 · Fast configured. '
-            'This is not a production service.'
+              'This is not a production service.'
         : 'The required local gpt-5.5 Fast connection is unavailable.';
   }
   return 'No Coach response provider is enabled for this run.';
@@ -580,7 +682,8 @@ class _ComposerCardState extends State<_ComposerCard> {
   }
 
   KeyEventResult _onComposerKey(FocusNode node, KeyEvent event) {
-    final isEnter = event.logicalKey == LogicalKeyboardKey.enter ||
+    final isEnter =
+        event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
     if (!isEnter ||
         (controller.value.composing.isValid &&
@@ -589,11 +692,13 @@ class _ComposerCardState extends State<_ComposerCard> {
     }
     if (event is KeyDownEvent) {
       if (HardwareKeyboard.instance.isShiftPressed) {
-        if (state.isLoading || state.isSending || state.isDeletingHistory) {
+        if (state.isBusy) {
           return KeyEventResult.handled;
         }
         final selection = controller.selection;
-        final start = selection.isValid ? selection.start : controller.text.length;
+        final start = selection.isValid
+            ? selection.start
+            : controller.text.length;
         final end = selection.isValid ? selection.end : start;
         final text = controller.text.replaceRange(start, end, '\n');
         controller.value = TextEditingValue(
@@ -610,9 +715,13 @@ class _ComposerCardState extends State<_ComposerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final available = state.capabilities?.canRespond == true ||
+    final available =
+        state.capabilities?.canRespond == true ||
         state.exactRetryMessage != null;
-    final countColor = state.draftCodepoints > coachMessageCodepoints
+    final inputEnabled =
+        (available || widget.allowLocalDictation) && !state.isBusy;
+    final actions = state.draftActions;
+    final countColor = actions.tooLong
         ? Theme.of(context).colorScheme.error
         : Theme.of(context).colorScheme.onSurfaceVariant;
     return AppCard(
@@ -621,134 +730,171 @@ class _ComposerCardState extends State<_ComposerCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CoachDictationButton(
-              enabled: (available || widget.allowLocalDictation) &&
-                  !state.isLoading && !state.isSending && !state.isDeletingHistory,
-              canSendDirect: state.capabilities?.canRespond == true &&
-                  !state.isRateLimited && !state.isLoading && !state.isSending &&
-                  !state.isDeletingHistory && state.busyRetrySeconds == 0,
-              onBusyChanged: (value) {
-                if (mounted) setState(() => _dictating = value);
-              },
-              onText: (text, sendNow) {
-                final previous = controller.text.trimRight();
-                final combined = previous.isEmpty ? text : '$previous $text';
-                if (combined.runes.length > coachMessageCodepoints) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('The question is too long. Shorten it and dictate again.'),
-                  ));
-                  return;
-                }
-                controller.text = combined;
-                controller.selection = TextSelection.collapsed(offset: combined.length);
-                onChanged(combined);
-                if (sendNow) onSend();
-              },
-              idleBuilder: (microphone) => Column(
+            enabled: inputEnabled,
+            canSendDirect:
+                state.capabilities?.canRespond == true &&
+                !state.isRateLimited &&
+                !state.isBusy &&
+                state.busyRetrySeconds == 0,
+            onBusyChanged: (value) {
+              if (mounted) setState(() => _dictating = value);
+            },
+            onText: (text, sendNow) {
+              final previous = controller.text.trimRight();
+              final combined = previous.isEmpty ? text : '$previous $text';
+              if (combined.runes.length > coachMessageCodepoints) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'The question is too long. Shorten it and dictate again.',
+                    ),
+                  ),
+                );
+                return;
+              }
+              controller.text = combined;
+              controller.selection = TextSelection.collapsed(
+                offset: combined.length,
+              );
+              onChanged(combined);
+              if (sendNow) onSend();
+            },
+            idleBuilder: (microphone) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Focus(
                   onKeyEvent: _onComposerKey,
                   child: TextField(
-            key: const Key('coach-message-field'),
-            controller: controller,
-            enabled: (available || widget.allowLocalDictation) &&
-                !state.isLoading &&
-                !state.isSending &&
-                !state.isDeletingHistory,
-            minLines: 1,
-            maxLines: 5,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => _submitDraft(),
-            onChanged: onChanged,
-            decoration: InputDecoration(
-              hintText: 'Message Coach',
-              filled: false,
-              isDense: true,
-              contentPadding: const EdgeInsets.all(AppSpacing.sm),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              errorText: state.draftCodepoints > coachMessageCodepoints
-                  ? 'Keep the question within 2,000 characters.'
-                  : null,
-            ),
-          )),
-                Row(children: [
-                Expanded(child: Tooltip(
-                  message: 'Choose Coach',
-                  child: TextButton.icon(
-                  key: const Key('coach-model-button'),
-                  onPressed: state.isLoading || state.isSending ||
-                      state.isDeletingHistory || state.busyRetrySeconds > 0
-                      ? null : () => showModalBottomSheet<void>(
-                          context: context,
-                          isScrollControlled: true,
-                          useSafeArea: true,
-                          showDragHandle: true,
-                          builder: (_) => _CoachOptionsSheet(
-                            onChanged: widget.onProviderChanged,
+                    key: const Key('coach-message-field'),
+                    controller: controller,
+                    enabled: inputEnabled,
+                    minLines: 1,
+                    maxLines: 5,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _submitDraft(),
+                    onChanged: onChanged,
+                    decoration: InputDecoration(
+                      hintText: 'Message Coach',
+                      filled: false,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.all(AppSpacing.sm),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorText: actions.tooLong
+                          ? 'Keep the question within 2,000 characters.'
+                          : null,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Choose Coach',
+                        child: TextButton.icon(
+                          key: const Key('coach-model-button'),
+                          onPressed: state.isBusy || state.busyRetrySeconds > 0
+                              ? null
+                              : () => showModalBottomSheet<void>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  useSafeArea: true,
+                                  showDragHandle: true,
+                                  builder: (_) => _CoachOptionsSheet(
+                                    onChanged: widget.onProviderChanged,
+                                  ),
+                                ),
+                          icon: const Icon(AppIcons.tuneOutlined),
+                          label: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(switch (state.capabilities?.provider) {
+                                CoachProviderName.operatorCodexPilot =>
+                                  'Standard',
+                                CoachProviderName.openai => 'OpenAI',
+                                CoachProviderName.gemini => 'Gemini',
+                                CoachProviderName.localCodexOauth =>
+                                  'Local Coach',
+                                CoachProviderName.fake => 'Test Coach',
+                                _ => 'Choose Coach',
+                              }),
+                              if (state.capabilities?.canRespond == true)
+                                Tooltip(
+                                  message:
+                                      '${state.capabilities!.limits.remainingRequests} of '
+                                      '${state.capabilities!.limits.requestsPerLocalDay} questions left '
+                                      '${state.capabilities!.limits.requestPeriod == 'utc_day' ? 'today (UTC)' : 'today'}',
+                                  child: Text(
+                                    '${state.capabilities!.limits.remainingRequests}/'
+                                    '${state.capabilities!.limits.requestsPerLocalDay} left',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          style: TextButton.styleFrom(
+                            alignment: Alignment.centerLeft,
                           ),
                         ),
-                  icon: const Icon(AppIcons.tuneOutlined),
-                  label: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [Text(switch (state.capabilities?.provider) {
-                    CoachProviderName.operatorCodexPilot => 'Standard',
-                    CoachProviderName.openai => 'OpenAI',
-                    CoachProviderName.gemini => 'Gemini',
-                    CoachProviderName.localCodexOauth => 'Local Coach',
-                    CoachProviderName.fake => 'Test Coach',
-                    _ => 'Choose Coach',
-                  }),
-                    if (state.capabilities?.canRespond == true)
-                      Tooltip(
-                        message: '${state.capabilities!.limits.remainingRequests} of '
-                            '${state.capabilities!.limits.requestsPerLocalDay} questions left '
-                            '${state.capabilities!.limits.requestPeriod == 'utc_day' ? 'today (UTC)' : 'today'}',
-                        child: Text(
-                          '${state.capabilities!.limits.remainingRequests}/'
-                          '${state.capabilities!.limits.requestsPerLocalDay} left',
-                          style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                    SpeechSourceButton(
+                      enabled: !state.isSending && !state.isLoading,
+                    ),
+                    microphone,
+                    if (state.isSending)
+                      IconButton.outlined(
+                        key: const Key('coach-cancel-button'),
+                        tooltip: state.isCancelling
+                            ? 'Cancelling …'
+                            : 'Cancel analysis',
+                        onPressed: state.isCancelling ? null : onCancel,
+                        icon: const Icon(AppIcons.close),
+                      )
+                    else
+                      IconButton.filled(
+                        key: const Key('coach-send-button'),
+                        tooltip: actions.canRetryExact
+                            ? 'Retry unchanged'
+                            : 'Send',
+                        onPressed: actions.canSend && !_dictating
+                            ? onSend
+                            : null,
+                        icon: Icon(
+                          actions.canRetryExact
+                              ? AppIcons.refreshOutlined
+                              : AppIcons.sendOutlined,
                         ),
                       ),
-                    ],
-                  ),
-                  style: TextButton.styleFrom(alignment: Alignment.centerLeft),
-                ))),
-                SpeechSourceButton(enabled: !state.isSending && !state.isLoading),
-                microphone,
-                if (state.isSending)
-                  IconButton.outlined(
-                    key: const Key('coach-cancel-button'),
-                    tooltip: state.isCancelling ? 'Cancelling …' : 'Cancel analysis',
-                    onPressed: state.isCancelling ? null : onCancel,
-                    icon: const Icon(AppIcons.close),
-                  )
-                else
-                  IconButton.filled(
-                    key: const Key('coach-send-button'),
-                    tooltip: state.canRetryExact ? 'Retry unchanged' : 'Send',
-                    onPressed: state.canSend && !_dictating ? onSend : null,
-                    icon: Icon(state.canRetryExact
-                        ? AppIcons.refreshOutlined : AppIcons.sendOutlined),
-                  ),
-                ]),
+                  ],
+                ),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          if (!_dictating && state.draftCodepoints > 0)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${state.draftCodepoints}/$coachMessageCodepoints',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: countColor),
+          if (!_dictating)
+            Consumer(
+              builder: (context, ref, _) {
+                final count = ref.watch(
+                  coachControllerProvider.select((s) => s.draftCodepoints),
+                );
+                if (count == 0) return const SizedBox.shrink();
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '$count/$coachMessageCodepoints',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: countColor),
+                  ),
+                );
+              },
             ),
-          ),
           if (state.sendError != null) ...[
             const SizedBox(height: AppSpacing.sm),
             _ErrorText(coachErrorMessage(state.sendError)),
@@ -775,7 +921,6 @@ class _ComposerCardState extends State<_ComposerCard> {
               ),
             ),
           ],
-
         ],
       ),
     );
@@ -793,47 +938,58 @@ class _CoachOptionsSheet extends ConsumerWidget {
     final capability = state.capabilities;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(top: false, child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text('Choose Coach',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Choose Coach',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
-            ),
+              const Divider(height: AppSpacing.lg),
+              CoachProviderSettingsCard(
+                compact: true,
+                directSelection: true,
+                onSelected: (provider) {
+                  if (provider == CoachProviderName.operatorCodexPilot) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                enabled: !state.isBusy && state.busyRetrySeconds == 0,
+                onChanged: onChanged,
+                availabilityDetails: capability == null
+                    ? coachErrorMessage(state.capabilityError)
+                    : 'Status: ${_humanize(capability.state.code)}\n'
+                          'Reason: ${_humanize(capability.reasonCode)}\n'
+                          'Model: ${capability.modelRequested ?? 'Not applicable'}\n'
+                          'Service tier: ${_humanize(capability.serviceTier)}',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Done'),
+                ),
+              ),
+            ],
           ),
-          const Divider(height: AppSpacing.lg),
-          CoachProviderSettingsCard(
-            compact: true,
-            directSelection: true,
-            onSelected: (provider) {
-              if (provider == CoachProviderName.operatorCodexPilot) {
-                Navigator.of(context).pop();
-              }
-            },
-            enabled: !state.isLoading && !state.isSending &&
-                !state.isDeletingHistory && state.busyRetrySeconds == 0,
-            onChanged: onChanged,
-            availabilityDetails: capability == null
-                ? coachErrorMessage(state.capabilityError)
-                : 'Status: ${_humanize(capability.state.code)}\n'
-                  'Reason: ${_humanize(capability.reasonCode)}\n'
-                  'Model: ${capability.modelRequested ?? 'Not applicable'}\n'
-                  'Service tier: ${_humanize(capability.serviceTier)}',
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Align(alignment: Alignment.centerRight, child: TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          )),
-        ],
+        ),
       ),
-      )),
     );
   }
 }
@@ -866,11 +1022,12 @@ class _ChatTimeline extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               key: const Key('coach-delete-conversation'),
-              onPressed: state.isLoading || state.isDeletingHistory ||
-                      state.isSending ? null : onDelete,
+              onPressed: state.isBusy ? null : onDelete,
               icon: state.isDeletingHistory
-                  ? const SizedBox.square(dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : const Icon(AppIcons.deleteOutline),
               label: const Text('Delete conversation'),
             ),
@@ -879,7 +1036,9 @@ class _ChatTimeline extends StatelessWidget {
           _ErrorText(coachErrorMessage(state.historyError)),
         if (state.historyActionError != null)
           _ErrorText(coachErrorMessage(state.historyActionError)),
-        if (turns.isEmpty && !state.isSending && !state.isLoading &&
+        if (turns.isEmpty &&
+            !state.isSending &&
+            !state.isLoading &&
             state.historyError == null) ...[
           Container(
             key: const Key('coach-empty-chat'),
@@ -909,15 +1068,19 @@ class _ChatTimeline extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             child: Semantics(
               key: turn.requestId == state.latestResponse?.requestId
-                  ? latestResponseKey : ValueKey('coach-turn-${turn.requestId}'),
+                  ? latestResponseKey
+                  : ValueKey('coach-turn-${turn.requestId}'),
               container: true,
               liveRegion: turn.requestId == state.latestResponse?.requestId,
               child: _ConversationTurnCard(
-                title: DateFormat('MMM d, HH:mm').format(turn.createdAt.toLocal()),
+                title: DateFormat(
+                  'MMM d, HH:mm',
+                ).format(turn.createdAt.toLocal()),
                 message: turn.message,
                 response: turn.response,
                 readMarkerKey: turn.requestId == state.latestResponse?.requestId
-                    ? readMarkerKey : null,
+                    ? readMarkerKey
+                    : null,
               ),
             ),
           ),
@@ -941,9 +1104,12 @@ class _ChatTimeline extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: Text(
-                        state.activityMessage ?? 'Working with personal data …',
-                      )),
+                      Expanded(
+                        child: Text(
+                          state.activityMessage ??
+                              'Working with personal data …',
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -1016,8 +1182,11 @@ class _ConversationTurnCard extends StatelessWidget {
               CoachUncertaintyView(uncertainty: response.uncertainty),
               if (readMarkerKey != null)
                 ExcludeSemantics(
-                  child: SizedBox(key: readMarkerKey, height: 1,
-                      width: double.infinity),
+                  child: SizedBox(
+                    key: readMarkerKey,
+                    height: 1,
+                    width: double.infinity,
+                  ),
                 ),
               const SizedBox(height: AppSpacing.sm),
               _AnalysisDetails(response: response),
@@ -1076,9 +1245,9 @@ class _AnalysisDetails extends StatelessWidget {
             child: Text(
               legacy
                   ? 'Counts describe context selected for this older response, '
-                      'not snapshot coverage or current tool evidence.'
+                        'not snapshot coverage or current tool evidence.'
                   : 'Counts and dates describe source coverage, not rows '
-                      'returned by one query.',
+                        'returned by one query.',
             ),
           ),
         const SizedBox(height: AppSpacing.sm),
@@ -1095,7 +1264,7 @@ class _AnalysisDetails extends StatelessWidget {
             child: Text(
               legacy
                   ? 'No per-turn tool trace was recorded for this older '
-                      'response.'
+                        'response.'
                   : 'No SQL or Python step was used.',
             ),
           )
@@ -1197,11 +1366,11 @@ String _period(CoachEvidence evidence) {
 }
 
 String _toolLabel(String value) => switch (value) {
-      'inspect_data' => 'Catalog',
-      'query_data' => 'Read-only SQL',
-      'run_python' => 'Isolated Python',
-      _ => _humanize(value),
-    };
+  'inspect_data' => 'Catalog',
+  'query_data' => 'Read-only SQL',
+  'run_python' => 'Isolated Python',
+  _ => _humanize(value),
+};
 
 String _formatBytes(int value) {
   if (value >= 1024 * 1024) {
@@ -1217,15 +1386,15 @@ class _ErrorText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        container: true,
-        liveRegion: true,
-        child: Text(
-          message,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
-        ),
-      );
+    container: true,
+    liveRegion: true,
+    child: Text(
+      message,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: Theme.of(context).colorScheme.error,
+      ),
+    ),
+  );
 }
 
 String _humanize(String value) => value

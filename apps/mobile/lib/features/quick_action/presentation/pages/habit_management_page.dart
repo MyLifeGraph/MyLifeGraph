@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../domain/habit_v1.dart';
+import 'habit_list_state.dart';
 
 class HabitManagementPage extends ConsumerStatefulWidget {
   const HabitManagementPage({super.key});
@@ -23,18 +24,10 @@ class HabitManagementPage extends ConsumerStatefulWidget {
       _HabitManagementPageState();
 }
 
-class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
-  List<HabitV1> _habits = const [];
-  bool _isLoading = true;
-  bool _isSaving = false;
-  String? _loadError;
-  int _loadGeneration = 0;
+class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
+  _HabitManagementPageState() : super(HabitListKind.management);
 
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(_loadHabits);
-  }
+  bool _isSaving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -49,12 +42,12 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
       actions: [
         IconButton(
           tooltip: 'Refresh',
-          onPressed: _isLoading || _isSaving ? null : _loadHabits,
+          onPressed: isLoading || _isSaving ? null : loadHabits,
           icon: const Icon(AppIcons.refresh),
         ),
         IconButton(
           tooltip: 'Add habit',
-          onPressed: _isLoading || _isSaving || _loadError != null
+          onPressed: isLoading || _isSaving || hasLoadError
               ? null
               : () => _openEditor(),
           icon: const Icon(AppIcons.add),
@@ -74,21 +67,9 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
             onTap: () => context.push('${AppRoutes.onboarding}?edit=1'),
           ),
         ),
-        if (_isLoading)
-          const AppCard(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          )
-        else if (_loadError != null)
-          _HabitManagementLoadErrorCard(
-            message: _loadError!,
-            onRetry: _isSaving ? null : _loadHabits,
-          )
-        else if (_habits.isEmpty)
+        if (isLoading || hasLoadError)
+          buildLoadStatus(saving: _isSaving)
+        else if (habits.isEmpty)
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,59 +122,12 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
   }
 
   List<HabitV1> _byLifecycle(HabitLifecycle lifecycle) =>
-      _habits.where((habit) => habit.lifecycle == lifecycle).toList();
+      habits.where((habit) => habit.lifecycle == lifecycle).toList();
 
   bool get _canUseSyncedHabits {
     final config = ref.read(appConfigProvider);
     final source = ref.read(habitManagementPageDataSourceProvider);
     return !config.useMockData && source != null;
-  }
-
-  Future<void> _loadHabits() async {
-    if (!mounted) return;
-    final generation = ++_loadGeneration;
-    final config = ref.read(appConfigProvider);
-    final source = ref.read(habitManagementPageDataSourceProvider);
-    if (config.useMockData) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _habits = const [];
-          _loadError = null;
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-    if (source == null) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _loadError = 'Synced habit management is unavailable.';
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-    setState(() {
-      _loadError = null;
-      _isLoading = true;
-    });
-    try {
-      final habits = await source.fetchHabits(excludeSetupManaged: true);
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _habits = habits;
-          _loadError = null;
-          _isLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted && generation == _loadGeneration) {
-        setState(() {
-          _loadError = 'Could not load habits.';
-          _isLoading = false;
-        });
-      }
-    }
   }
 
   Future<void> _openEditor({HabitV1? habit}) async {
@@ -223,7 +157,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
     final config = ref.read(appConfigProvider);
     final dataSource = ref.read(habitManagementPageDataSourceProvider);
     if (config.useMockData || dataSource == null) {
-      _showMessage('Synced habits are unavailable. Nothing was changed.');
+      showMessage('Synced habits are unavailable. Nothing was changed.');
       return;
     }
 
@@ -252,7 +186,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
         targetDate: snapshotTargetDate,
       );
       if (mounted) {
-        _showMessage(habit == null ? 'Habit added.' : 'Habit updated.');
+        showMessage(habit == null ? 'Habit added.' : 'Habit updated.');
       }
     } catch (_) {
       if (mounted) {
@@ -314,7 +248,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
     }
     final dataSource = ref.read(habitManagementPageDataSourceProvider);
     if (dataSource == null) {
-      _showMessage('Synced habits are unavailable. Nothing was changed.');
+      showMessage('Synced habits are unavailable. Nothing was changed.');
       return;
     }
     final projectionRefresh = ref.read(projectionRefreshCoordinatorProvider);
@@ -331,7 +265,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
         targetDate: snapshotTargetDate,
       );
       if (mounted) {
-        _showMessage(
+        showMessage(
           switch (lifecycle) {
             HabitLifecycle.active => 'Habit restored.',
             HabitLifecycle.paused => 'Habit paused.',
@@ -341,7 +275,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
       }
     } catch (_) {
       if (mounted) {
-        _showMessage('Could not update habit.');
+        showMessage('Could not update habit.');
       }
     } finally {
       if (mounted) {
@@ -356,46 +290,7 @@ class _HabitManagementPageState extends ConsumerState<HabitManagementPage> {
   }) async {
     await projectionRefresh.habitDefinitionChanged(targetDate: targetDate);
     if (!mounted) return;
-    await _loadHabits();
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
-  }
-}
-
-class _HabitManagementLoadErrorCard extends StatelessWidget {
-  const _HabitManagementLoadErrorCard({
-    required this.message,
-    required this.onRetry,
-  });
-
-  final String message;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(message, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          const Text(
-            'Your saved habits were not changed. Check your connection and '
-            'try again.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(AppIcons.refresh),
-            label: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
+    await loadHabits();
   }
 }
 

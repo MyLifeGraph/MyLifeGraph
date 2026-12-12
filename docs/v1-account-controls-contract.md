@@ -118,8 +118,9 @@ owner RLS, pending-deletion guards or migration attestation.
 ```
 
 The strict `account-profile-v2` response contains the persisted timezone, its
-new revision, `updated_at`, and `replayed`. The backend validates the trimmed
-IANA name and derives the owner from the bearer. The owner-locked
+new revision, `updated_at`, and `replayed`. The backend requires an exact
+IANA name without whitespace before computing the fingerprint or writing.
+It derives the owner from the bearer. The owner-locked
 `apply_account_timezone_v2` RPC first recognizes an exact full-payload replay,
 then compares `profiles.timezone_revision`. Two different changes from the
 same revision cannot both commit. Reusing a request id with another operation

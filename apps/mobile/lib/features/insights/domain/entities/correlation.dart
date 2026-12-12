@@ -43,14 +43,17 @@ class CorrelationExperimentPair {
 class CorrelationPairPolicy {
   const CorrelationPairPolicy();
 
-  CorrelationPairDecision decision(String metricAId, String metricBId) {
-    final pair = {metricAId, metricBId};
-    if (_samePair(pair, 'sleep_hours', 'sleep_target_deviation_minutes') ||
-        _samePair(pair, 'activity_level', 'steps')) {
-      return CorrelationPairDecision.overlappingSignals;
-    }
-    return CorrelationPairDecision.compare;
-  }
+  CorrelationPairDecision decision(String metricAId, String metricBId) =>
+      switch ((metricAId, metricBId)) {
+        ('sleep_hours', 'sleep_target_deviation_minutes') ||
+        ('sleep_target_deviation_minutes', 'sleep_hours') ||
+        ('activity_level', 'steps') ||
+        (
+          'steps',
+          'activity_level',
+        ) => CorrelationPairDecision.overlappingSignals,
+        _ => CorrelationPairDecision.compare,
+      };
 
   bool isBlocked(String metricAId, String metricBId) =>
       decision(metricAId, metricBId) != CorrelationPairDecision.compare;
@@ -72,9 +75,6 @@ class CorrelationPairPolicy {
     }
     return null;
   }
-
-  bool _samePair(Set<String> pair, String first, String second) =>
-      pair.length == 2 && pair.contains(first) && pair.contains(second);
 }
 
 const insightsWindowDayOptions = <int>[7, 14, 30, 90];
@@ -143,6 +143,22 @@ class CorrelationReport {
     return null;
   }
 
+  /// Lookup scoped to one matrix layout. For fewer than seven signals
+  /// direct comparisons are cheaper than constructing a pair index.
+  CorrelationResult? Function(String, String) matrixLookup() {
+    if (metrics.length < 7) return resultFor;
+    final pairs = <String, Map<String, CorrelationResult>>{};
+    for (final result in results) {
+      final a = result.metricAId;
+      final b = result.metricBId;
+      if (a == b) continue;
+      // Keep the first match in either direction, as resultFor does.
+      (pairs[a] ??= {})[b] ??= result;
+      (pairs[b] ??= {})[a] ??= result;
+    }
+    return (a, b) => pairs[a]?[b];
+  }
+
   List<CorrelationResult> get rankedResults {
     final ranked = results
         .where(
@@ -181,7 +197,7 @@ class CorrelationResult {
 
   bool get isReady =>
       coefficient != null &&
-      {
+      const {
         CorrelationStatus.ready,
         CorrelationStatus.earlyEvidence,
       }.contains(status);

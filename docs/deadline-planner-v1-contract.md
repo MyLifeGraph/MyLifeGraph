@@ -71,6 +71,10 @@ zone, matching the one-off Exam editor. Manual DST gaps/folds are rejected;
 the selected deadline is serialized as an aware instant. The last-due date hint
 uses calendar-day arithmetic rather than fixed 24-hour additions across DST.
 
+The planning-start calendar requires a nonempty date range. If the finish-by
+day precedes the earliest permitted start, the editor shows the existing
+finish-by validation and keeps the draft open for correction.
+
 `assignment-series-v1` represents recurring coursework that happens weekly but
 has a known end. A new series contains `2..20` occurrences and defaults to 12 in
 Flutter. Editing the remaining future scope accepts `1..20` occurrences. The

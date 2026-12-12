@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -26,6 +27,52 @@ Future<Uint8List> _png(Color color) async {
 }
 
 void main() {
+  testWidgets(
+    'a late catalog refresh replaces presets, labels and icons together',
+    (tester) async {
+      final png = (await tester.runAsync(() => _png(Colors.blue)))!;
+      final loaded = Completer<List<Map>>();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.liquidGlass,
+          home: Scaffold(
+            body: BlockingPlanEditor(
+              catalog: const [
+                {'packageName': 'demo', 'label': 'Old', 'category': 'Games'},
+              ],
+              loadCatalog: () => loaded.future,
+              usageGranted: true,
+              websiteAllowed: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('blocking-editor-tab-1')));
+      // The catalog spinner is deliberately still running.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final old = find.widgetWithText(CheckboxListTile, 'Old');
+      await tester.ensureVisible(old);
+      await tester.tap(old);
+      await tester.pump();
+      final games = find.widgetWithText(FilterChip, 'Games');
+      expect(tester.widget<FilterChip>(games).selected, isTrue);
+      loaded.complete([
+        {'packageName': 'demo', 'label': 'New', 'icon': base64Encode(png)},
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('Old'), findsNothing);
+      expect(tester.widget<FilterChip>(games).onSelected, isNull);
+      final row = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'New'),
+      );
+      expect(row.value, isTrue);
+      expect(((row.secondary! as Image).image as MemoryImage).bytes, png);
+    },
+  );
+
   testWidgets(
     'native app PNG bytes stay bound to package after selection/reorder',
     (t) async {

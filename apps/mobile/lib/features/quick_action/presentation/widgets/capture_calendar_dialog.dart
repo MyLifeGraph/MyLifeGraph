@@ -50,16 +50,25 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
   Map<String, CaptureDayStatus> _statuses = {};
   bool _loading = false;
   bool _unavailable = false;
-  DateTime get _today => DateUtils.dateOnly(widget.today);
-  DateTime get _first => DateTime(_today.year, _today.month, _today.day - 7);
-  bool _allowed(DateTime day) => !day.isBefore(_first) && !day.isAfter(_today);
+
+  DateTimeRange get _window {
+    final today = DateUtils.dateOnly(widget.today);
+    return DateTimeRange(
+      start: DateTime(today.year, today.month, today.day - 7),
+      end: today,
+    );
+  }
+
+  bool _allowed(DateTime day, DateTimeRange window) =>
+      !day.isBefore(window.start) && !day.isAfter(window.end);
 
   @override
   void initState() {
     super.initState();
-    final date = _allowed(DateUtils.dateOnly(widget.date))
+    final window = _window;
+    final date = _allowed(DateUtils.dateOnly(widget.date), window)
         ? widget.date
-        : _today;
+        : window.end;
     _month = DateTime(date.year, date.month);
     if (widget.loadStatuses != null) _load();
   }
@@ -95,6 +104,7 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
   Widget build(BuildContext context) {
     final tokens = context.visualTokens;
     final local = MaterialLocalizations.of(context);
+    final window = _window;
     final days = DateUtils.getDaysInMonth(_month.year, _month.month);
     final offset = _month.weekday - 1;
     final rows = ((days + offset) / 7).ceil();
@@ -124,7 +134,7 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
               children: [
                 IconButton(
                   tooltip: local.previousMonthTooltip,
-                  onPressed: previous.isBefore(_first)
+                  onPressed: previous.isBefore(window.start)
                       ? null
                       : () => setState(
                           () =>
@@ -140,7 +150,7 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
                 ),
                 IconButton(
                   tooltip: local.nextMonthTooltip,
-                  onPressed: next.isAfter(_today)
+                  onPressed: next.isAfter(window.end)
                       ? null
                       : () => setState(() => _month = next),
                   icon: const Icon(AppIcons.chevronRight),
@@ -175,15 +185,14 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
                             _month.month,
                             number,
                           );
-                          final enabled = _allowed(day);
-                          final today = DateUtils.isSameDay(day, _today);
+                          final enabled = _allowed(day, window);
+                          final today = DateUtils.isSameDay(day, window.end);
+                          final dateKey = dailyCaptureEntryDate(day);
                           final selected = DateUtils.isSameDay(
                             day,
                             widget.date,
                           );
-                          final status = enabled
-                              ? _statuses[dailyCaptureEntryDate(day)]
-                              : null;
+                          final status = enabled ? _statuses[dateKey] : null;
                           final color = status == CaptureDayStatus.done
                               ? tokens.success
                               : status == CaptureDayStatus.open
@@ -207,9 +216,7 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
                             child: SizedBox(
                               height: 48,
                               child: TextButton(
-                                key: Key(
-                                  'capture-day-${dailyCaptureEntryDate(day)}',
-                                ),
+                                key: Key('capture-day-$dateKey'),
                                 onPressed: enabled
                                     ? () => Navigator.pop(context, day)
                                     : null,
@@ -224,9 +231,7 @@ class _CaptureCalendarDialogState extends State<CaptureCalendarDialog> {
                                   shape: const CircleBorder(),
                                 ),
                                 child: Container(
-                                  key: Key(
-                                    'capture-day-face-${dailyCaptureEntryDate(day)}',
-                                  ),
+                                  key: Key('capture-day-face-$dateKey'),
                                   width: circleSize,
                                   height: circleSize,
                                   alignment: Alignment.center,

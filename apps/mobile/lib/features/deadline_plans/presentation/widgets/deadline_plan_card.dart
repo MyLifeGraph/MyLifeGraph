@@ -64,6 +64,18 @@ class _DeadlinePlanCardState extends State<_DeadlinePlanCard> {
   bool _showAllDisplayedBlocks = false;
   bool _showAllActiveBlocks = false;
 
+  Widget _toggleTitle(String title, {Key? key}) => InkWell(
+    key: key,
+    onTap: widget.onToggle,
+    child: Row(
+      children: [
+        Icon(widget.expanded ? AppIcons.expandLess : AppIcons.expandMore),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final plan = widget.plan;
@@ -88,23 +100,7 @@ class _DeadlinePlanCardState extends State<_DeadlinePlanCard> {
           if (widget.reviewSheet)
             Text(plan.title, style: Theme.of(context).textTheme.titleLarge)
           else
-            InkWell(
-              onTap: widget.onToggle,
-              child: Row(
-                children: [
-                  Icon(
-                    widget.expanded ? AppIcons.expandLess : AppIcons.expandMore,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      plan.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _toggleTitle(plan.title),
           if (widget.expanded || widget.reviewSheet) ...[
             const SizedBox(height: AppSpacing.xs),
             const Text(
@@ -143,51 +139,39 @@ class _DeadlinePlanCardState extends State<_DeadlinePlanCard> {
     final remaining = pending
         ? revision.remainingMinutesAtProposal
         : plan.progress.remainingMinutes;
+    final statusLabel = pending ? 'Preview' : _statusLabel(plan.status);
+    final statusTone = pending ? AppStatusTone.attention : _statusTone(plan.status);
+
+    List<Widget> planHeader() => [
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: widget.expanded
+            ? WrapCrossAlignment.center
+            : WrapCrossAlignment.start,
+        children: [
+          _StatusPill(label: statusLabel, tone: statusTone),
+          _StatusPill(
+            label: revision.kind == DeadlinePlanKind.exam ? 'Exam' : 'Assignment',
+            tone: AppStatusTone.info,
+          ),
+          if (sourceNeedsReview)
+            const _StatusPill(
+              label: 'Source changed',
+              tone: AppStatusTone.attention,
+            ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      _toggleTitle(revision.title, key: ValueKey('deadline-toggle-plan-${plan.id}')),
+    ];
+
     if (!widget.expanded && !widget.reviewSheet) {
       return AppCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                _StatusPill(
-                  label: pending ? 'Preview' : _statusLabel(plan.status),
-                  tone: pending
-                      ? AppStatusTone.attention
-                      : _statusTone(plan.status),
-                ),
-                _StatusPill(
-                  label: revision.kind == DeadlinePlanKind.exam
-                      ? 'Exam'
-                      : 'Assignment',
-                  tone: AppStatusTone.info,
-                ),
-                if (sourceNeedsReview)
-                  const _StatusPill(
-                    label: 'Source changed',
-                    tone: AppStatusTone.attention,
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            InkWell(
-              key: ValueKey('deadline-toggle-plan-${plan.id}'),
-              onTap: widget.onToggle,
-              child: Row(
-                children: [
-                  const Icon(AppIcons.expandMore),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      revision.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ...planHeader(),
             const SizedBox(height: AppSpacing.xs),
             Text(
               _compactPlanSummary(
@@ -233,54 +217,12 @@ class _DeadlinePlanCardState extends State<_DeadlinePlanCard> {
           _DeadlineReviewHeader(
             revision: revision,
             profileTimezone: widget.profileTimezone,
-            statusLabel: pending ? 'Preview' : _statusLabel(plan.status),
-            statusTone: pending
-                ? AppStatusTone.attention
-                : _statusTone(plan.status),
+            statusLabel: statusLabel,
+            statusTone: statusTone,
             sourceNeedsReview: sourceNeedsReview,
           )
         else ...[
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatusPill(
-                label: pending ? 'Preview' : _statusLabel(plan.status),
-                tone: pending
-                    ? AppStatusTone.attention
-                    : _statusTone(plan.status),
-              ),
-              _StatusPill(
-                label: revision.kind == DeadlinePlanKind.exam
-                    ? 'Exam'
-                    : 'Assignment',
-                tone: AppStatusTone.info,
-              ),
-              if (sourceNeedsReview)
-                const _StatusPill(
-                  label: 'Source changed',
-                  tone: AppStatusTone.attention,
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          InkWell(
-            key: ValueKey('deadline-toggle-plan-${plan.id}'),
-            onTap: widget.onToggle,
-            child: Row(
-              children: [
-                const Icon(AppIcons.expandLess),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    revision.title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ...planHeader(),
           const SizedBox(height: AppSpacing.xs),
           Text(
             _profileDeadlineCopy(revision.deadlineAt, widget.profileTimezone),

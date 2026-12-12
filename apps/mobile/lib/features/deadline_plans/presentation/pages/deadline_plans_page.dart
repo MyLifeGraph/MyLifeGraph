@@ -16,6 +16,7 @@ import '../../../../core/time/profile_timezone.dart';
 import '../../../../core/utils/client_uuid.dart';
 import '../../../../core/utils/local_date.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_date_picker.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
@@ -367,6 +368,10 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       );
     }
 
+    // Occurrence rows already look up their own plan ID. Build the index
+    // once, and only if a series is actually shown.
+    late final plansById = {for (final plan in state.plans) plan.id: plan};
+
     Widget seriesCard(AssignmentSeries series) {
       final hasInlineError =
           seriesState.operationError != null &&
@@ -376,10 +381,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
         key: ValueKey('assignment-series-${series.id}'),
         series: series,
         profileTimezone: profileTimezone,
-        plans: {
-          for (final plan in state.plans)
-            if (series.occurrencePlanIds.contains(plan.id)) plan.id: plan,
-        },
+        plans: plansById,
         expanded: _expandedSeriesId == series.id,
         isBusy: anyMutationBusy,
         exactRetryLocked:

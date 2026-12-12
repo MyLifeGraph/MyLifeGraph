@@ -6,6 +6,87 @@ import 'package:my_life_graph/core/navigation/root_tab_pager.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 
 void main() {
+  testWidgets(
+    'a direct jump mounts only its endpoints and preserves the outgoing state',
+    (tester) async {
+      final visited = <int>{};
+      final settled = <int>[];
+      final movement = <bool>[];
+      final index = ValueNotifier(0);
+      addTearDown(index.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<int>(
+            valueListenable: index,
+            builder: (_, current, _) => RootTabPager(
+              index: current,
+              count: 4,
+              onSettled: settled.add,
+              onMovementChanged: movement.add,
+              pageBuilder: (context, item) {
+                visited.add(item);
+                return Material(child: Text('View $item'));
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final target in [3, 0, 3, 0]) {
+        final original = tester.element(find.text('View ${index.value}'));
+        index.value = target;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.element(find.text('View ${3 - target}')), same(original));
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        expect(find.text('View $target').hitTestable(), findsOneWidget);
+        expect(visited, equals({0, 3}));
+        expect(settled, isEmpty);
+        expect(movement, [true, false]);
+        movement.clear();
+      }
+    },
+  );
+
+  testWidgets('non-editor focus transfers do not rebuild root pages', (
+    tester,
+  ) async {
+    final first = FocusNode();
+    final second = FocusNode();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    var builds = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RootTabPager(
+          index: 0,
+          count: 2,
+          onSettled: (_) {},
+          pageBuilder: (_, index) {
+            if (index != 0) return const SizedBox.shrink();
+            builds++;
+            return Column(
+              children: [
+                Focus(focusNode: first, child: const Text('A')),
+                Focus(focusNode: second, child: const Text('B')),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    first.requestFocus();
+    await tester.pumpAndSettle();
+    final original = builds;
+    for (var index = 0; index < 12; index++) {
+      final next = index.isEven ? second : first;
+      next.requestFocus();
+      await tester.pumpAndSettle();
+      expect(next.hasPrimaryFocus, isTrue);
+    }
+    expect(builds, original);
+  });
+
   testWidgets('shared backdrop remains exposed during drag and settlement', (
     tester,
   ) async {
@@ -213,6 +294,34 @@ void main() {
     expect(find.text('Page 0').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'interrupting a long tab change keeps the last destination authoritative',
+    (tester) async {
+      final router = await pump(tester);
+      for (final next in [1, 0, 2, 0]) {
+        router.go('/3');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        router.go('/$next');
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        expect(router.routeInformationProvider.value.uri.path, '/$next');
+        expect(find.text('Page $next').hitTestable(), findsOneWidget);
+      }
+      router.go('/3');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      router.push('/settings');
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Page 3').hitTestable(), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(260, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Page 2').hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('rapid root changes stay synchronized through 25 cycles', (
     tester,

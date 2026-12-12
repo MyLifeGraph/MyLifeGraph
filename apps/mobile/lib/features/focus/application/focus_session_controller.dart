@@ -124,9 +124,38 @@ class FocusSessionState {
     required this.protectionStatus,
     required this.isChangingProtection,
     this.openEnded = false,
-  }) : recent = List.unmodifiable(recent),
+  }) : contentIdentity = Object(),
+       recent = List.unmodifiable(recent),
        reflections = Map.unmodifiable(reflections),
        targets = List.unmodifiable(targets);
+
+  // Only a clock tick can reuse this identity. All other state changes still
+  // invalidate the page, including recovery expiry and background refreshes.
+  final Object contentIdentity;
+
+  FocusSessionState._tick(FocusSessionState previous, this.clockNow)
+    : contentIdentity = previous.contentIdentity,
+      active = previous.active,
+      recent = previous.recent,
+      reflections = previous.reflections,
+      reflectionPromptEnabled = previous.reflectionPromptEnabled,
+      reflectionDataAvailable = previous.reflectionDataAvailable,
+      targets = previous.targets,
+      selectedTargetValue = previous.selectedTargetValue,
+      plannedMinutes = previous.plannedMinutes,
+      recoveryMinutes = previous.recoveryMinutes,
+      studySettings = previous.studySettings,
+      studySetupStatus = previous.studySetupStatus,
+      continueWithoutStudySetup = previous.continueWithoutStudySetup,
+      recoveryEndsAt = previous.recoveryEndsAt,
+      isLoading = previous.isLoading,
+      isSaving = previous.isSaving,
+      loadError = previous.loadError,
+      scheduledContext = previous.scheduledContext,
+      startConflictMessage = previous.startConflictMessage,
+      protectionStatus = previous.protectionStatus,
+      isChangingProtection = previous.isChangingProtection,
+      openEnded = previous.openEnded;
 
   factory FocusSessionState.initial({
     required FocusSessionLaunch launch,
@@ -791,7 +820,7 @@ class FocusSessionController extends StateNotifier<FocusSessionState> {
       unawaited(_clearStoredRecovery());
       return;
     }
-    state = state.copyWith(clockNow: now);
+    state = FocusSessionState._tick(state, now);
   }
 
   Future<FocusEmergencyReleaseResult> emergencyRelease() async {

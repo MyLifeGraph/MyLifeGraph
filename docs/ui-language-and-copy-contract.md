@@ -78,8 +78,10 @@ expandable `Profile` header, without an extra explanatory paragraph.
 
 Blocking editor labels are `Rules`, `Time windows`, `Shared daily budget`,
 `Block now` and `Search or add domain`. Detail controls appear only for enabled
-rules; permanent Any rule explanatory copy is omitted. Category suggestions
-are `Social media` and `Video` and do not silently check website targets.
+rules. Save errors identify the affected target limit or offer the two ways to
+resolve a budget without usage access. Permanent Any rule explanatory copy
+is omitted. Category suggestions are `Social media` and `Video` and do not
+silently check website targets.
 Editor sections are `Rules`, `Apps` and `Websites` with current selection counts.
 `Plan icon` opens the existing six choices. Customize sections are `Content`,
 `Style` and `Delay`, with `Expand preview` / `Close preview`; field labels,
@@ -752,7 +754,9 @@ The target footer shows only counts and `Save`; disclosure icons expose
 selection describes the current app set, not a separate saved blocking mode.
 Detailed weekly-window summaries retain `Device time` and `(+1 day)` for overnight
 ends. Usage quantities use compact duration units; `Total` and `Peak` name only
-the returned measurements. Strict's existing Unlock method uses `3m` rather
+the returned measurements. A stalled usage read reports
+`Usage unavailable. Try again.` and keeps the existing retry action.
+Strict's existing Unlock method uses `3m` rather
 than `180s` and adds no helper sentence. Header overflow uses `More actions` /
 `First actions` only when actions exceed the available title-bounded width.
 Focus session, Always, Add time, Daily budget and Block now are combinable

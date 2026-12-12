@@ -85,6 +85,8 @@ class _InsightsViewToggle extends StatelessWidget {
 class _SparseInsightsHome extends StatelessWidget {
   const _SparseInsightsHome({
     required this.view,
+    required this.overview,
+    required this.showAdvanced,
     required this.onViewChanged,
     required this.advancedPane,
     required this.onPaneSelected,
@@ -92,16 +94,13 @@ class _SparseInsightsHome extends StatelessWidget {
     required this.windowSelector,
     required this.isMobile,
     required this.report,
-    required this.observation,
-    required this.skillset,
-    required this.personalPatterns,
-    required this.sleepRecommendation,
-    required this.showPersonalPatterns,
     required this.onRefresh,
     required this.readFailed,
   });
 
   final _InsightsView view;
+  final Widget? overview;
+  final bool showAdvanced;
   final ValueChanged<_InsightsView> onViewChanged;
   final _AdvancedPane advancedPane;
   final ValueChanged<_AdvancedPane> onPaneSelected;
@@ -109,11 +108,6 @@ class _SparseInsightsHome extends StatelessWidget {
   final Widget windowSelector;
   final bool isMobile;
   final CorrelationReport report;
-  final CoachingObservation observation;
-  final AsyncValue<SkillsetProfile>? skillset;
-  final AsyncValue<PersonalPatterns?> personalPatterns;
-  final AsyncValue<SleepRecommendation?> sleepRecommendation;
-  final bool showPersonalPatterns;
   final Future<void> Function() onRefresh;
   final bool readFailed;
 
@@ -147,73 +141,48 @@ class _SparseInsightsHome extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.md),
                     if (readFailed) _InsightsLoadError(onRetry: onRefresh),
-                    Visibility(
-                      visible: view == _InsightsView.overview,
-                      maintainState: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (showPersonalPatterns) ...[
-                            _PersonalStudyPatternCard(
-                              patterns: personalPatterns,
-                              onRetry: onRefresh,
+                    if (overview != null) overview!,
+                    if (showAdvanced)
+                      Visibility(
+                        key: const ValueKey(_InsightsView.advanced),
+                        visible: view == _InsightsView.advanced,
+                        maintainState: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _AdvancedPaneTabs(
+                              selected: advancedPane,
+                              onSelected: onPaneSelected,
                             ),
                             const SizedBox(height: AppSpacing.md),
-                            _SleepRecommendationCard(
-                              value: sleepRecommendation,
-                              patterns: personalPatterns,
-                              onRetry: onRefresh,
-                            ),
-                          ] else
-                            _CoachingObservationCard(observation: observation),
-                          const SizedBox(height: AppSpacing.md),
-                          if (skillset != null)
-                            _SkillsetProfileCard(
-                              skillset: skillset!,
-                              onRetry: onRefresh,
-                            ),
-                        ],
-                      ),
-                    ),
-                    Visibility(
-                      visible: view == _InsightsView.advanced,
-                      maintainState: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _AdvancedPaneTabs(
-                            selected: advancedPane,
-                            onSelected: onPaneSelected,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          if (advancedPane != _AdvancedPane.discovered &&
-                              advancedPane != _AdvancedPane.past) ...[
-                            windowSelector,
-                            const SizedBox(height: AppSpacing.md),
-                          ],
-                          if (advancedPane == _AdvancedPane.skillset)
-                            skillsetCard
-                          else if (advancedPane == _AdvancedPane.past)
-                            const PeriodComparisonCard()
-                          else
-                            _InsightsPanel(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Not enough signals yet',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleLarge,
-                                  ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Text(measured),
-                                ],
+                            if (advancedPane != _AdvancedPane.discovered &&
+                                advancedPane != _AdvancedPane.past) ...[
+                              windowSelector,
+                              const SizedBox(height: AppSpacing.md),
+                            ],
+                            if (advancedPane == _AdvancedPane.skillset)
+                              skillsetCard
+                            else if (advancedPane == _AdvancedPane.past)
+                              const PeriodComparisonCard()
+                            else
+                              _InsightsPanel(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Not enough signals yet',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge,
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Text(measured),
+                                  ],
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -572,9 +541,11 @@ class _ObservationDetailRow extends StatelessWidget {
 class _PersonalStudyPatternCard extends StatelessWidget {
   const _PersonalStudyPatternCard({
     required this.patterns,
+    required this.fallback,
     required this.onRetry,
   });
 
+  final OverviewObservation? Function() fallback;
   final AsyncValue<PersonalPatterns?> patterns;
   final VoidCallback onRetry;
 
@@ -633,7 +604,10 @@ class _PersonalStudyPatternCard extends StatelessWidget {
             ),
             data: (value) {
               if (value == null) return const SizedBox.shrink();
-              return _PersonalStudyPatternContent(patterns: value);
+              return _PersonalStudyPatternContent(
+                patterns: value,
+                fallback: fallback,
+              );
             },
           ),
         ),
@@ -643,15 +617,19 @@ class _PersonalStudyPatternCard extends StatelessWidget {
 }
 
 class _PersonalStudyPatternContent extends StatelessWidget {
-  const _PersonalStudyPatternContent({required this.patterns});
+  const _PersonalStudyPatternContent({
+    required this.patterns,
+    required this.fallback,
+  });
 
+  final OverviewObservation? Function() fallback;
   final PersonalPatterns patterns;
 
   @override
   Widget build(BuildContext context) {
     if (patterns.status != PersonalPatternsStatus.disabled &&
         patterns.patterns.isEmpty) {
-      final observation = overviewObservations(patterns).study;
+      final observation = fallback();
       if (observation != null) {
         return _OverviewObservationContent(
           heading: 'PERSONAL STUDY PATTERN',
@@ -833,9 +811,11 @@ class _SleepRecommendationCard extends StatelessWidget {
   const _SleepRecommendationCard({
     required this.value,
     required this.patterns,
+    required this.fallback,
     required this.onRetry,
   });
 
+  final OverviewObservation? Function() fallback;
   final AsyncValue<SleepRecommendation?> value;
   final AsyncValue<PersonalPatterns?> patterns;
   final VoidCallback onRetry;
@@ -889,6 +869,7 @@ class _SleepRecommendationCard extends StatelessWidget {
               ? const SizedBox.shrink()
               : _SleepRecommendationContent(
                   value: recommendation,
+                  fallback: fallback,
                   patterns: !patterns.hasError && !patterns.isLoading
                       ? patterns.valueOrNull
                       : null,
@@ -900,8 +881,13 @@ class _SleepRecommendationCard extends StatelessWidget {
 }
 
 class _SleepRecommendationContent extends StatelessWidget {
-  const _SleepRecommendationContent({required this.value, this.patterns});
+  const _SleepRecommendationContent({
+    required this.value,
+    required this.fallback,
+    this.patterns,
+  });
 
+  final OverviewObservation? Function() fallback;
   final SleepRecommendation value;
   final PersonalPatterns? patterns;
 
@@ -911,7 +897,7 @@ class _SleepRecommendationContent extends StatelessWidget {
         value.recommendation == null &&
         patterns != null &&
         patterns!.status != PersonalPatternsStatus.disabled) {
-      final observation = overviewObservations(patterns!).sleep;
+      final observation = fallback();
       if (observation != null) {
         return KeyedSubtree(
           key: Key('sleep-recommendation-${value.status.name}'),

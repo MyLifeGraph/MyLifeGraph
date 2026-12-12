@@ -176,6 +176,9 @@ Focus and check-in samples are never blended. New trend metrics use check-in poi
 only when that metric has no original points. Demo is unchanged.
 The fallback consumes existing consent-gated Skillset observations without a new
 backend read, wire field, persistence, fingerprint or Planner/sleep authority.
+Profile zone identifiers are validated before the evidence query with the
+same exact-name check as account updates. A whitespace-padded identifier
+cannot silently resolve to a valid local timezone on some platforms.
 Each pair requires seven unique shared valid profile-local days and variation;
 missing/invalid/duplicate/future/out-of-window facts never become zero. Optional
 sport/social/motivation retain their native ordinal 0–2 scale.
@@ -303,6 +306,12 @@ contain rated sessions only, and every curve is normalized relative to its own
 range. A 7-day experiment may appear only for an explicitly allowlisted,
 controllable factor-to-outcome pair. Sleep associations and outcome-to-outcome
 pairs stay descriptive.
+
+Trend overlay places an isolated observation on the date axis with a
+single marker. A line needs two or more measurements of that signal.
+This display rule does not confer correlation evidence. Study and sleep
+fallback cards can share one report and ranking for the current snapshot.
+Each card retains its own availability, source and retry rules.
 The correlation matrix keeps its row labels fixed while only the data grid
 scrolls horizontally. Row and column labels wrap without ellipsis, and their
 cells expand with text scaling so the complete metric names remain readable on

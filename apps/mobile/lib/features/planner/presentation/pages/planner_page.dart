@@ -22,24 +22,14 @@ import '../providers/planner_providers.dart';
 import '../widgets/planner_dialogs.dart';
 import '../widgets/planner_sections.dart';
 
-class _RetainedTaskReplacementDraft {
-  const _RetainedTaskReplacementDraft({
+class _RetainedReplacementDraft<T extends PlannerProposalDraft> {
+  const _RetainedReplacementDraft({
     required this.sourceTargetId,
     required this.draft,
   });
 
   final String sourceTargetId;
-  final PlannerTaskDraft draft;
-}
-
-class _RetainedHabitReplacementDraft {
-  const _RetainedHabitReplacementDraft({
-    required this.sourceTargetId,
-    required this.draft,
-  });
-
-  final String sourceTargetId;
-  final PlannerHabitDraft draft;
+  final T draft;
 }
 
 enum _RetainedDraftOwner {
@@ -56,30 +46,26 @@ class _ProposalAttemptBinding {
     required this.retainedOwner,
     this.retainedKey,
     this.sourceReplacementKey,
-    this.taskDraft,
-    this.habitDraft,
+    required this.draft,
   });
 
   final PlannerPendingMutation pending;
   final _RetainedDraftOwner? retainedOwner;
   final String? retainedKey;
   final String? sourceReplacementKey;
-  final PlannerTaskDraft? taskDraft;
-  final PlannerHabitDraft? habitDraft;
+  final PlannerProposalDraft draft;
 }
 
 class _ProposalPreviewBinding {
   const _ProposalPreviewBinding({
     required this.sourceReplacementKey,
     required this.setupTargetId,
-    this.taskDraft,
-    this.habitDraft,
+    required this.draft,
   });
 
   final String? sourceReplacementKey;
   final String? setupTargetId;
-  final PlannerTaskDraft? taskDraft;
-  final PlannerHabitDraft? habitDraft;
+  final PlannerProposalDraft draft;
 }
 
 class PlannerPage extends ConsumerStatefulWidget {
@@ -95,9 +81,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   PlannerHabitDraft? _retainedNewHabitDraft;
   final Map<String, PlannerHabitDraft> _retainedHabitDraftsByTarget = {};
   final Map<String, PlannerHabitDraft> _retainedSetupHabitDrafts = {};
-  final Map<String, _RetainedTaskReplacementDraft>
+  final Map<String, _RetainedReplacementDraft<PlannerTaskDraft>>
   _retainedTaskReplacementDrafts = {};
-  final Map<String, _RetainedHabitReplacementDraft>
+  final Map<String, _RetainedReplacementDraft<PlannerHabitDraft>>
   _retainedHabitReplacementDrafts = {};
   final Map<String, _ProposalAttemptBinding> _proposalAttemptsByRequest = {};
   final Map<String, _ProposalPreviewBinding> _proposalBindingsByPreview = {};
@@ -654,7 +640,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         !await _confirmAvailabilityForAutomaticPlanning()) {
       return;
     }
-    final plan = await _submitTaskProposal(
+    final plan = await _submitProposal(
       draft,
       retainedOwner: draft.targetId == null
           ? _RetainedDraftOwner.newTask
@@ -709,7 +695,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       return;
     }
     if (!await _confirmAvailabilityForAutomaticPlanning()) return;
-    final plan = await _submitHabitProposal(
+    final plan = await _submitProposal(
       draft,
       retainedOwner: definitionReadOnly
           ? _RetainedDraftOwner.setupTarget
@@ -795,48 +781,24 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     return '${plan.id}:$revision';
   }
 
-  Future<PlannerActionPlan?> _submitTaskProposal(
-    PlannerTaskDraft draft, {
+  Future<PlannerActionPlan?> _submitProposal(
+    PlannerProposalDraft draft, {
     required _RetainedDraftOwner? retainedOwner,
     String? retainedKey,
     String? sourceReplacementKey,
   }) async {
     final controller = ref.read(plannerControllerProvider.notifier);
-    final pending = controller.prepareTaskProposal(draft);
+    final pending = switch (draft) {
+      PlannerTaskDraft() => controller.prepareTaskProposal(draft),
+      PlannerHabitDraft() => controller.prepareHabitProposal(draft),
+    };
     if (pending == null) return null;
     _proposalAttemptsByRequest[pending.requestId] = _ProposalAttemptBinding(
       pending: pending,
       retainedOwner: retainedOwner,
       retainedKey: retainedKey,
       sourceReplacementKey: sourceReplacementKey,
-      taskDraft: draft,
-    );
-    final plan = await controller.submitProposal(pending);
-    if (!mounted) return plan;
-    if (plan != null) {
-      _bindProposalAttemptToPreview(requestId: pending.requestId, plan: plan);
-    } else if (ref.read(plannerControllerProvider).pendingMutation?.requestId !=
-        pending.requestId) {
-      _proposalAttemptsByRequest.remove(pending.requestId);
-    }
-    return plan;
-  }
-
-  Future<PlannerActionPlan?> _submitHabitProposal(
-    PlannerHabitDraft draft, {
-    required _RetainedDraftOwner? retainedOwner,
-    String? retainedKey,
-    String? sourceReplacementKey,
-  }) async {
-    final controller = ref.read(plannerControllerProvider.notifier);
-    final pending = controller.prepareHabitProposal(draft);
-    if (pending == null) return null;
-    _proposalAttemptsByRequest[pending.requestId] = _ProposalAttemptBinding(
-      pending: pending,
-      retainedOwner: retainedOwner,
-      retainedKey: retainedKey,
-      sourceReplacementKey: sourceReplacementKey,
-      habitDraft: draft,
+      draft: draft,
     );
     final plan = await controller.submitProposal(pending);
     if (!mounted) return plan;
@@ -866,8 +828,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     )] = _ProposalPreviewBinding(
       sourceReplacementKey: attempt.sourceReplacementKey,
       setupTargetId: setupTargetId,
-      taskDraft: attempt.taskDraft,
-      habitDraft: attempt.habitDraft,
+      draft: attempt.draft,
     );
     _clearProposalAttemptRetention(attempt);
     _proposalAttemptsByRequest.remove(requestId);
@@ -877,26 +838,26 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   void _clearProposalAttemptRetention(_ProposalAttemptBinding attempt) {
     switch (attempt.retainedOwner) {
       case _RetainedDraftOwner.newTask:
-        if (identical(_retainedNewTaskDraft, attempt.taskDraft)) {
+        if (identical(_retainedNewTaskDraft, attempt.draft)) {
           _retainedNewTaskDraft = null;
         }
         break;
       case _RetainedDraftOwner.taskTarget:
         final key = attempt.retainedKey;
         if (key != null &&
-            identical(_retainedTaskDraftsByTarget[key], attempt.taskDraft)) {
+            identical(_retainedTaskDraftsByTarget[key], attempt.draft)) {
           _retainedTaskDraftsByTarget.remove(key);
         }
         break;
       case _RetainedDraftOwner.newHabit:
-        if (identical(_retainedNewHabitDraft, attempt.habitDraft)) {
+        if (identical(_retainedNewHabitDraft, attempt.draft)) {
           _retainedNewHabitDraft = null;
         }
         break;
       case _RetainedDraftOwner.habitTarget:
         final key = attempt.retainedKey;
         if (key != null &&
-            identical(_retainedHabitDraftsByTarget[key], attempt.habitDraft)) {
+            identical(_retainedHabitDraftsByTarget[key], attempt.draft)) {
           _retainedHabitDraftsByTarget.remove(key);
         }
         break;
@@ -904,15 +865,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       case null:
         break;
     }
-    final sourceKey = attempt.sourceReplacementKey;
-    if (sourceKey == null) return;
-    final taskReplacement = _retainedTaskReplacementDrafts[sourceKey];
-    if (identical(taskReplacement?.draft, attempt.taskDraft)) {
-      _retainedTaskReplacementDrafts.remove(sourceKey);
+    _clearReplacement(attempt.sourceReplacementKey, attempt.draft);
+  }
+
+  void _clearReplacement(String? key, PlannerProposalDraft draft) {
+    if (key == null) return;
+    if (identical(_retainedTaskReplacementDrafts[key]?.draft, draft)) {
+      _retainedTaskReplacementDrafts.remove(key);
     }
-    final habitReplacement = _retainedHabitReplacementDrafts[sourceKey];
-    if (identical(habitReplacement?.draft, attempt.habitDraft)) {
-      _retainedHabitReplacementDrafts.remove(sourceKey);
+    if (identical(_retainedHabitReplacementDrafts[key]?.draft, draft)) {
+      _retainedHabitReplacementDrafts.remove(key);
     }
   }
 
@@ -923,16 +885,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         result.disposition != PlannerExactRetryDisposition.conflict) {
       return;
     }
-    final sourceKey = attempt.sourceReplacementKey;
-    if (sourceKey == null) return;
-    final taskReplacement = _retainedTaskReplacementDrafts[sourceKey];
-    if (identical(taskReplacement?.draft, attempt.taskDraft)) {
-      _retainedTaskReplacementDrafts.remove(sourceKey);
-    }
-    final habitReplacement = _retainedHabitReplacementDrafts[sourceKey];
-    if (identical(habitReplacement?.draft, attempt.habitDraft)) {
-      _retainedHabitReplacementDrafts.remove(sourceKey);
-    }
+    _clearReplacement(attempt.sourceReplacementKey, attempt.draft);
   }
 
   PlannerActionPlan? _matchingPendingPlanAfterReload(
@@ -954,10 +907,13 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final planId = body?['plan_id'];
     final baseRevision = body?['base_revision'];
     final requestId = body?['request_id'];
+    final planningStartOn = body?['planning_start_on'];
     final target = body?['target'];
     if (planId is! String ||
         baseRevision is! int ||
+        requestId is! String ||
         requestId != attempt.pending.requestId ||
+        planningStartOn is! String ||
         target is! Map ||
         target['kind'] is! String ||
         target['target_id'] is! String ||
@@ -974,73 +930,18 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         revision?.targetOperation != target['operation']) {
       return false;
     }
-    final taskDraft = attempt.taskDraft;
-    if (taskDraft != null) {
-      return _taskDraftMatchesProposalBody(taskDraft, body!) &&
-          _sameTaskDraft(taskDraft, revision?.targetTaskDraft);
-    }
-    final habitDraft = attempt.habitDraft;
-    return habitDraft != null &&
-        _habitDraftMatchesProposalBody(habitDraft, body!) &&
-        _sameHabitDraft(habitDraft, revision?.targetHabitDraft);
-  }
-
-  bool _taskDraftMatchesProposalBody(
-    PlannerTaskDraft draft,
-    Map<String, dynamic> body,
-  ) {
-    final requestId = body['request_id'];
-    final planId = body['plan_id'];
-    final baseRevision = body['base_revision'];
-    final planningStartOn = body['planning_start_on'];
-    final target = body['target'];
-    if (requestId is! String ||
-        planId is! String ||
-        baseRevision is! int ||
-        planningStartOn is! String ||
-        target is! Map ||
-        target['target_id'] is! String) {
-      return false;
-    }
-    return _deepJsonEquals(
-      draft.proposalJson(
-        requestId: requestId,
-        planId: planId,
-        newTargetId: target['target_id'] as String,
-        baseRevision: baseRevision,
-        planningStartOn: planningStartOn,
-      ),
-      body,
+    final expected = attempt.draft.proposalJson(
+      requestId: requestId,
+      planId: planId,
+      newTargetId: target['target_id'] as String,
+      baseRevision: baseRevision,
+      planningStartOn: planningStartOn,
     );
-  }
-
-  bool _habitDraftMatchesProposalBody(
-    PlannerHabitDraft draft,
-    Map<String, dynamic> body,
-  ) {
-    final requestId = body['request_id'];
-    final planId = body['plan_id'];
-    final baseRevision = body['base_revision'];
-    final planningStartOn = body['planning_start_on'];
-    final target = body['target'];
-    if (requestId is! String ||
-        planId is! String ||
-        baseRevision is! int ||
-        planningStartOn is! String ||
-        target is! Map ||
-        target['target_id'] is! String) {
-      return false;
-    }
-    return _deepJsonEquals(
-      draft.proposalJson(
-        requestId: requestId,
-        planId: planId,
-        newTargetId: target['target_id'] as String,
-        baseRevision: baseRevision,
-        planningStartOn: planningStartOn,
-      ),
-      body,
-    );
+    if (!_deepJsonEquals(expected, body)) return false;
+    return switch (attempt.draft) {
+      final PlannerTaskDraft task => _sameTaskDraft(task, revision?.targetTaskDraft),
+      final PlannerHabitDraft habit => _sameHabitDraft(habit, revision?.targetHabitDraft),
+    };
   }
 
   PlannerActionPlan? _freshPendingPlanAfterMutation(PlannerActionPlan plan) {
@@ -1237,7 +1138,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       if (!mounted || draft == null) return false;
       _retainedTaskReplacementDrafts[_previewDraftKey(
         stalePlan,
-      )] = _RetainedTaskReplacementDraft(
+      )] = _RetainedReplacementDraft(
         sourceTargetId: stalePlan.targetId,
         draft: draft,
       );
@@ -1246,7 +1147,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         return false;
       }
       final sourceKey = _previewDraftKey(stalePlan);
-      replacement = await _submitTaskProposal(
+      replacement = await _submitProposal(
         draft,
         retainedOwner: null,
         sourceReplacementKey: sourceKey,
@@ -1294,13 +1195,13 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       if (!mounted || draft == null) return false;
       _retainedHabitReplacementDrafts[_previewDraftKey(
         stalePlan,
-      )] = _RetainedHabitReplacementDraft(
+      )] = _RetainedReplacementDraft(
         sourceTargetId: stalePlan.targetId,
         draft: draft,
       );
       if (!await _confirmAvailabilityForAutomaticPlanning()) return false;
       final sourceKey = _previewDraftKey(stalePlan);
-      replacement = await _submitHabitProposal(
+      replacement = await _submitProposal(
         draft,
         retainedOwner:
             definitionReadOnly ? _RetainedDraftOwner.setupTarget : null,
@@ -1447,16 +1348,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   }) {
     final key = '$planId:$revision';
     final binding = _proposalBindingsByPreview.remove(key);
-    final sourceKey = binding?.sourceReplacementKey;
-    if (sourceKey != null) {
-      final taskReplacement = _retainedTaskReplacementDrafts[sourceKey];
-      if (identical(taskReplacement?.draft, binding?.taskDraft)) {
-        _retainedTaskReplacementDrafts.remove(sourceKey);
-      }
-      final habitReplacement = _retainedHabitReplacementDrafts[sourceKey];
-      if (identical(habitReplacement?.draft, binding?.habitDraft)) {
-        _retainedHabitReplacementDrafts.remove(sourceKey);
-      }
+    if (binding != null) {
+      _clearReplacement(binding.sourceReplacementKey, binding.draft);
     }
     final unsentHabitReplacement = _retainedHabitReplacementDrafts.remove(key);
     _retainedTaskReplacementDrafts.remove(key);

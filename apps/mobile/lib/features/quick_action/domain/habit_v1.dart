@@ -291,18 +291,33 @@ class HabitV1 {
       -(localToday.weekday - DateTime.monday),
     );
     final createdDate = _effectiveCreatedDate();
-    final outcomes = {
-      for (final log in logs) log.dateKey: log.outcome,
-    };
 
     if (cadence.kind == HabitCadenceKind.weeklyTarget) {
-      final currentOutcomes = <String, HabitOutcome>{};
+      const maxWeeks = 53;
+      final weekEnd = habitAddCalendarDays(weekStart, 6);
+      final currentOutcomes = <int, HabitOutcome>{};
+      final completedDays = <int, Set<int>>{};
       for (final log in logs) {
         final date = habitDateOnly(log.entryDate);
-        if (!date.isBefore(weekStart) &&
-            !date.isBefore(createdDate) &&
-            !date.isAfter(localToday)) {
-          currentOutcomes[habitDateKey(date)] = log.outcome;
+        if (date.isBefore(createdDate) || date.isAfter(localToday)) continue;
+        // Progress uses the last outcome. Streaks count distinct completion
+        // dates. Calendar days keep Monday boundaries stable across DST.
+        if (!date.isBefore(weekStart)) {
+          currentOutcomes[date.weekday] = log.outcome;
+        }
+        if (log.outcome == HabitOutcome.completed) {
+          final week = habitCalendarDayDifference(weekEnd, date) ~/ 7;
+          if (week < maxWeeks) {
+            (completedDays[week] ??= <int>{}).add(date.weekday);
+          }
+        }
+      }
+      var streak = 0;
+      for (var week = 0; week < maxWeeks; week++) {
+        if ((completedDays[week]?.length ?? 0) >= cadence.weeklyTarget) {
+          streak++;
+        } else if (week > 0 || localToday.weekday == DateTime.sunday) {
+          break;
         }
       }
       final completed = currentOutcomes.values
@@ -317,15 +332,13 @@ class HabitV1 {
         skipped: skipped,
         missed: 0,
         open: (cadence.weeklyTarget - completed).clamp(0, 7),
-        streak: _weeklyStreak(
-          today: localToday,
-          createdDate: createdDate,
-          logs: logs,
-          weeklyTarget: cadence.weeklyTarget,
-        ),
+        streak: streak,
       );
     }
 
+    final outcomes = {
+      for (final log in logs) log.dateKey: log.outcome,
+    };
     final first = createdDate.isAfter(weekStart) ? createdDate : weekStart;
     final opportunities = <DateTime>[];
     for (var date = first;
@@ -401,44 +414,6 @@ class HabitV1 {
       }
     }
     return habitDateOnly(createdAt.toLocal());
-  }
-
-  static int _weeklyStreak({
-    required DateTime today,
-    required DateTime createdDate,
-    required List<HabitLogEntry> logs,
-    required int weeklyTarget,
-  }) {
-    var weekStart = habitAddCalendarDays(
-      today,
-      -(today.weekday - DateTime.monday),
-    );
-    var streak = 0;
-    for (var offset = 0; offset < 53; offset++) {
-      final weekEnd = habitAddCalendarDays(weekStart, 6);
-      if (weekEnd.isBefore(createdDate)) {
-        break;
-      }
-      final isCurrentWeek = offset == 0;
-      final completedDates = <String>{};
-      for (final log in logs) {
-        final date = habitDateOnly(log.entryDate);
-        if (!date.isBefore(weekStart) &&
-            !date.isAfter(weekEnd) &&
-            !date.isBefore(createdDate) &&
-            !date.isAfter(today) &&
-            log.outcome == HabitOutcome.completed) {
-          completedDates.add(habitDateKey(date));
-        }
-      }
-      if (completedDates.length >= weeklyTarget) {
-        streak++;
-      } else if (!isCurrentWeek || today.weekday == DateTime.sunday) {
-        break;
-      }
-      weekStart = habitAddCalendarDays(weekStart, -7);
-    }
-    return streak;
   }
 }
 

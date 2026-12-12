@@ -68,25 +68,36 @@ class CoachState {
   final int busyRetrySeconds;
 
   int get draftCodepoints => draft.trim().runes.length;
-  bool get draftIsValid =>
-      draftCodepoints > 0 && draftCodepoints <= coachMessageCodepoints;
+  bool get draftIsValid => _validLength(draftCodepoints);
+  static bool _validLength(int count) =>
+      count > 0 && count <= coachMessageCodepoints;
+
+  bool get isBusy => isLoading || isSending || isDeletingHistory;
+
   bool get isRateLimited =>
       capabilities?.state == CoachCapabilityState.ready &&
           capabilities?.limits.remainingRequests == 0 ||
       sendError is CoachRemoteException &&
           (sendError as CoachRemoteException).isRateLimited;
+
+  // Keep the live counter separate: a character change inside the valid
+  // range should not rebuild the composer or its dictation controls.
+  ({bool canSend, bool canRetryExact, bool tooLong}) get draftActions {
+    final message = draft.trim();
+    final count = message.runes.length;
+    final valid = _validLength(count);
+    final retry = exactRetryMessage == message && valid && busyRetrySeconds == 0;
+    final ready = retry || capabilities?.canRespond == true && !isRateLimited;
+    return (
+      canSend: ready && valid && !isBusy && busyRetrySeconds == 0,
+      canRetryExact: retry,
+      tooLong: count > coachMessageCodepoints,
+    );
+  }
+
   bool get canRetryExact =>
-      exactRetryMessage != null &&
-      draft.trim() == exactRetryMessage &&
-      draftIsValid &&
-      busyRetrySeconds == 0;
-  bool get canSend =>
-      (canRetryExact || capabilities?.canRespond == true && !isRateLimited) &&
-      draftIsValid &&
-      !isLoading &&
-      !isSending &&
-      !isDeletingHistory &&
-      busyRetrySeconds == 0;
+      exactRetryMessage != null && draftActions.canRetryExact;
+  bool get canSend => draftActions.canSend;
 
   CoachState copyWith({
     bool? isLoading,
@@ -241,10 +252,7 @@ class CoachController extends StateNotifier<CoachState> {
   }
 
   void updateDraft(String value) {
-    if (_operationInProgress ||
-        state.isLoading ||
-        state.isSending ||
-        state.isDeletingHistory) {
+    if (_operationInProgress || state.isBusy) {
       return;
     }
     final changedRetry = state.exactRetryMessage != null &&
@@ -258,10 +266,7 @@ class CoachController extends StateNotifier<CoachState> {
   }
 
   Future<bool> send() async {
-    if (_operationInProgress ||
-        state.isLoading ||
-        state.isSending ||
-        state.isDeletingHistory) {
+    if (_operationInProgress || state.isBusy) {
       return false;
     }
     final message = state.draft.trim();
@@ -451,10 +456,7 @@ class CoachController extends StateNotifier<CoachState> {
   }
 
   Future<void> deleteHistory() async {
-    if (_operationInProgress ||
-        state.isLoading ||
-        state.isDeletingHistory ||
-        state.isSending) {
+    if (_operationInProgress || state.isBusy) {
       return;
     }
     _operationInProgress = true;

@@ -15,6 +15,7 @@ from app.services.learning_service import (
     LearningUnavailableError,
 )
 from app.services.personal_patterns_service import (
+    PersonalPatternsDataError,
     PersonalPatternsNotFoundError,
     PersonalPatternsService,
     PersonalPatternsUnavailableError,
@@ -576,6 +577,16 @@ def test_sleep_does_not_use_previous_day_episode_within_36_hours() -> None:
     assert result.correlation_points[0].sleep_hours is None
     assert result.correlation_points[0].sleep_quality is None
     assert result.correlation_points[0].morning_energy is None
+
+
+@pytest.mark.parametrize("zone", ["Europe/Berlin ", " UTC", "Europe/Berlin\t"])
+def test_invalid_profile_zone_stops_before_reading_evidence(zone: str) -> None:
+    repository = Repository(timezone=zone)
+    service, _ = _service(repository)
+
+    with pytest.raises(PersonalPatternsDataError):
+        asyncio.run(service.get_patterns(user_id="owner"))
+    assert repository.calls == [("timezone", "owner")]
 
 
 def test_profile_timezone_handles_dst_and_energy_is_not_backfilled() -> None:

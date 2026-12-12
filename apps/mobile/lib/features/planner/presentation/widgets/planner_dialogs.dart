@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_date_picker.dart';
 import '../../../../core/time/profile_timezone.dart';
 import '../../domain/planner.dart';
 
@@ -325,7 +326,7 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
     final initialDay = current == null
         ? DateTime(now.year, now.month, now.day + 1)
         : DateTime(current.year, current.month, current.day);
-    final day = await showDatePicker(
+    final day = await showAppDatePicker(
       context: context,
       firstDate: initialDay.isBefore(today) ? initialDay : today,
       lastDate: DateTime(now.year + 1, now.month, now.day),
@@ -922,7 +923,7 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
     final initialDay = current == null
         ? today
         : DateTime(current.year, current.month, current.day);
-    final day = await showDatePicker(
+    final day = await showAppDatePicker(
       context: context,
       firstDate: initialDay.isBefore(today) ? initialDay : today,
       lastDate: DateTime(now.year + 1, now.month, now.day),

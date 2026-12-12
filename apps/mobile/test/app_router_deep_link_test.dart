@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:my_life_graph/core/navigation/app_routes.dart';
 import 'package:my_life_graph/features/auth/data/auth_repository.dart';
 import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
+import 'package:my_life_graph/features/insights/presentation/providers/insights_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,6 +21,50 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('a direct Today to Planner tab jump skips Insights reads until visited', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({'app_theme_mode': 'liquidGlass'});
+    final repository = _DelayedAuthRepository(
+      Future.value(AppSession.guest(_guestProfile)),
+    );
+    var insightsReads = 0;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        appConfigProvider.overrideWithValue(_testConfig),
+        authRepositoryProvider.overrideWithValue(repository),
+        insightsProvider.overrideWith((ref) async {
+          insightsReads++;
+          return const [];
+        }),
+      ],
+      child: const PersonalOptimizationApp(),
+    ));
+    await tester.pumpAndSettle();
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(PersonalOptimizationApp)),
+    ).read(appRouterProvider);
+    router.go(AppRoutes.dashboard);
+    await tester.pumpAndSettle();
+    for (final target in [
+      AppRoutes.planner,
+      AppRoutes.dashboard,
+      AppRoutes.planner,
+    ]) {
+      router.go(target);
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(router.routeInformationProvider.value.uri.path, target);
+      expect(insightsReads, 0);
+    }
+    router.go(AppRoutes.insights);
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(insightsReads, 1);
+    expect(find.text('Overview'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('root pager keeps imperative Planner push and Settings back intact', (tester) async {

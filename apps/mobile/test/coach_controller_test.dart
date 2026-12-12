@@ -11,6 +11,44 @@ import 'package:my_life_graph/features/coach/presentation/providers/coach_provid
 import 'support/coach_fixtures.dart';
 
 void main() {
+  test('draft actions keep Unicode, quota, replay and busy rules independent', () {
+    final atLimit = '😀' * coachMessageCodepoints;
+    for (final text in ['  ', ' A😀B ', ' $atLimit ', '${atLimit}a']) {
+      final trimmed = text.trim();
+      final length = trimmed.runes.length;
+      final valid = length > 0 && length <= coachMessageCodepoints;
+      for (final remaining in [0, 1]) {
+        final ready = CoachState.loading().copyWith(
+          isLoading: false,
+          draft: text,
+          capabilities: CoachCapabilities.fromJson(
+            coachCapabilitiesJson(remainingRequests: remaining),
+          ),
+        );
+        expect(ready.draftCodepoints, length);
+        expect(ready.draftIsValid, valid);
+        expect(ready.canSend, valid && remaining > 0);
+        for (final retry in ['different', trimmed]) {
+          final state = ready.copyWith(exactRetryMessage: retry);
+          final replay = valid && retry == trimmed;
+          expect(state.canRetryExact, replay);
+          expect(state.canSend, replay || (valid && remaining > 0));
+          for (final busy in [
+            state.copyWith(isSending: true),
+            state.copyWith(isLoading: true),
+            state.copyWith(isDeletingHistory: true),
+          ]) {
+            expect(busy.canSend, isFalse);
+            expect(busy.canRetryExact, replay);
+          }
+          final waiting = state.copyWith(busyRetrySeconds: 1);
+          expect(waiting.canSend, isFalse);
+          expect(waiting.canRetryExact, isFalse);
+        }
+      }
+    }
+  });
+
   test('upstream quota copy never mislabels Gemini as Codex', () {
     const error = CoachRemoteException(code: 'account_limit',
       message: 'The local Codex account limit has been reached.',

@@ -1,18 +1,139 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/theme/app_theme_effects.dart';
 import 'package:my_life_graph/core/theme/app_visual_tokens.dart';
+import 'package:my_life_graph/core/widgets/app_date_picker.dart';
+
+import 'support/ui_catalog_capture.dart';
+
+Future<void> _openCalendar(
+  WidgetTester tester, {
+  required ThemeData theme,
+  Size size = const Size(320, 900),
+  double scale = 2,
+  ValueChanged<DateTime?>? onPicked,
+}) async {
+  await loadCatalogFonts();
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  final today = DateTime(2026, 9, 23);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              final day = await showAppDatePicker(
+                context: context,
+                initialDate: today,
+                currentDate: today,
+                firstDate: DateTime(2026, 9, 22),
+                lastDate: DateTime(2026, 10),
+              );
+              onPicked?.call(day);
+            },
+            child: const Text('Date'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Date'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
+  for (final (size, scale) in [
+    (const Size(780, 360), 1.5),
+    (const Size(780, 360), 2.0),
+    (const Size(320, 568), 2.0),
+  ]) {
+    testWidgets(
+      'short calendar $size at $scale keeps the selection and input usable',
+      (tester) async {
+        DateTime? selection;
+        await _openCalendar(
+          tester,
+          theme: AppTheme.liquidGlass,
+          size: size,
+          scale: scale,
+          onPicked: (value) => selection = value,
+        );
+        final day = find.text('23');
+        final fill = find.ancestor(of: day, matching: find.byType(Ink)).first;
+        // Allow the two-digit label some inset on the round fill. A label
+        // as wide as the circle loses the corners of its glyphs to the edge.
+        expect(
+          tester.getSize(day).width + 4,
+          lessThanOrEqualTo(tester.getSize(fill).shortestSide),
+        );
+        await tester.tap(find.byIcon(Icons.edit_outlined));
+        await tester.pumpAndSettle();
+        tester.view.viewInsets = FakeViewPadding(bottom: size.height * .34);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '09/24/2026');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(selection, DateTime(2026, 9, 24));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final entry in {
     'dark': AppTheme.dark,
     'light': AppTheme.light,
     'space': AppTheme.space,
     'liquidGlass': AppTheme.liquidGlass,
   }.entries) {
+    testWidgets('${entry.key} selected today remains legible at large text', (
+      tester,
+    ) async {
+      await _openCalendar(tester, theme: entry.value);
+      final date = find.text('23');
+      for (final label in ['22', '23', '24', '28', '30']) {
+        final number = tester.renderObject<RenderParagraph>(find.text(label));
+        expect(number.didExceedMaxLines, isFalse, reason: 'Day $label');
+        expect(
+          number.getMaxIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(number.size.width + 0.1),
+          reason: 'Day $label must fit on one line',
+        );
+      }
+      final day = tester.widget<Text>(date);
+      final ink = tester.widget<Ink>(
+        find.ancestor(of: date, matching: find.byType(Ink)).first,
+      );
+      final fill = (ink.decoration! as ShapeDecoration).color!;
+      expect(
+        _contrastRatio(day.style!.color!, fill),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('24'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(date).style!.color,
+        entry.value.colorScheme.primary,
+      );
+      expect(find.text('OK').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     test('${entry.key} theme keeps keyboard focus visibly highlighted', () {
       final theme = entry.value;
       expect(theme.focusColor.a, greaterThan(0));
@@ -29,8 +150,9 @@ void main() {
         expect(focused!.a, greaterThan(0));
       }
 
-      final filledFocus = theme.filledButtonTheme.style?.overlayColor
-          ?.resolve({WidgetState.focused});
+      final filledFocus = theme.filledButtonTheme.style?.overlayColor?.resolve({
+        WidgetState.focused,
+      });
       expect(
         Color.alphaBlend(filledFocus!, theme.colorScheme.primary),
         isNot(theme.colorScheme.primary),
@@ -104,10 +226,7 @@ void main() {
       final background = decoration.fillColor!.a < 1
           ? Color.alphaBlend(
               decoration.fillColor!,
-              Color.alphaBlend(
-                const Color(0x66000000),
-                Colors.white,
-              ),
+              Color.alphaBlend(const Color(0x66000000), Colors.white),
             )
           : decoration.fillColor!;
       expect(
@@ -159,10 +278,7 @@ void main() {
           backdropBlue: 255,
           scrimOpacity: effects.backdropScrimOpacity,
         );
-        for (final foreground in [
-          tokens.textPrimary,
-          tokens.textSecondary,
-        ]) {
+        for (final foreground in [tokens.textPrimary, tokens.textSecondary]) {
           expect(
             _contrastFromLuminance(
               foreground.computeLuminance(),
@@ -197,15 +313,9 @@ void main() {
           backdropBlue: 255,
           scrimOpacity: effects.backdropScrimOpacity,
         );
-        for (final foreground in [
-          tokens.textPrimary,
-          tokens.textSecondary,
-        ]) {
+        for (final foreground in [tokens.textPrimary, tokens.textSecondary]) {
           expect(
-            _contrastFromLuminance(
-              foreground.computeLuminance(),
-              luminance,
-            ),
+            _contrastFromLuminance(foreground.computeLuminance(), luminance),
             greaterThanOrEqualTo(4.5),
           );
         }

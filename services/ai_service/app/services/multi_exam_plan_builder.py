@@ -478,21 +478,6 @@ def subset_tie_key(
     )
 
 
-def block_signatures(
-    blocks: tuple[DeadlineBlockWrite, ...],
-) -> tuple[tuple[datetime, datetime, datetime, int, int], ...]:
-    return tuple(
-        (
-            block.starts_at.astimezone(UTC),
-            block.ends_at.astimezone(UTC),
-            block.reserved_ends_at.astimezone(UTC),
-            block.planned_minutes,
-            block.recovery_minutes,
-        )
-        for block in blocks
-    )
-
-
 def _review_block(block: DeadlineBlockWrite) -> MultiExamPlanBlock:
     return MultiExamPlanBlock(
         id=block.id,

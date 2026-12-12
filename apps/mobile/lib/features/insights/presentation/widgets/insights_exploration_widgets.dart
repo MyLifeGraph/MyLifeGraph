@@ -442,11 +442,7 @@ class _TrendOverlayCard extends StatelessWidget {
     final selectedMetrics = report.metrics
         .where((metric) => selectedMetricIds.contains(metric.id))
         .toList(growable: false);
-    final series = _buildTrendSeries(
-      report.points,
-      selectedMetrics,
-      brightness,
-    );
+    final series = _buildTrendSeries(selectedMetrics, brightness);
 
     final chipsAndChart = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,6 +496,7 @@ class _TrendOverlayCard extends StatelessWidget {
         SizedBox(
           height: isMobile ? 220 : 340,
           child: CustomPaint(
+            key: const ValueKey('insights-trend-plot'),
             painter: _TrendOverlayPainter(
               series: series,
               axisColor: colors.outline,
@@ -555,7 +552,6 @@ class _TrendOverlayCard extends StatelessWidget {
   }
 
   List<_TrendSeries> _buildTrendSeries(
-    List<CorrelationDataPoint> points,
     List<CorrelationMetric> metrics,
     Brightness brightness,
   ) {
@@ -1094,6 +1090,7 @@ class _CorrelationMatrixCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final grid = LayoutBuilder(
       builder: (context, constraints) {
+        final lookup = report.matrixLookup();
         final desktop = constraints.maxWidth >= 700;
         final textScale = MediaQuery.textScalerOf(context).scale(13) / 13;
         final compact = isMobile && textScale <= 1.3;
@@ -1164,7 +1161,7 @@ class _CorrelationMatrixCard extends StatelessWidget {
                         child: Row(
                           children: report.metrics
                               .map((columnMetric) {
-                                final result = report.resultFor(
+                                final result = lookup(
                                   rowMetric.id,
                                   columnMetric.id,
                                 );
@@ -1916,10 +1913,18 @@ class _TrendOverlayPainter extends CustomPainter {
       );
     }
 
-    final allDates = series
-        .expand((item) => item.points.map((point) => point.date))
-        .toList(growable: false);
-    if (allDates.isEmpty) {
+    DateTime? earliest;
+    DateTime? latest;
+    for (final item in series) {
+      for (final point in item.points) {
+        final date = point.date;
+        if (earliest == null || date.isBefore(earliest)) earliest = date;
+        if (latest == null || date.isAfter(latest)) latest = date;
+      }
+    }
+    final firstDate = earliest;
+    final lastDate = latest;
+    if (firstDate == null || lastDate == null) {
       _drawText(
         canvas,
         'Select signals with data to compare trends.',
@@ -1930,9 +1935,6 @@ class _TrendOverlayPainter extends CustomPainter {
       return;
     }
 
-    allDates.sort();
-    final firstDate = allDates.first;
-    final lastDate = allDates.last;
     final totalDays = math.max(lastDate.difference(firstDate).inDays, 1);
 
     Offset pointFor(_TrendPoint point) {
@@ -1944,7 +1946,10 @@ class _TrendOverlayPainter extends CustomPainter {
     }
 
     for (final item in series) {
-      if (item.points.length < 2) {
+      if (item.points.isEmpty) continue;
+      final pointPaint = Paint()..color = item.color;
+      if (item.points.length == 1) {
+        canvas.drawCircle(pointFor(item.points.single), 2.7, pointPaint);
         continue;
       }
       final path = Path();
@@ -1965,9 +1970,6 @@ class _TrendOverlayPainter extends CustomPainter {
         ..style = PaintingStyle.stroke;
       canvas.drawPath(path, linePaint);
 
-      final pointPaint = Paint()
-        ..color = item.color
-        ..style = PaintingStyle.fill;
       for (final point in item.points) {
         canvas.drawCircle(pointFor(point), 2.7, pointPaint);
       }

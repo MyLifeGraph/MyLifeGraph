@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:my_life_graph/features/dashboard/domain/entities/dashboard_snaps
 import 'package:my_life_graph/features/dashboard/domain/entities/dashboard_full_week.dart';
 import 'package:my_life_graph/features/dashboard/domain/repositories/dashboard_repository.dart';
 import 'package:my_life_graph/features/dashboard/presentation/pages/dashboard_page.dart';
+import 'package:my_life_graph/features/dashboard/presentation/widgets/today_overview_sections.dart';
 import 'package:my_life_graph/composition/dashboard_providers.dart';
 import 'package:my_life_graph/composition/deadline_plan_providers.dart';
 import 'package:my_life_graph/features/quick_action/domain/habit_v1.dart';
@@ -17,7 +20,66 @@ import 'package:my_life_graph/features/tasks/domain/executable_task.dart';
 
 import 'support/dashboard_full_week_fixture.dart';
 
+class _ObservedTasks extends UnmodifiableListView<PlanItem> {
+  _ObservedTasks(super.source);
+
+  int reads = 0;
+
+  @override
+  PlanItem operator [](int index) {
+    reads++;
+    return super[index];
+  }
+}
+
 void main() {
+  testWidgets('Today reads full task history once on expansion and never while closed', (
+    tester,
+  ) async {
+    final tasks = _ObservedTasks([
+      for (var i = 0; i < 250; i++)
+        PlanItem(
+          id: 'history-$i',
+          title: 'Archived $i',
+          priority: 'low',
+          isCompleted: i.isEven,
+          status: i.isEven ? 'done' : 'cancelled',
+        ),
+    ]);
+    await _pumpDashboard(tester, snapshot: _todaySnapshot(allTasks: tasks));
+    final initial = tasks.reads;
+    await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+    final expanded = tasks.reads;
+    await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+    expect(
+      [initial, expanded - initial, tasks.reads - expanded],
+      [0, tasks.length, 0],
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('task disclosure only updates its own section', (tester) async {
+    await _pumpDashboard(
+      tester,
+      snapshot: _todaySnapshot(),
+      capabilities: const AppSurfaceCapabilities(
+        isLocalDemo: false,
+        canUseSyncedHabits: true,
+        canUseSyncedExecution: true,
+        canUseWeeklyReview: true,
+      ),
+    );
+    await _expandSchedule(tester);
+    final button = find.byKey(const ValueKey('dashboard-expansion-control-All tasks'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    final overview = find.byType(TodayOverviewSections);
+    final original = tester.widget(overview);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(tester.widget(overview), same(original));
+  });
+
   testWidgets('Today pull refreshes account reads without opening lazy week or mutating', (tester) async {
     final repository = _CountingDashboardRepository(_todaySnapshot());
     var weekReads = 0;

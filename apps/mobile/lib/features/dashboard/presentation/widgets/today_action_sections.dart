@@ -84,31 +84,14 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
 
   @override
   Widget build(BuildContext context) {
-    final allTasks = snapshot.allTasks;
-    final activeTasks = allTasks.where((item) {
-      final completed =
-          commands.completedTaskIds.contains(item.id) ||
-          (item.isCompleted && !commands.restoredTaskIds.contains(item.id));
-      final cancelled =
-          commands.deletedTaskIds.contains(item.id) ||
-          (item.status == 'cancelled' &&
-              !commands.restoredTaskIds.contains(item.id));
-      return !completed && !cancelled;
-    }).toList();
-    final cancelledTasks = allTasks.where((item) {
-      return commands.deletedTaskIds.contains(item.id) ||
-          (item.status == 'cancelled' &&
-              !commands.restoredTaskIds.contains(item.id));
-    }).toList();
-    final completedTasks = allTasks.where((item) {
-      final completed =
-          commands.completedTaskIds.contains(item.id) ||
-          (item.isCompleted && !commands.restoredTaskIds.contains(item.id));
-      return completed && !commands.deletedTaskIds.contains(item.id);
-    }).toList();
+    // The current overview has its own server-selected task list. Legacy
+    // snapshots still need the unfiltered open tasks even with history closed.
+    final history = visibility.showAll || !snapshot.isTodayOverview
+        ? _TaskGroups(snapshot.allTasks, commands)
+        : null;
     final selectedTasks = snapshot.isTodayOverview
         ? snapshot.todayTasks
-        : activeTasks;
+        : history!.active;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,53 +121,81 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
               : null,
           expanded: visibility.showAll,
           onToggle: actions.onToggleAll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                spacing: AppSpacing.xs,
-                children: [
-                  FilterChip(
-                    label: const Text('Dated'),
-                    avatar: const Icon(
-                      AppIcons.calendarMonthOutlined,
-                      size: 18,
-                    ),
-                    selected: _dated,
-                    onSelected: (value) => setState(() => _dated = value),
-                  ),
-                  FilterChip(
-                    label: const Text('Undated'),
-                    avatar: const Icon(AppIcons.taskOutlined, size: 18),
-                    selected: _undated,
-                    onSelected: (value) => setState(() => _undated = value),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _TasksSection(
-                activeTasks: activeTasks.where(_matchesFilter).toList(),
-                completedTasks: completedTasks.where(_matchesFilter).toList(),
-                cancelledTasks: cancelledTasks.where(_matchesFilter).toList(),
-                canExecute: canExecute,
-                updatingTaskIds: commands.updatingTaskIds,
-                showCompletedTasks: visibility.showCompleted,
-                showCancelledTasks: visibility.showCancelled,
-                onComplete: actions.onComplete,
-                onRestore: actions.onRestore,
-                onStartFocus: actions.onStartFocus,
-                onToggleCompleted: actions.onToggleCompleted,
-                onToggleCancelled: actions.onToggleCancelled,
-              ),
-            ],
-          ),
+          child: visibility.showAll
+              ? _buildHistory(history!)
+              : const SizedBox.shrink(),
         ),
       ],
     );
   }
 
-  bool _matchesFilter(PlanItem task) =>
-      task.deadline != null ? _dated : _undated;
+  Widget _buildHistory(_TaskGroups history) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: AppSpacing.xs,
+          children: [
+            FilterChip(
+              label: const Text('Dated'),
+              avatar: const Icon(AppIcons.calendarMonthOutlined, size: 18),
+              selected: _dated,
+              onSelected: (value) => setState(() => _dated = value),
+            ),
+            FilterChip(
+              label: const Text('Undated'),
+              avatar: const Icon(AppIcons.taskOutlined, size: 18),
+              selected: _undated,
+              onSelected: (value) => setState(() => _undated = value),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _TasksSection(
+          activeTasks: _filtered(history.active),
+          completedTasks: _filtered(history.completed),
+          cancelledTasks: _filtered(history.cancelled),
+          canExecute: canExecute,
+          updatingTaskIds: commands.updatingTaskIds,
+          showCompletedTasks: visibility.showCompleted,
+          showCancelledTasks: visibility.showCancelled,
+          onComplete: actions.onComplete,
+          onRestore: actions.onRestore,
+          onStartFocus: actions.onStartFocus,
+          onToggleCompleted: actions.onToggleCompleted,
+          onToggleCancelled: actions.onToggleCancelled,
+        ),
+      ],
+    );
+  }
+
+  List<PlanItem> _filtered(List<PlanItem> tasks) {
+    if (_dated && _undated) return tasks;
+    if (!_dated && !_undated) return const [];
+    return tasks
+        .where((task) => task.deadline != null ? _dated : _undated)
+        .toList();
+  }
+}
+
+class _TaskGroups {
+  _TaskGroups(List<PlanItem> tasks, TodayCommandState commands) {
+    for (final item in tasks) {
+      final deleted = commands.deletedTaskIds.contains(item.id);
+      final restored = commands.restoredTaskIds.contains(item.id);
+      final done =
+          commands.completedTaskIds.contains(item.id) ||
+          (item.isCompleted && !restored);
+      final cancelledNow = deleted || (item.status == 'cancelled' && !restored);
+      if (!done && !cancelledNow) active.add(item);
+      if (done && !deleted) completed.add(item);
+      if (cancelledNow) cancelled.add(item);
+    }
+  }
+
+  final active = <PlanItem>[];
+  final completed = <PlanItem>[];
+  final cancelled = <PlanItem>[];
 }
 
 class TodayHabitSection extends StatelessWidget {

@@ -100,6 +100,113 @@ Future<void> _show(WidgetTester t, Finder f) async {
 }
 
 void main() {
+  testWidgets('a nearly selected preset keeps the long app list lazy', (
+    t,
+  ) async {
+    final catalog = [
+      for (var i = 0; i < 250; i++)
+        {
+          'packageName': 'app.$i',
+          'label': 'App $i',
+          if (i < 10 || i == 249) 'category': 'Games',
+        },
+    ];
+    final plan = BlockingPlan(
+      id: 'bulk',
+      name: 'Study',
+      apps: {for (var i = 0; i < 10; i++) 'app.$i', 'app.18'},
+      focus: true,
+    );
+    BlockingPlan? saved;
+    await _open(
+      t,
+      BlockingPlanEditor(
+        plan: plan,
+        catalog: catalog,
+        usageGranted: true,
+        websiteAllowed: true,
+        onSave: (value) async => saved = value,
+      ),
+    );
+    await _tab(t, 1);
+    final list = find.byType(BlockingTargetList);
+    final controller = t.widget<BlockingTargetList>(list).controller;
+    controller.jumpTo(1900);
+    await t.pumpAndSettle();
+    final anchor = find.byType(CheckboxListTile).hitTestable().last;
+    final fixed = find.byKey(t.widget<CheckboxListTile>(anchor).key!);
+    final y = t.getTopLeft(fixed).dy;
+    final previous = debugOnRebuildDirtyWidget;
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
+    final built = <Key>{};
+    debugOnRebuildDirtyWidget = (element, alreadyBuilt) {
+      previous?.call(element, alreadyBuilt);
+      final tile = element.widget;
+      if (tile is CheckboxListTile && tile.key != null) built.add(tile.key!);
+    };
+    for (var tap = 0; tap < 2; tap++) {
+      built.clear();
+      await t.tap(find.widgetWithText(FilterChip, 'Games'));
+      await t.pumpAndSettle();
+      expect(built.length, lessThan(40), reason: 'preset tap $tap');
+      expect(t.getTopLeft(fixed).dy, closeTo(y, .5));
+      expect(t.widget<BlockingTargetList>(list).selected, {
+        ...plan.apps,
+        'app.249',
+      });
+    }
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await t.pumpAndSettle();
+    expect(saved?.apps, {...plan.apps, 'app.249'});
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'editor keeps the visible query and draft across distant tab changes',
+    (t) async {
+      BlockingPlan? saved;
+      await _open(
+        t,
+        BlockingPlanEditor(
+          plan: _plan,
+          catalog: _catalog,
+          usageGranted: true,
+          websiteAllowed: true,
+          onSave: (plan) async => saved = plan,
+        ),
+        animations: true,
+      );
+      final apps = find.widgetWithText(TextField, 'Search apps');
+      final sites = find.widgetWithText(TextField, 'Search or add domain');
+      await _tab(t, 1);
+      await t.enterText(apps, 'CalC');
+      await t.pumpAndSettle();
+      expect(find.text('Puzzle'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('blocking-app-calculator')));
+      await t.pumpAndSettle();
+      await _tab(t, 2);
+      await t.enterText(sites, 'Red');
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('blocking-site-reddit.com')));
+      await t.pumpAndSettle();
+      await _tab(t, 0);
+      await _tab(t, 2);
+      expect(find.widgetWithText(TextField, 'Red'), findsOneWidget);
+      expect(find.text('facebook.com'), findsNothing);
+      await _tab(t, 1);
+      expect(find.widgetWithText(TextField, 'CalC'), findsOneWidget);
+      expect(find.text('Puzzle'), findsNothing);
+      await t.enterText(apps, '');
+      await t.pumpAndSettle();
+      expect(find.text('Puzzle'), findsOneWidget);
+      await t.tap(find.widgetWithText(FilledButton, 'Save'));
+      await t.pumpAndSettle();
+      expect(saved?.apps, {..._plan.apps, 'calculator'});
+      expect(saved?.sites, {..._plan.sites, 'reddit.com'});
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('Customize horizontal text editing does not change sections', (t) async {
     await _open(t, BlockingCustomEditor(custom: const {}, iconBuilder: blockingIcon,
       onSave: (_) async => true, error: () => null), animations: true);
