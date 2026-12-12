@@ -274,7 +274,9 @@ void main() {
     (tester) async {
       final gateway = _Gateway(delayCatalog: true);
       await _pumpPage(tester, gateway);
-      final add = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Add')).onPressed!;
+      final add = tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Add'))
+          .onPressed!;
       for (var i = 0; i < 10; i++) {
         add();
       }
@@ -324,6 +326,33 @@ void main() {
     );
   }
 
+  testWidgets(
+    'changing range hides the previous usage even if the new read fails',
+    (tester) async {
+      final gateway = _Gateway(delayInsights: true);
+      await _pumpPage(tester, gateway);
+      await _openInsights(tester);
+      gateway.reads.single.$2.complete(_usage(7));
+      await tester.pumpAndSettle();
+      expect(find.text('Time spent'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Month'));
+      await tester.pump();
+      expect(find.text('Time spent'), findsNothing);
+      gateway.reads.last.$2.completeError(StateError('Month unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Month unavailable'), findsOneWidget);
+      expect(find.text('Time spent'), findsNothing);
+      await tester.tap(find.text('Load usage'));
+      await tester.pump();
+      expect(gateway.reads.last.$1, 30);
+      gateway.reads.last.$2.complete(_usage(30));
+      await tester.pumpAndSettle();
+      expect(find.text('Time spent'), findsOneWidget);
+      expect(find.textContaining('Month unavailable'), findsNothing);
+    },
+  );
+
   testWidgets('usage request cannot invalidate pending status refresh', (
     tester,
   ) async {
@@ -347,6 +376,27 @@ void main() {
     expect(find.text('42'), findsOneWidget);
     gateway.delayedStatus = null;
   });
+
+  testWidgets(
+    'an Insights read failure after leaving cannot post an error on Plans',
+    (tester) async {
+      final gateway = _Gateway(delayInsights: true);
+      await _pumpPage(tester, gateway);
+      await _openInsights(tester);
+      await tester.tap(find.widgetWithText(TextButton, 'Plans'));
+      await tester.pumpAndSettle();
+      gateway.reads.single.$2.completeError(
+        StateError('Obsolete Insights read'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Block now'), findsOneWidget);
+      expect(find.textContaining('Obsolete Insights read'), findsNothing);
+      await _openInsights(tester);
+      gateway.reads.last.$2.complete(_usage(7));
+      await tester.pumpAndSettle();
+      expect(find.text('Time spent'), findsOneWidget);
+    },
+  );
 
   testWidgets('unavailable usage is not displayed as zero or stale data', (
     tester,

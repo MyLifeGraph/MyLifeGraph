@@ -53,6 +53,17 @@ class BlockingPage extends ConsumerStatefulWidget {
 class _BlockingPageState extends ConsumerState<BlockingPage>
     with WidgetsBindingObserver {
   static const _strictControlGap = AppSpacing.sm + AppSpacing.xs;
+  // These actions already sit on a card or navigation surface. Keep the
+  // themed focus and press feedback, without painting another glass layer.
+  static Widget _plainBackground(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => child ?? const SizedBox.shrink();
+
+  static const _inlineActionStyle = ButtonStyle(
+    backgroundBuilder: _plainBackground,
+  );
   static const _strictControlStyle = ButtonStyle(
     minimumSize: WidgetStatePropertyAll(Size(0, 48)),
     shape: WidgetStatePropertyAll(StadiumBorder()),
@@ -82,6 +93,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
 
   FocusProtectionStatus? _legacy;
   String? _error;
+  String? _usageError;
   bool _busy = false, _editorOpen = false, _foreground = true;
   bool _reordering = false;
   Future<void>? _refreshFuture;
@@ -217,6 +229,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
         if (!value.usageGranted) {
           ++_usageGeneration;
           _insights = null;
+          _usageError = null;
         }
       });
       _pollUnlock(value);
@@ -674,6 +687,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
 
   void _selectTab(int index) {
     if (_editorOpen || _reordering || index == _tab) return;
+    if (_tab == 2) ++_usageGeneration;
     setState(() => _tab = index);
     unawaited(_syncStrictVisibility());
     if (_snapshot case final snapshot?) _pollUnlock(snapshot);
@@ -687,7 +701,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       return;
     }
     final generation = ++_usageGeneration;
-    setState(() => _error = null);
+    setState(() => _usageError = null);
     try {
       final value = await _gateway.insights(_days);
       if (mounted && generation == _usageGeneration) {
@@ -695,7 +709,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       }
     } catch (e) {
       if (mounted && generation == _usageGeneration) {
-        setState(() => _error = _message(e));
+        setState(() => _usageError = _message(e));
       }
     }
   }
@@ -703,6 +717,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   @override
   Widget build(BuildContext context) {
     final s = _snapshot;
+    final visibleError = _error ?? (_tab == 2 ? _usageError : null);
     return AppPage(
       title: 'App blocking',
       compactHeader: true,
@@ -717,11 +732,11 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       ],
       viewportBody: Column(
         children: [
-          if (_error != null)
+          if (visibleError != null)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: Text(
-                _error!,
+                visibleError,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.error,
                 ),
@@ -823,6 +838,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                                 ? null
                                 : () => _selectTab(index),
                             style: TextButton.styleFrom(
+                              backgroundBuilder: _plainBackground,
                               backgroundColor: _tab == index
                                   ? Theme.of(
                                       context,
@@ -935,6 +951,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
           child: Text('Plans', style: Theme.of(context).textTheme.titleLarge),
         ),
         TextButton.icon(
+          style: _inlineActionStyle,
           onPressed: _configurationLocked || _busy || _editorOpen
               ? null
               : () => _edit(),
@@ -1068,6 +1085,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                   child: Column(
                     children: [
                       PopupMenuButton<String>(
+                        style: _inlineActionStyle,
                         tooltip: 'Plan options',
                         enabled: !_busy && !_editorOpen,
                         icon: const Icon(AppIcons.moreHoriz, size: 20),
@@ -1906,7 +1924,12 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
             onSelected: _busy
                 ? null
                 : (_) {
-                    setState(() => _days = days);
+                    if (_days != days) {
+                      setState(() {
+                        _days = days;
+                        _insights = null;
+                      });
+                    }
                     unawaited(_usage());
                   },
           ),

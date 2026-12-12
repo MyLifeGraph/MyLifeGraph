@@ -580,6 +580,10 @@ another labelled semantic primitive.
 
 ## Icons
 
+App blocking uses a single shared surface for its bottom destinations and
+highlights the selected tab. Add and Plan options sit directly on their parent
+surfaces. These controls retain theme-owned focus and press feedback.
+
 Overview descriptive metrics use small decorative Phosphor icons beside their
 unchanged labels: bolt for Energy, smile for Mood, bed for Sleep duration and
 four-point star for Sleep quality. Stress and Focus activity use matching existing
