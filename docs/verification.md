@@ -31,6 +31,53 @@ Local migration tests never substitute for inspecting the actual Cloud project.
 
 ## Current Verified Baseline
 
+### Published RC45 — App blocking controls and Insights — 2026-12-12
+
+[PR 79](https://github.com/MyLifeGraph/MyLifeGraph/pull/79) merged at 01:36:29 UTC
+to `6c882a02808d7f1b9c80a566b8dbd2c537619f7a`. Its Git tree matches tested
+head `648588dc93b324c602a6cce44a013c88656d90c6`.
+[Verification 48912289235](https://github.com/MyLifeGraph/MyLifeGraph/actions/runs/48912289235)
+passed **2,106 Flutter tests**, Android JVM tests and lint, the web build,
+documentation and visual checks, and **2,070 backend tests with 2 skipped**.
+The path selector skipped migrations/pgTAP and browser E2E. No backend, schema
+or deployment code changed from RC44. The [focused audit](audits/2026-12-12-testing-from-experience.md)
+records two reproduced regressions, local limitations and emulator coverage.
+
+[Signed build 48913965520](https://github.com/MyLifeGraph/MyLifeGraph/actions/runs/48913965520)
+and independent Android build tools confirmed `com.mylifegraph.app`, versionCode
+**10000151**, certificate SHA-256
+`9c06793b9a5841527fd43289c338d6f23cfcc60eb471cc7fcb189a12c24de691`.
+[Release 479061879](https://github.com/MyLifeGraph/MyLifeGraph/releases/tag/v0.1.0-pilot.1-rc.45)
+was published at 01:49:09 UTC as Latest, with draft and prerelease flags false.
+The APK has **153881261 bytes** and SHA-256
+`1d1215fde0344117cdd301d2d5e9dde7fb31ffce1fb136b22c9f17dd47806699`.
+The CycloneDX SBOM SHA-256 is
+`f533c2555dc060ff2d06bd0d548ae656bbe2420af9b5178a4f22fd58dc62e260`.
+GitHub sizes and digests matched all four uploads. Laptop, development VM and
+VPS finalizers verified downloaded bytes and each rotated **154256116 bytes**
+of managed RC44 artifacts into an equally sized RC45 bundle. The oldest
+registered outputs and the laptop's pinned RC40 were retained.
+
+Vercel production `dpl_HKcT84KX5nx8p8asrtM5rzZWxtYg` served the release SHA
+on both existing aliases with HTTP 200 and CSP. Bounded retention removed two
+obsolete app deployments after the target became ready. The installed VPS
+helper promoted the sealed RC45 bundle. The host check reported API and Coach
+ready. Public health and readiness returned 200 with the expected release and
+the 85-migration identity
+`6115290ea09c2092ebb186c5771fe8c9f55cd2d3621363d9f0234962664ea307`.
+This covered provider readiness. A live authenticated Coach message and a
+physical Samsung/NFC session remain separate acceptance checks.
+
+The approved VPS cleanup removed three unused compiler snapshots, twenty
+staging archives reproduced byte-for-byte from published Git tags, and seven
+duplicate web verification files. The three measured disk deltas totaled
+**376799232 bytes**. After preparation and artifact rotation, the host check
+passed with **16344412160 bytes** free. Separately, removing 24 temporary
+download copies after fresh GitHub byte verification freed **924622848 bytes**
+on tmpfs. Release installations, fallback versions, repositories, credentials,
+backups and signing material were protected. Evidence is under the ignored
+`.tools/blocking-20261212/` directory.
+
 ### Published RC44: No limit Focus and Streak reminders — 2026-11-14
 
 PR [77](https://github.com/MyLifeGraph/MyLifeGraph/pull/77) merged normally at
