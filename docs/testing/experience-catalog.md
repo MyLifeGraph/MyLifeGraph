@@ -1,7 +1,7 @@
 # MyLifeGraph experience-based regression catalog
 
-Project: MyLifeGraph Flutter. Updated 2026-11-05.
-Current run: [2026-11-05 Focus and reliability audit](../audits/2026-11-05-testing-from-experience.md).
+Project: MyLifeGraph Flutter. Updated 2026-12-12.
+Current run: [2026-12-12 App blocking audit](../audits/2026-12-12-testing-from-experience.md).
 
 This catalog records mechanisms, not a count of current bugs. Historical evidence
 comes from the existing regression tests, owning contracts, dated verification
@@ -35,6 +35,11 @@ The external examples in the skill are test ideas, not evidence about this app.
 | EXP-020 | Layout/refresh hides control or discards valid data; polish/pull-refresh tests | Four themes, narrow/large text, reachable Save/error/Retry; failed refresh preserves prior data | Short pages, Customize, Insights | 2026-10-29; see run evidence |
 
 ## Transfer limits
+
+The December Blocking run extends EXP-004/020. Test both a late completion and
+already displayed data when changing filters. Previously accepted results can
+be just as misleading as a stale response if the selected period changes.
+Exercise pending *errors* across tab changes as well as successful responses.
 
 ### Current transfer evidence — 2026-11-05
 

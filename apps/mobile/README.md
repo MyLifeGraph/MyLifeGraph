@@ -225,6 +225,8 @@ top of any Blocking tab to reread local status; Insights also reloads usage.
 The theme-owned indicator supports short lists and coalesces repeated requests.
 Writes, editors and active reordering suppress refresh; failed reads retain the
 previous data. Pulling does not reset a Strict unlock request or upload data.
+Switching the usage period clears the previous period's chart and app totals.
+A failed read for the newly selected period can be retried with Load usage.
 Blocking Insights uses installed Android app icons in the unchanged leading
 slot. Missing/invalid icons retain the generic fallback; native PNGs are local,
 optional additive response fields, not a catalog upload or usage change.
