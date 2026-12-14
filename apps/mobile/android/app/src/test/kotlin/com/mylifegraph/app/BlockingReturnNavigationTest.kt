@@ -4,19 +4,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BlockingReturnNavigationTest {
-    @Test fun returnRequiresElapsedDelayAndAcceptedHomeBeforeDismissing() {
+    @Test fun directReturnRequiresElapsedDelayAndNeverVisitsHomeOnSuccess() {
         val delay = BlockReturnDelay()
         val steps = mutableListOf<String>()
         delay.begin("denied.app", 3, 0)
-        assertFalse(delay.exitViaHome(2999, { steps.add("home"); true }, { steps.add("return") }))
+        assertFalse(delay.requestReturn(2999, { steps.add("app") }, { steps.add("home") }, { steps.add("return") }))
         assertTrue(steps.isEmpty())
-        assertFalse(delay.exitViaHome(3000, { steps.add("failed-home"); false }, { steps.add("return") }))
+        assertFalse(delay.requestReturn(3000, { steps.add("failed-app"); false },
+            { steps.add("failed-home"); false }, { steps.add("return") }))
         assertEquals("denied.app", delay.target)
-        assertTrue(delay.exitViaHome(3000, {
-            assertEquals("denied.app", delay.target); steps.add("home"); true
-        }, { assertNull(delay.target); steps.add("return") }))
-        assertEquals(listOf("failed-home", "home", "return"), steps)
-        assertFalse(delay.exitViaHome(3001, { fail("No repeated navigation"); true }, {}))
+        assertTrue(delay.requestReturn(3000, {
+            assertEquals("denied.app", delay.target); steps.add("app")
+        }, { steps.add("home") }, { assertNull(delay.target); steps.add("return") }))
+        assertEquals(listOf("failed-app", "failed-home", "app", "return"), steps)
+        assertFalse(delay.requestReturn(3001, { fail("No repeated navigation"); true }, { true }, {}))
+    }
+
+    @Test fun homeRemainsAvailableIfDirectLaunchFails() {
+        val delay = BlockReturnDelay()
+        delay.begin("denied.app", 0, 0)
+        assertTrue(delay.requestReturn(0, { false }, { true }, {}))
+        assertNull(delay.target)
     }
 
     @Test fun reenteringDeniedAppStartsFreshEntryWithoutChangingBlockingRules() {
@@ -24,7 +32,7 @@ class BlockingReturnNavigationTest {
         repeat(1000) { visit ->
             val now = visit * 10L
             assertTrue(delay.begin("denied.app", 0, now))
-            assertTrue(delay.exitViaHome(now, { true }, {}))
+            assertTrue(delay.requestReturn(now, { true }, { fail("Unexpected Home"); false }, {}))
             assertNull(delay.target)
         }
     }

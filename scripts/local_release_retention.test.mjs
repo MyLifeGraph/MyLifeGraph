@@ -147,6 +147,68 @@ function environment(t) {
   return { store, stage, releases, bodies, faults, requests, repo, temporary };
 }
 
+async function buildFixture(t, options) {
+  const e = environment(t);
+  const bundle = await e.stage(1, options);
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', e.repo, ...args], { windowsHide: true }).status, 0);
+  git('init');
+  function write(name) {
+    const target = path.join(e.repo, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, 'fixture');
+    return target;
+  }
+  fs.writeFileSync(path.join(e.repo, '.gitignore'), '/apps/mobile/build/\n/apps/mobile/.dart_tool/\n/.tools/\n');
+  const debug = write('apps/mobile/build/app/outputs/flutter-apk/app-debug.apk');
+  const dart = write('apps/mobile/.dart_tool/flutter_build/' + 'a'.repeat(32) + '/app.dill');
+  const native = write('apps/mobile/build/app/intermediates/merged_native_libs/debug/mergeDebugNativeLibs/out/lib/arm64-v8a/libflutter.so');
+  const tracked = write('apps/mobile/build/unit_test_assets/kernel_blob.bin');
+  git('add', '-f', 'apps/mobile/build/unit_test_assets/kernel_blob.bin');
+  const keep = [tracked, bundle.apk, path.join(bundle.source, path.basename(bundle.apk)),
+    write('.tools/android-gradle/caches/libflutter.so'), write('apps/mobile/build/app/outputs/flutter-apk/app-release.apk'),
+    write('apps/mobile/build/backup.jks'), write('apps/mobile/build/unknown.so')];
+  const run = (log = () => {}) => e.store.locked(() => e.store.finalize(bundle.record, bundle.source, log));
+  return { ...e, run, debug, dart, native, keep };
+}
+
+test('finalization removes only verified ignored compiler outputs once', async t => {
+  const e = await buildFixture(t);
+  const result = await e.run(line => {
+    assert.equal(JSON.parse(line).buildBytes, 21);
+    assert(fs.existsSync(e.debug));
+  });
+  assert.equal(result.removedBuildBytes, 21);
+  for (const file of [e.debug, e.dart, e.native]) assert(!fs.existsSync(file));
+  assert.equal((await e.run()).removedBuildFiles, 0);
+  for (const file of e.keep) assert(fs.existsSync(file));
+});
+
+test('unpublished release cannot remove builds', async t => {
+  const e = await buildFixture(t, { published: false });
+  await assert.rejects(e.run(), /not verified published/);
+  assert(fs.existsSync(e.debug));
+});
+
+test('download failure during apply preserves builds', async t => {
+  const e = await buildFixture(t);
+  await assert.rejects(e.run(() => { e.faults.bytes = true; }), /SHA-256/);
+  assert(fs.existsSync(e.debug));
+});
+
+test('build drift stops before first build unlink', async t => {
+  const e = await buildFixture(t);
+  await assert.rejects(e.run(() => fs.writeFileSync(e.dart, 'changed')), /Build output drift/);
+  assert(fs.existsSync(e.debug));
+  assert(fs.existsSync(e.native));
+});
+
+test('linked build outputs never reach deletion', async t => {
+  const e = await buildFixture(t);
+  fs.linkSync(e.native, path.join(e.repo, 'copy'));
+  await assert.rejects(e.run(), /linked path/);
+  assert(fs.existsSync(e.debug));
+});
+
 test('dry-run preserves all files; apply keeps oldest/newest; repeat is a no-op', async t => {
   const e = environment(t), a = await e.stage(1), b = await e.stage(2), c = await e.stage(3);
   const plan = await e.store.locked(() => e.store.plan());

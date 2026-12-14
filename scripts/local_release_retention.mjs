@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local artifact retention only. Never traverse build trees or deployed releases.
+// Local release retention and exact generated build outputs only.
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -220,6 +220,76 @@ export class GitHubPublicationProof {
   }
 }
 
+// Enumerate known compiler outputs, never walk a build tree or delete a directory.
+function buildOutputs(root) {
+  const mobile = path.join(root, 'apps', 'mobile');
+  const paths = [];
+  function add(relative) {
+    const target = path.join(mobile, relative);
+    if (fs.existsSync(target)) paths.push(target);
+  }
+  add('build/app/outputs/apk/debug/app-debug.apk');
+  add('build/app/outputs/flutter-apk/app-debug.apk');
+  add('build/app/outputs/flutter-apk/app-debug.apk.sha1');
+  add('build/app/intermediates/flutter/debug/flutter_assets/kernel_blob.bin');
+  for (const dir of ['unit_test_assets', 'flutter_assets']) add(`build/${dir}/kernel_blob.bin`);
+  const dart = path.join(mobile, '.dart_tool/flutter_build');
+  if (fs.existsSync(dart)) {
+    ancestors(dart);
+    for (const key of fs.readdirSync(dart).sort()) {
+      if (!/^[a-f0-9]{32}$/.test(key)) continue;
+      for (const name of ['app.dill', 'main.dart.js', 'main.dart.js.map', 'app.dill.incremental.dill']) {
+        add(`.dart_tool/flutter_build/${key}/${name}`);
+      }
+    }
+  }
+  for (const [arch, abi] of Object.entries({
+    arm64: 'arm64-v8a', armeabi: 'armeabi-v7a', x86: 'x86', x86_64: 'x86_64',
+  })) {
+    const plugin = 'sherpa_onnx_android_' + arch;
+    add(`build/${plugin}/outputs/aar/${plugin}-debug.aar`);
+    for (const module of ['app', plugin]) {
+      const dirs = ['merged_native_libs/debug/mergeDebugNativeLibs/out/lib',
+        'stripped_native_libs/debug/stripDebugDebugSymbols/out/lib'];
+      const libs = ['libsherpa-onnx-jni.so', 'libonnxruntime.so'];
+      if (module === 'app') libs.push('libflutter.so', 'libVkLayer_khronos_validation.so');
+      else dirs.push('library_and_local_jars_jni/debug/copyDebugJniLibsProjectAndLocalJars/jni',
+        'library_jni/debug/copyDebugJniLibsProjectOnly/jni',
+        'merged_jni_libs/debug/mergeDebugJniLibFolders/out');
+      for (const dir of dirs) for (const lib of libs) {
+        add(`build/${module}/intermediates/${dir}/${abi}/${lib}`);
+      }
+    }
+  }
+  return paths;
+}
+
+function ignoredOutputs(root, files) {
+  if (!files.length) return new Set();
+  const names = files.map(file => path.relative(root, file).split(path.sep).join('/'));
+  try {
+    const result = execFileSync('git', ['-C', root, 'check-ignore', '-z', '--stdin'], {
+      input: names.join('\0') + '\0', encoding: 'utf8', windowsHide: true,
+    });
+    return new Set(result.split('\0').filter(Boolean).map(name => path.join(root, name)));
+  } catch (error) {
+    if (error.status === 1) return new Set();
+    throw error;
+  }
+}
+
+async function buildPlan(root, source) {
+  const files = [];
+  for (const target of ignoredOutputs(root, buildOutputs(root))) {
+    if (!path.relative(source, target).startsWith('..' + path.sep) &&
+        !path.isAbsolute(path.relative(source, target))) continue;
+    const identity = await fileIdentity(target);
+    const { ino, dev, mtimeMs, ctimeMs } = noLinks(target);
+    files.push({ target, identity, ino, dev, mtimeMs, ctimeMs });
+  }
+  return files;
+}
+
 export class LocalReleaseStore {
   constructor(repositoryRoot, proof = new GitHubPublicationProof()) {
     this.repositoryRoot = path.resolve(repositoryRoot);
@@ -358,6 +428,29 @@ export class LocalReleaseStore {
     return { ...plan, applied: true, removedBytes };
   }
 
+  async finalize(record, source, report = console.log) {
+    const preview = await this.plan();
+    if (!preview.keep.some(entry => entry.tag === record.tag) &&
+        !preview.remove.some(entry => entry.record.tag === record.tag)) {
+      fail('Release is not verified published; candidate protected');
+    }
+    const files = await buildPlan(this.repositoryRoot, source);
+    const buildBytes = files.reduce((total, file) => total + file.identity.size, 0);
+    report(json({ dryRun: true, ...preview, buildBytes, buildFiles: files, buildConfirmation: hash(json(files)) }));
+    const result = await this.apply(preview.confirmation);
+    if (!equal(files, await buildPlan(this.repositoryRoot, source))) fail('Build output drift; build cleanup stopped');
+    let removedBuildBytes = 0;
+    for (const file of files) {
+      ancestors(path.dirname(file.target));
+      const stat = noLinks(file.target);
+      if (['ino', 'dev', 'mtimeMs', 'ctimeMs'].some(key => stat[key] !== file[key]) ||
+          stat.size !== file.identity.size) fail('Build output changed before unlink');
+      fs.unlinkSync(file.target);
+      removedBuildBytes += file.identity.size;
+    }
+    return { ...result, removedBuildBytes, removedBuildFiles: files.length };
+  }
+
   pin(tag, enabled) {
     const receipt = path.join(this.directory(tag), 'receipt.json');
     const record = this.validateRecord(readJson(receipt), tag);
@@ -395,13 +488,7 @@ export async function cli(args) {
     if (mode === 'stage' || mode === 'finalize') {
       const record = await store.stage(path.resolve(options['--source']), options['--tag'], options['--sha']);
       if (mode === 'stage') return { staged: true, tag: record.tag, publicationVerified: false };
-      const preview = await store.plan();
-      if (!preview.keep.some(entry => entry.tag === record.tag) &&
-          !preview.remove.some(entry => entry.record.tag === record.tag)) {
-        fail('Release is not verified published; candidate protected');
-      }
-      console.log(json({ dryRun: true, ...preview }));
-      return store.apply(preview.confirmation);
+      return store.finalize(record, path.resolve(options['--source']));
     }
     if (mode === 'dry-run') return { dryRun: true, ...await store.plan() };
     if (mode === 'apply') return store.apply(options['--confirm']);

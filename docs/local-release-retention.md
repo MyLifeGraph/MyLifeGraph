@@ -65,6 +65,23 @@ GitHub Release; this is not a backup strategy.
    content-bound confirmation and rechecks all deletion targets before removing
    the first file. Pinning, local edits or publication drift invalidate it.
 
+### Automatic local build cleanup
+
+Run the finalizer with local builds and tests stopped. After verified release
+retention succeeds, the same command automatically removes the exact ignored
+debug APK copies, debug native intermediates and Flutter compiler outputs
+enumerated by `buildOutputs` in `scripts/local_release_retention.mjs`.
+The preview includes file identities and bytes. A second inventory must match
+before individual unlinks. The result reports `removedBuildFiles` and
+`removedBuildBytes` separately from release `removedBytes`. These are logical
+sizes. Errors require review and retry, including possible partial cleanup.
+
+The Gradle cache, signed build outputs, original release folder, tracked
+files, test screenshots, unknown QA artifacts and other caches stay protected.
+Independent release dry-run/apply and staging never sweep build outputs.
+Each machine needs the updated local script. GitHub runners cannot clean a
+laptop just because a release was published.
+
 The source gate and both signed-APK workflows run `verify:release-cleanup`.
 They deliberately do not clean held uploads or SSH into private hosts. Their
 upload steps name this mandatory post-publication procedure; the actual

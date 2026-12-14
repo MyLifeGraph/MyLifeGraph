@@ -1298,6 +1298,12 @@ timezone revision read before import. Only an import with
 
 ### Mandatory post-publication retention
 
+Run the complete verification pipeline on Linux with Python 3 and util-linux
+(`setsid`). On Windows, use the native Flutter SDK for the Windows goldens,
+and Linux CI for the full suite. Git Bash cannot supply Linux process groups.
+The isolated supervisor regression can also run via
+`wsl bash scripts/test_start_local_stack.sh` from the checkout.
+
 After an authorized GitHub Release publication, complete
 `npm run release:finalize-local -- --source <verified-output-folder> --tag <tag> --sha <full-sha>`
 on laptop/VM hosts holding registered release copies. The
@@ -1306,6 +1312,9 @@ and downloaded SHA-256 proof before keeping only oldest/newest per supported
 platform/variant, plus protected outputs. Held Actions uploads are not
 publication. Originals, unknown/unpublished files, signing, backups and all
 active/rollback services remain protected; never prune broad build trees.
+Stop local builds and tests before finalizing. Verified finalization also
+removes allowlisted ignored debug and Flutter outputs automatically and
+reports their logical bytes separately. The Gradle cache stays intact.
 Slow links use the runbook's finite size-aware asset deadline (2–10 minutes);
 API/response-header timeouts are 30 seconds. Timeout means no cleanup, not
 permission to skip fresh downloaded SHA-256 proof.
