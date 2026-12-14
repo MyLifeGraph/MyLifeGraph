@@ -9,6 +9,7 @@ import '../../../../composition/today_command_providers.dart';
 import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/navigation/planner_add_request.dart';
 import '../../../../core/time/profile_timezone.dart';
 import '../../../../core/utils/local_date.dart';
@@ -69,7 +70,9 @@ class _ProposalPreviewBinding {
 }
 
 class PlannerPage extends ConsumerStatefulWidget {
-  const PlannerPage({super.key});
+  const PlannerPage({this.preview, super.key});
+
+  final TabPreview<PlannerOverview>? preview;
 
   @override
   ConsumerState<PlannerPage> createState() => _PlannerPageState();
@@ -113,7 +116,17 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final examWeekOutlook = ref.watch(examWeekOutlookProvider);
     final examPlanHealth = ref.watch(examPlanHealthProvider);
     final controller = ref.read(plannerControllerProvider.notifier);
-    final overview = state.overview;
+    final current = state.overview;
+    final preview = widget.preview;
+    if (state.operation != PlannerOperation.loading) {
+      if (current != null && state.canMutate && _updatingTaskIds.isEmpty) {
+        preview?.remember(current, current.localDate);
+      } else {
+        preview?.clear();
+      }
+    }
+    final overview = current ??
+        (state.operation == PlannerOperation.loading ? preview?.current : null);
     final desktop = MediaQuery.sizeOf(context).width >= 1280 &&
         MediaQuery.textScalerOf(context).scale(16) < 24;
     final availabilityIncomplete =
@@ -279,7 +292,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     if (overview == null) {
       children.add(
         state.operation == PlannerOperation.loading
-            ? const AppCard(child: Center(child: CircularProgressIndicator()))
+            ? const TabProgress()
             : PlannerLoadError(onRetry: controller.load),
       );
       return AppPage(
@@ -399,7 +412,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         ],
       ],
     );
-    return AppPage(
+    final page = AppPage(
       title: 'Planner',
       onRefresh: _refreshPlanner,
       maxWidth: 1440,
@@ -489,6 +502,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
           SizedBox(height: MediaQuery.textScalerOf(context).scale(72)),
       ],
     );
+    return TabReadGuard(previewing: current == null, child: page);
   }
 
   Future<void> _reloadPlannerFromHeader(PlannerState state) async {

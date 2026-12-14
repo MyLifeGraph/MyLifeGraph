@@ -594,6 +594,11 @@ refresh/profile/recovery errors remain failures; mock restoration makes no
 refresh request. Auth-stream errors are handled explicitly, and an actual retry
 replaces the prior error with pending state until its result is known.
 
+Overlapping Flutter session reads may share an in-flight check only for
+the identical SDK session. The deletion check still precedes profile
+resolution. Session replacement or logout invalidates pending results.
+Subsequent reads do not reuse a completed authorization.
+
 Supabase local auth config allows:
 
 - `http://127.0.0.1:7357`

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/core/widgets/app_card.dart';
+import 'package:my_life_graph/core/navigation/tab_preview.dart';
 import 'package:my_life_graph/composition/today_command_providers.dart';
 import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
 import 'package:my_life_graph/features/auth/application/profile_local_date_source.dart';
@@ -12,6 +14,7 @@ import 'package:my_life_graph/features/dashboard/domain/entities/dashboard_snaps
 import 'package:my_life_graph/features/dashboard/domain/entities/dashboard_full_week.dart';
 import 'package:my_life_graph/features/dashboard/domain/repositories/dashboard_repository.dart';
 import 'package:my_life_graph/features/dashboard/presentation/pages/dashboard_page.dart';
+import 'package:my_life_graph/features/dashboard/presentation/widgets/today_action_sections.dart';
 import 'package:my_life_graph/features/dashboard/presentation/widgets/today_overview_sections.dart';
 import 'package:my_life_graph/composition/dashboard_providers.dart';
 import 'package:my_life_graph/composition/deadline_plan_providers.dart';
@@ -33,6 +36,36 @@ class _ObservedTasks extends UnmodifiableListView<PlanItem> {
 }
 
 void main() {
+  testWidgets('returning Today is read-only until its new snapshot arrives', (tester) async {
+    final old = _todaySnapshot();
+    final preview = TabPreview<DashboardSnapshot>(() => old.localDate!)
+      ..remember(old, old.localDate);
+    final next = Completer<DashboardSnapshot>();
+    await _pumpDashboard(tester, snapshotFuture: next.future, preview: preview);
+    TodayOverviewSections section() => tester.widget(find.byType(TodayOverviewSections));
+    expect(section().snapshot, same(old));
+    expect(section().canExecute, isFalse);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final fresh = _todaySnapshot();
+    next.complete(fresh);
+    await tester.pumpAndSettle();
+    expect(section().snapshot, same(fresh));
+    expect(section().canExecute, isTrue);
+    expect(preview.current, same(fresh));
+  });
+
+  testWidgets('failed return drops the Today preview and shows Retry', (tester) async {
+    final old = _todaySnapshot();
+    final preview = TabPreview<DashboardSnapshot>(() => old.localDate!)
+      ..remember(old, old.localDate);
+    final next = Completer<DashboardSnapshot>();
+    await _pumpDashboard(tester, snapshotFuture: next.future, preview: preview);
+    next.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard unavailable'), findsOneWidget);
+    expect(preview.current, isNull);
+  });
+
   testWidgets('Today reads full task history once on expansion and never while closed', (
     tester,
   ) async {
@@ -56,6 +89,32 @@ void main() {
       [0, tasks.length, 0],
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('secondary Today reads leave the task list intact', (tester) async {
+    var healthReads = 0;
+    await _pumpDashboard(
+      tester,
+      onHealthLoad: () => healthReads++,
+      capabilities: const AppSurfaceCapabilities(
+        isLocalDemo: false,
+        canUseSyncedHabits: true,
+        canUseSyncedExecution: true,
+        canUseDeadlinePlanner: true,
+      ),
+    );
+    final tasks = find.byType(TodayTaskSections);
+    final container = ProviderScope.containerOf(tester.element(tasks));
+    final before = tester.widget(tasks);
+    await container.refresh(
+      dashboardLatestCheckInProvider(DateTime(2026, 7, 21)).future,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget(tasks), same(before));
+    await container.refresh(examPlanHealthProvider.future);
+    await tester.pumpAndSettle();
+    expect(healthReads, 2);
+    expect(tester.widget(tasks), same(before));
   });
 
   testWidgets('task disclosure only updates its own section', (tester) async {
@@ -742,6 +801,7 @@ Future<void> _tapInfo(WidgetTester tester, String topic) async {
 
 Future<void> _pumpDashboard(
   WidgetTester tester, {
+  TabPreview<DashboardSnapshot>? preview,
   DashboardSnapshot? snapshot,
   Future<DashboardSnapshot>? snapshotFuture,
   DashboardCheckIn? latestCheckIn,
@@ -810,11 +870,15 @@ Future<void> _pumpDashboard(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
           child: child!,
         ),
-        home: const Scaffold(body: DashboardPage()),
+        home: Scaffold(body: DashboardPage(preview: preview)),
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (preview == null) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 class _FixedProfileDateSource implements ProfileLocalDateSource {

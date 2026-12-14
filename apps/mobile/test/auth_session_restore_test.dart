@@ -12,6 +12,37 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('concurrent restores share checks only until the request finishes', () async {
+    final harness = _RestorationHarness();
+    addTearDown(harness.client.dispose);
+    await harness.restoreExpiredSession();
+    await harness.client.auth.refreshSession();
+    final results = await Future.wait([
+      for (var i = 0; i < 10; i++) harness.repository.currentSession(),
+    ]);
+    expect(results.map((s) => s?.profile.id), everyElement('restore-user'));
+    expect(harness.recoveryTokens.length, 1);
+    expect(harness.profileCalls, 1);
+    await harness.repository.currentSession();
+    expect(harness.profileCalls, 2);
+    expect(harness.recoveryTokens.length, 2);
+  });
+
+  test('sign-out during recovery cannot deliver a previous account', () async {
+    final gate = Completer<void>();
+    final harness = _RestorationHarness(recoveryGate: gate);
+    addTearDown(harness.client.dispose);
+    await harness.restoreExpiredSession();
+    await harness.client.auth.refreshSession();
+    final pending = harness.repository.currentSession();
+    expect(harness.recoveryTokens.length, 1);
+    await harness.client.auth.signOut(scope: SignOutScope.local);
+    gate.complete();
+    expect(await pending, isNull);
+    expect(harness.profileCalls, 0);
+    expect(await harness.repository.currentSession(), isNull);
+  });
+
   test('expired restored session refreshes before hosted recovery reads', () async {
     final harness = _RestorationHarness();
     addTearDown(harness.client.dispose);
@@ -87,6 +118,7 @@ void main() {
 
 class _RestorationHarness {
   _RestorationHarness({
+    Completer<void>? recoveryGate,
     this.refreshGate,
     this.rejectRefresh = false,
     this.missingProfile = false,
@@ -97,6 +129,9 @@ class _RestorationHarness {
       'synthetic-publishable-key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) async {
+        if (request.url.path == '/auth/v1/logout') {
+          return http.Response('', 204, request: request);
+        }
         if (request.url.path == '/auth/v1/token') {
           refreshCalls++;
           if (!refreshStarted.isCompleted) refreshStarted.complete();
@@ -128,6 +163,7 @@ class _RestorationHarness {
       isHostedEnvironment: true,
       pendingAccountDeletionResolver: ({required userId, required accessToken}) async {
         recoveryTokens.add(accessToken);
+        await recoveryGate?.future;
         if (accessToken != freshToken) {
           throw const AuthException('Synthetic API rejects expired JWT', statusCode: '401');
         }

@@ -54,7 +54,9 @@ class _RootTabPagerState extends State<RootTabPager> {
     initialPage: widget.index,
     keepPage: false,
   );
-  bool _moving = false;
+  // A drag only changes visibility. Rebuilding the PageView delegate here
+  // also rebuilds every mounted tab, even for a cancelled drag.
+  final _moving = ValueNotifier(false);
   bool _focusedEditor = false;
   // Like TabBarView, put the outgoing page next to a distant destination
   // for one slide. Never load the skipped pages or report the staging jump.
@@ -120,11 +122,9 @@ class _RootTabPagerState extends State<RootTabPager> {
   }
 
   void _finishMovement() {
-    if (!_moving && _swap == null) return;
-    setState(() {
-      _swap = null;
-      _moving = false;
-    });
+    if (!_moving.value && _swap == null) return;
+    if (_swap != null) setState(() => _swap = null);
+    _moving.value = false;
     widget.onMovementChanged?.call(false);
   }
 
@@ -141,6 +141,11 @@ class _RootTabPagerState extends State<RootTabPager> {
         return;
       }
       _origin = requested;
+      // The router also confirms a completed finger swipe. Its destination
+      // is already at rest and needs no second scroll or visibility change.
+      if (!_moving.value && _swap == null && _controller.page == requested) {
+        return;
+      }
       if (MediaQuery.disableAnimationsOf(context) ||
           ModalRoute.of(context)?.isCurrent == false ||
           _swap != null) {
@@ -150,7 +155,7 @@ class _RootTabPagerState extends State<RootTabPager> {
       _stageDistantPage(requested);
       _controller.animateToPage(
         requested,
-        duration: context.motionTokens.emphasisFor(context),
+        duration: context.motionTokens.stateFor(context),
         curve: context.motionTokens.curve,
       );
     });
@@ -158,7 +163,7 @@ class _RootTabPagerState extends State<RootTabPager> {
 
   void _stageDistantPage(int requested) {
     final page = _controller.page;
-    if (_moving ||
+    if (_moving.value ||
         page == null ||
         page != page.round() ||
         (requested - page).abs() <= 1 ||
@@ -171,7 +176,7 @@ class _RootTabPagerState extends State<RootTabPager> {
     // the slide explicitly since its ScrollStart can occur in staging.
     setState(() {
       _swap = (source: source, adjacent: adjacent);
-      _moving = true;
+      _moving.value = true;
     });
     widget.onMovementChanged?.call(true);
     _jumpSilently(adjacent);
@@ -181,6 +186,7 @@ class _RootTabPagerState extends State<RootTabPager> {
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
     _controller.dispose();
+    _moving.dispose();
     super.dispose();
   }
 
@@ -211,8 +217,8 @@ class _RootTabPagerState extends State<RootTabPager> {
     }
     if (notification is ScrollStartNotification) {
       _origin = widget.index;
-      if (!_moving) {
-        setState(() => _moving = true);
+      if (!_moving.value) {
+        _moving.value = true;
         widget.onMovementChanged?.call(true);
       }
     } else if (notification is ScrollEndNotification) {
@@ -285,8 +291,12 @@ class _RootTabPagerState extends State<RootTabPager> {
                   // PageView separates/clips the page content. Keep the shared
                   // theme backdrop visible throughout dragging and settlement.
                   color: Colors.transparent,
-                  child: RootTabVisibility(
-                    visible: !_moving && index == widget.index,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _moving,
+                    builder: (_, moving, child) => RootTabVisibility(
+                      visible: !moving && index == widget.index,
+                      child: child!,
+                    ),
                     child: widget.pageBuilder(context, index),
                   ),
                 );

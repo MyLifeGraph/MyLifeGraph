@@ -50,7 +50,29 @@ final appThemeSelectionProvider =
   AppThemeSelectionController.new,
 );
 
+/// Read preferences alongside SDK startup without delaying the first frame.
+/// If the read is still pending, the normal controller restore awaits it.
+class StartupTheme {
+  StartupTheme(AppThemeSelectionStore store) {
+    pending = _load(store);
+  }
+
+  late final Future<AppThemeId> pending;
+  AppThemeId? _loaded;
+
+  Future<AppThemeId> _load(AppThemeSelectionStore store) async {
+    try {
+      return _loaded = await store.read() ?? AppThemeId.dark;
+    } catch (_) {
+      return _loaded = AppThemeId.dark;
+    }
+  }
+}
+
 class AppThemeSelectionController extends Notifier<AppThemeId> {
+  AppThemeSelectionController({this.startup});
+
+  final StartupTheme? startup;
   bool _changedDuringRestore = false;
   var _selectionRevision = 0;
   AppThemeId _lastConfirmedSelection = AppThemeId.dark;
@@ -58,13 +80,19 @@ class AppThemeSelectionController extends Notifier<AppThemeId> {
 
   @override
   AppThemeId build() {
-    _writeTail = _restore(ref.watch(appThemeSelectionStoreProvider));
+    final store = ref.watch(appThemeSelectionStoreProvider);
+    final loaded = startup?._loaded;
+    if (loaded != null) {
+      _lastConfirmedSelection = loaded;
+      return loaded;
+    }
+    _writeTail = _restore(store);
     return AppThemeId.dark;
   }
 
   Future<void> _restore(AppThemeSelectionStore store) async {
     try {
-      final saved = await store.read();
+      final saved = await (startup?.pending ?? store.read());
       if (saved != null) {
         _lastConfirmedSelection = saved;
         if (!_changedDuringRestore) {

@@ -6,6 +6,33 @@ import 'package:my_life_graph/core/navigation/root_tab_pager.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 
 void main() {
+  testWidgets('a cancelled swipe does not rebuild the original tab', (tester) async {
+    var builds = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: RootTabPager(
+        index: 0,
+        count: 2,
+        onSettled: (_) => fail('A short drag must not navigate'),
+        pageBuilder: (_, index) {
+          if (index == 0) builds++;
+          return Center(child: Text('Surface $index'));
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final before = builds;
+    for (var i = 0; i < 10; i++) {
+      final gesture = await tester.startGesture(const Offset(290, 190));
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-20, 0));
+      await tester.pump(const Duration(milliseconds: 220));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+    expect(builds - before, 0);
+  });
+
   testWidgets(
     'a direct jump mounts only its endpoints and preserves the outgoing state',
     (tester) async {

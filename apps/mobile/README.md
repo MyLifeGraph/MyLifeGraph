@@ -1065,6 +1065,20 @@ the recoverable error state. A new read clears that previous error while
 pending, while ordinary successful refreshes retain their session and route.
 Actual refresh, hosted recovery and missing-profile failures remain errors.
 
+During initial restoration the branded placeholder stays visible until routing
+can continue or the sign-in form is needed. Concurrent reads of the same SDK
+session share the pending recovery and profile checks. A later read checks
+again. No saved profile alone grants access.
+
+Today and Planner still load on tab entry. While waiting, the tab pager can
+show a read-only snapshot from this session and profile day if it was captured
+less than 45 seconds ago. The snapshot is memory-only. Initial progress bars
+for restoration, Today, Planner and Insights wait 260 ms before appearing.
+
+The saved theme loads alongside SDK initialization. A completed preference
+read supplies the first frame directly. If it is still pending, startup
+continues with the default, and an explicit theme choice takes precedence.
+
 - Guest mode works without Supabase and stores session plus typed, revisioned
   Setup state locally. It never calls FastAPI or Supabase, and guest Setup is not
   copied automatically into an account later. Canonical guest captures are
@@ -1188,6 +1202,8 @@ buttons and swipes: later tabs enter from the right, earlier tabs from the left.
 A direct button jump across multiple tabs slides the outgoing page next to
 the requested destination. Intermediate tabs stay unmounted. A second tap
 can supersede a pending slide without committing its temporary position.
+Button slides use the theme's 180 ms state transition. The pager updates
+visibility independently of page content and does not replay a settled drag.
 Auxiliary routes retain normal push/back behavior; reduced motion removes slides.
 While sliding and settling, pages retain the shared theme backdrop; the pager
 does not insert a solid background between Liquid Glass pages. PageView separates

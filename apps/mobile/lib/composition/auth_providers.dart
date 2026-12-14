@@ -52,6 +52,10 @@ final authRepositoryProvider = Provider<AuthRepository?>((ref) {
                     accessToken: accessToken,
                   ),
           guestCheckInMigrator: (userId) async {
+            final prefs = await SharedPreferences.getInstance();
+            if (!prefs.containsKey(GuestQuickCheckInDataSource.storageKey)) {
+              return;
+            }
             final local = GuestQuickCheckInDataSource();
             final entries = await local.readAll();
             final remote = QuickCheckInSupabaseDataSource(
@@ -67,7 +71,6 @@ final authRepositoryProvider = Provider<AuthRepository?>((ref) {
                 entry: entry,
               );
             }
-            final prefs = await SharedPreferences.getInstance();
             await prefs.remove(GuestQuickCheckInDataSource.storageKey);
           },
         );
@@ -124,6 +127,7 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
   StreamSubscription<dynamic>? _subscription;
   Future<void> _recoveryWriteTail = Future<void>.value();
   bool _recoveryStateRestored = false;
+  Future<void>? _recoveryRestore;
   bool _recoveryChangedDuringRestore = false;
   int _authGeneration = 0;
   int? _terminalTransitionGeneration;
@@ -135,6 +139,12 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
       unawaited(_persistPasswordRecoveryActive(true));
     }
     if (_terminalTransitionGeneration == null) {
+      final previous = state.valueOrNull;
+      if (previous != null &&
+          (change.event == AuthChangeEvent.signedOut ||
+              change.session?.user.id != previous.profile.id)) {
+        state = const AsyncValue.loading();
+      }
       unawaited(refresh());
     }
   }
@@ -151,8 +161,9 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
     // profile refreshes retain their session so existing routes remain stable.
     if (state.hasError) state = const AsyncValue.loading();
     if (!_recoveryStateRestored) {
-      await _restorePasswordRecoveryState();
+      await (_recoveryRestore ??= _restorePasswordRecoveryState());
       _recoveryStateRestored = true;
+      if (!_canCommit(generation)) return;
     }
     if (_repository == null) {
       final session = await _localGuestSession();

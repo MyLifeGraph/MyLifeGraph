@@ -8,6 +8,7 @@ import '../../../../composition/deadline_plan_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/navigation/app_routes.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_page.dart';
@@ -15,7 +16,6 @@ import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../../quick_action/domain/habit_v1.dart';
 import 'package:my_life_graph/composition/widgets/app_header_actions.dart';
 import '../../../tasks/domain/executable_task.dart';
-import '../../../deadline_plans/domain/exam_plan_health.dart';
 import '../../domain/entities/dashboard_snapshot.dart';
 import '../../domain/entities/dashboard_full_week.dart';
 import 'package:my_life_graph/composition/dashboard_providers.dart';
@@ -25,7 +25,9 @@ import '../widgets/today_action_sections.dart';
 import '../widgets/today_overview_sections.dart';
 
 class DashboardPage extends ConsumerStatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({this.preview, super.key});
+
+  final TabPreview<DashboardSnapshot>? preview;
 
   @override
   ConsumerState<DashboardPage> createState() => _DashboardPageState();
@@ -109,7 +111,15 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     final snapshot = ref.watch(dashboardSnapshotProvider);
     final commands = ref.watch(todayCommandControllerProvider);
     final capabilities = ref.watch(appSurfaceCapabilitiesProvider);
-    final visibleSnapshot = commands.displayedSnapshot ?? snapshot.valueOrNull;
+    final loaded = commands.displayedSnapshot ?? snapshot.valueOrNull;
+    final preview = widget.preview;
+    if (snapshot.hasError || !commands.canMutate) {
+      preview?.clear();
+    } else if (loaded != null && !snapshot.isLoading) {
+      preview?.remember(loaded, loaded.localDate);
+    }
+    final visibleSnapshot =
+        loaded ?? (snapshot.isLoading ? preview?.current : null);
 
     if (visibleSnapshot == null) {
       Widget placeholder(Widget child) => AppPage(
@@ -120,8 +130,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         children: [child],
       );
       return snapshot.when(
-        loading: () =>
-            placeholder(const Center(child: CircularProgressIndicator())),
+        loading: () => placeholder(const TabProgress()),
         error: (_, _) => placeholder(
           _DashboardLoadError(
             onRetry: () => ref.invalidate(dashboardSnapshotProvider),
@@ -132,26 +141,14 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     }
     final projectionCurrent =
         commands.projectionStatus == TodayProjectionStatus.current &&
+        loaded != null &&
         !snapshot.isRefreshing;
     final data = visibleSnapshot;
     final localDate = data.localDate;
-    final latestCheckIn = localDate == null
-        ? AsyncValue<DashboardCheckIn?>.error(
-            const DashboardUnavailableException(
-              'Profile-local Today date is unavailable.',
-            ),
-            StackTrace.current,
-          )
-        : ref.watch(dashboardLatestCheckInProvider(localDate));
     final fullWeek = _showFullWeek && localDate != null
         ? ref.watch(dashboardFullWeekProvider(localDate))
         : null;
-    final examPlanHealth =
-        data.origin == DashboardOrigin.account &&
-            capabilities.canUseDeadlinePlanner
-        ? ref.watch(examPlanHealthProvider)
-        : const AsyncValue<ExamPlanHealth?>.data(null);
-    return _DashboardHome(
+    final home = _DashboardHome(
       snapshot: data,
       commands: commands,
       projectionCurrent: projectionCurrent,
@@ -177,7 +174,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           ).toString(),
         ),
       ),
-      latestCheckIn: latestCheckIn,
       taskVisibility: _taskVisibility,
       taskActions: TodayTaskActions(
         onOpenPlanner: () => context.push(AppRoutes.planner),
@@ -195,7 +191,8 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             _setHabitOutcome(habit, outcome, data.localDate),
         onUndo: (habit) => _undoHabitOutcome(habit, data.localDate),
       ),
-      examPlanHealth: examPlanHealth,
+      showExamHealth: data.origin == DashboardOrigin.account &&
+          capabilities.canUseDeadlinePlanner,
       onRetryExamPlanHealth: () => ref.invalidate(examPlanHealthProvider),
       onOpenExamPlan: (planId) =>
           context.push('${AppRoutes.preparationPlans}?plan_id=$planId'),
@@ -219,6 +216,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
       ),
     );
+    return TabReadGuard(previewing: loaded == null, child: home);
   }
 
   void _openFullWeekAction(DashboardFullWeekAction action) {
@@ -456,11 +454,10 @@ class _DashboardHome extends StatelessWidget {
     required this.projectionStale,
     required this.onReloadToday,
     required this.overviewActions,
-    required this.latestCheckIn,
     required this.taskVisibility,
     required this.taskActions,
     required this.habitActions,
-    required this.examPlanHealth,
+    required this.showExamHealth,
     required this.onRetryExamPlanHealth,
     required this.onOpenExamPlan,
     required this.supportingSections,
@@ -472,11 +469,10 @@ class _DashboardHome extends StatelessWidget {
   final bool projectionStale;
   final Future<void> Function() onReloadToday;
   final TodayOverviewActions overviewActions;
-  final AsyncValue<DashboardCheckIn?> latestCheckIn;
   final ValueNotifier<TodayTaskVisibility> taskVisibility;
   final TodayTaskActions taskActions;
   final TodayHabitActions habitActions;
-  final AsyncValue<ExamPlanHealth?> examPlanHealth;
+  final bool showExamHealth;
   final VoidCallback onRetryExamPlanHealth;
   final ValueChanged<String> onOpenExamPlan;
   final DashboardSupportingSections supportingSections;
@@ -555,7 +551,17 @@ class _DashboardHome extends StatelessWidget {
                               snapshot: snapshot,
                               canExecute: canExecute,
                               actions: overviewActions,
-                              latestCheckIn: latestCheckIn,
+                              latestCheckInSource: snapshot.localDate == null
+                                  ? null
+                                  : dashboardLatestCheckInProvider(snapshot.localDate!),
+                              latestCheckIn: snapshot.localDate == null
+                                  ? AsyncValue<DashboardCheckIn?>.error(
+                                      const DashboardUnavailableException(
+                                        'Profile-local Today date is unavailable.',
+                                      ),
+                                      StackTrace.current,
+                                    )
+                                  : null,
                             ),
                             const SizedBox(height: AppSpacing.xl),
                             ValueListenableBuilder<TodayTaskVisibility>(
@@ -575,11 +581,14 @@ class _DashboardHome extends StatelessWidget {
                               canExecute: canExecute,
                               actions: habitActions,
                             ),
-                            TodayExamPlanHealthSection(
-                              value: examPlanHealth,
-                              onRetry: onRetryExamPlanHealth,
-                              onOpenPlan: onOpenExamPlan,
-                            ),
+                            if (showExamHealth)
+                              Consumer(
+                                builder: (_, ref, _) => TodayExamPlanHealthSection(
+                                  value: ref.watch(examPlanHealthProvider),
+                                  onRetry: onRetryExamPlanHealth,
+                                  onOpenPlan: onOpenExamPlan,
+                                ),
+                              ),
                             if (supportingSections.hasCompactContent) ...[
                               const SizedBox(height: AppSpacing.xl),
                               supportingSections.compact,

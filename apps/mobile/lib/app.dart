@@ -20,7 +20,8 @@ class PersonalOptimizationApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final themeSelection = ref.watch(appThemeSelectionProvider);
-    ref.watch(appHapticsProvider);
+    // Warm up feedback without rebuilding MaterialApp on preference changes.
+    ref.read(appHapticsProvider);
     final config = ref.watch(appConfigProvider);
 
     return MaterialApp.router(

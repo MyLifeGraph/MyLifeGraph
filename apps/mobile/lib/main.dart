@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/bootstrap/app_bootstrap.dart';
 import 'core/config/app_config.dart';
+import 'core/theme/app_theme_selection_provider.dart';
 
 final List<SemanticsHandle> _e2eSemanticsHandles = <SemanticsHandle>[];
 
@@ -12,6 +13,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final config = AppConfig.fromEnvironment();
+  final theme = StartupTheme(const SharedPreferencesAppThemeSelectionStore());
   await AppBootstrap.initialize(config);
 
   if (const bool.fromEnvironment('E2E_ENABLE_SEMANTICS')) {
@@ -22,6 +24,9 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         appConfigProvider.overrideWithValue(config),
+        appThemeSelectionProvider.overrideWith(
+          () => AppThemeSelectionController(startup: theme),
+        ),
       ],
       child: const PersonalOptimizationApp(),
     ),

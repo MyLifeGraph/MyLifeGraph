@@ -8,6 +8,7 @@ import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/navigation/app_routes.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/widgets/app_brand_mark.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../domain/auth_failure.dart';
@@ -28,6 +29,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   final _nameController = TextEditingController();
   bool _registrationMode = false;
   bool _submitting = false;
+  bool _initialRead = true;
   String? _accountHelpMessage;
   bool _accountHelpFailed = false;
   bool _adultPilotConfirmed = false;
@@ -43,6 +45,23 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
+    if (!authState.isLoading && authState.asData?.value == null) {
+      _initialRead = false;
+    }
+    if (_initialRead) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppBrandMark(size: 64),
+              SizedBox(height: AppSpacing.md),
+              SizedBox(width: 96, child: TabProgress()),
+            ],
+          ),
+        ),
+      );
+    }
     final config = ref.watch(appConfigProvider);
     final authNotice = ref.watch(authNoticeProvider);
     final isBusy = _submitting || authState.isLoading;
