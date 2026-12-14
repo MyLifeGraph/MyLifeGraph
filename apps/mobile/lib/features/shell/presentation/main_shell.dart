@@ -27,10 +27,12 @@ class MainShell extends ConsumerStatefulWidget {
   const MainShell({
     required this.currentPath,
     required this.child,
+    this.usesRootPager = false,
     super.key,
   });
 
   final String currentPath;
+  final bool usesRootPager;
   final Widget child;
 
   @override
@@ -45,6 +47,12 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   void didUpdateWidget(covariant MainShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // The shared pager already slides its children. Installing another
+    // transition theme invalidates every theme consumer on each switch.
+    if (widget.usesRootPager) {
+      _pageDirection = null;
+      return;
+    }
     if (oldWidget.currentPath == currentPath) return;
     final paths = shellDestinations.where((item) => !item.emphasized)
         .map((item) => item.path).toList();

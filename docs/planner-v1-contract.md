@@ -69,6 +69,11 @@ change and does not show the mutation-success warning or replay a write.
 Overlapping ordinary reload/Retry calls share one in-flight overview read;
 late success or failure after controller disposal cannot publish state.
 
+The root pager can display a read-only Planner overview from the same
+session and profile day while a new controller loads. Only an idle overview
+less than 45 seconds old is eligible. Errors discard the preview. Commands
+continue to require the current controller's own state.
+
 When the configured Coach surface is enabled, the mobile and desktop
 destinations are, in order: `Today`, `Insights`, `Quick actions`, `Planner`, and
 `Coach`. Hosted/release builds require `COACH_SURFACE_ENABLED=true`; an explicit

@@ -31,6 +31,23 @@ Local migration tests never substitute for inspecting the actual Cloud project.
 
 ## Current Verified Baseline
 
+### Local startup and tab navigation — 2026-12-14
+
+Working copy over `dddd742e` passed Flutter analysis and 287 targeted
+tests across 14 files. Ten simultaneous restores of one synthetic SDK
+session made one recovery check and one profile read. A later restore
+repeated both. Coverage includes logout during recovery, signed-out
+routing, tab switching, read-only re-entry, day changes and load failures.
+These checks do not measure installed-device startup or live network latency.
+
+The follow-up passed 587 Flutter tests, then 89 overlapping tests after
+isolating the Today check-in and exam health subscriptions. The latter run
+includes a regression that previously recreated the task list on refresh.
+In the same synthetic 72-switch pager harness, tracked page builds fell
+from 361 to 145 with 73 mounts and 72 disposals in both runs. Ten cancelled
+drags caused zero extra source builds, down from 20. These are widget build
+counts, not frame-rate measurements. No installed Android run was performed.
+
 ### Local follow-up on weekly goals and Insights — 2026-12-12
 
 On the same working copy over `25c4f078`, the 23:36 CET continuation passed

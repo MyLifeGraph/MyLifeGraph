@@ -76,9 +76,12 @@ void main() {
         expect(harness.mounted - harness.disposed, inInclusiveRange(1, 4));
       }
     }
+    // One initial build, then at most one per endpoint for each switch.
+    expect(harness.builds, lessThanOrEqualTo(1 + 72 * 2));
     debugPrint(
       'ROOT_NAV_STRESS: 72 settled switches; '
       'mounted=${harness.mounted}, disposed=${harness.disposed}, '
+      'builds=${harness.builds}, '
       'active=${harness.mounted - harness.disposed}, '
       '16ms virtual-frame pumps=$animationPumps. '
       'Synthetic widget workload, not device FPS or API timings.',
@@ -99,6 +102,7 @@ void _expectPage(WidgetTester tester, GoRouter router, int index) {
 class _Harness {
   late final GoRouter router;
   int mounted = 0;
+  int builds = 0;
   int disposed = 0;
 }
 
@@ -162,6 +166,8 @@ class _TrackedPageState extends State<_TrackedPage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      Material(child: Center(child: Text('Page ${widget.index}')));
+  Widget build(BuildContext context) {
+    widget.harness.builds++;
+    return Material(child: Center(child: Text('Page ${widget.index}')));
+  }
 }

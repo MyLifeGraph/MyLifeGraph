@@ -5,8 +5,6 @@ class InsightsMockDataSource {
   const InsightsMockDataSource();
 
   Future<List<Insight>> getInsights() async {
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-
     return const [
       Insight(
         id: 'activity_mood_primary',
@@ -44,8 +42,6 @@ class InsightsMockDataSource {
   Future<List<CorrelationDataPoint>> getCorrelationDataPoints({
     required int windowDays,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 160));
-
     final today = DateTime.now();
     final count = normalizeInsightsWindowDays(windowDays);
     return List.generate(count, (index) {

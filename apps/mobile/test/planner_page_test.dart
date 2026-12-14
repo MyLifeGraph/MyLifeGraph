@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
 import 'package:my_life_graph/core/network/api_client.dart';
+import 'package:my_life_graph/core/navigation/tab_preview.dart';
+import 'package:my_life_graph/features/planner/domain/planner.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/widgets/app_page.dart';
 import 'package:my_life_graph/core/widgets/app_schedule_day_card.dart';
@@ -26,6 +28,36 @@ import 'support/planner_fixtures.dart';
 import 'support/header_actions.dart';
 
 void main() {
+  testWidgets('Planner return paints this day only and waits for live data before edits', (tester) async {
+    final old = PlannerOverview.fromJson(plannerOverviewEnvelope());
+    var today = DateTime(2026, 7, 21);
+    final preview = TabPreview<PlannerOverview>(() => today)
+      ..remember(old, old.localDate);
+    final pending = Completer<void>();
+    final backend = _PlannerBackend();
+    backend.dio.interceptors.insert(0, InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        await pending.future;
+        handler.next(options);
+      },
+    ));
+    final controller = await _pumpPlanner(tester, backend: backend,
+      settle: false, tabPreview: preview);
+    expect(find.text('This week'), findsOneWidget);
+    expect(controller.state.canMutate, isFalse);
+    expect(tester.widget<TabReadGuard>(find.byType(TabReadGuard)).previewing, isTrue);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(controller.state.canMutate, isTrue);
+    expect(preview.current, same(controller.state.overview));
+    expect(tester.widget<TabReadGuard>(find.byType(TabReadGuard)).previewing, isFalse);
+    today = DateTime(2026, 7, 22);
+    expect(preview.current, isNull);
+  });
+
   testWidgets('failed Planner pull retains overview with visible retry and locked writes', (tester) async {
     // Desktop builds the complete retained overview, so a lazy mobile Sliver
     // does not turn an offscreen section into a harness failure.
@@ -3467,6 +3499,7 @@ Future<void> _exerciseStaleReplacementExactRetryFailure(
 
 Future<PlannerController> _pumpPlanner(
   WidgetTester tester, {
+  TabPreview<PlannerOverview>? tabPreview,
   required _PlannerBackend backend,
   AppSurfaceCapabilities capabilities = const AppSurfaceCapabilities(
     isLocalDemo: false,
@@ -3505,7 +3538,7 @@ Future<PlannerController> _pumpPlanner(
         theme: preview ? AppTheme.dark : null,
         home: preview ? const RepaintBoundary(key: Key('planner-preview'),
           child: MainShell(currentPath: '/planner', child: PlannerPage()))
-          : const Scaffold(body: PlannerPage()),
+          : Scaffold(body: PlannerPage(preview: tabPreview)),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -3522,7 +3555,7 @@ Future<PlannerController> _pumpPlanner(
   }
   // Existing command/outlook cases exercise the Planning view; the reference
   // cases above separately check the default calendar view and its retention.
-  if (!preview && find.text('Planning').evaluate().isNotEmpty) {
+  if (!preview && tabPreview == null && find.text('Planning').evaluate().isNotEmpty) {
     await tester.tap(find.text('Planning'));
     if (settle) { await tester.pumpAndSettle(); } else { await tester.pump(); }
   }

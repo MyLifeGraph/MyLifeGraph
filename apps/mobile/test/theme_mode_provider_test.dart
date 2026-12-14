@@ -7,6 +7,43 @@ import 'package:my_life_graph/core/theme/app_theme_selection_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('warm startup uses Liquid Glass on the first read and on rollback', () async {
+    final store = _ControlledThemeSelectionStore();
+    final startup = StartupTheme(_MemoryThemeSelectionStore(AppThemeId.liquidGlass));
+    await startup.pending;
+    final container = ProviderContainer(overrides: [
+      appThemeSelectionStoreProvider.overrideWithValue(store),
+      appThemeSelectionProvider.overrideWith(
+        () => AppThemeSelectionController(startup: startup),
+      ),
+    ]);
+    addTearDown(container.dispose);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
+    final change = container.read(appThemeSelectionProvider.notifier).select(AppThemeId.light);
+    await Future<void>.delayed(Duration.zero);
+    store.failNext();
+    expect(await change, isFalse);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
+  });
+
+  test('a pending startup read never blocks or replaces a manual selection', () async {
+    final store = _DelayedThemeSelectionStore();
+    final startup = StartupTheme(store);
+    final container = ProviderContainer(overrides: [
+      appThemeSelectionStoreProvider.overrideWithValue(store),
+      appThemeSelectionProvider.overrideWith(
+        () => AppThemeSelectionController(startup: startup),
+      ),
+    ]);
+    addTearDown(container.dispose);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    final changed = container.read(appThemeSelectionProvider.notifier).select(AppThemeId.space);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.space);
+    store.complete(AppThemeId.light);
+    expect(await changed, isTrue);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.space);
+  });
+
   test('restores and persists the selected Space theme', () async {
     final store = _MemoryThemeSelectionStore(AppThemeId.space);
     final container = ProviderContainer(

@@ -9,6 +9,12 @@ Root touch navigation follows the finger through a lazy adjacent-page preview;
 short/cancelled/diagonal gestures return without changing the route. A settled
 page uses the same authenticated route and providers, not a duplicate data model.
 
+On tab re-entry an in-memory preview from the same session and profile day
+may cover the pending read if less than 45 seconds old. It cannot authorize
+actions or replace a failed read. The page still requests fresh data.
+Latest check-in and exam health subscribe in their own sections so independent
+responses leave the task and habit lists intact.
+
 All tasks has compact `Dated` / `Undated` filters, both selected initially.
 They filter the existing Task deadline field, not reservation existence;
 the due-today list and durable Task states are unchanged. Completed/cancelled

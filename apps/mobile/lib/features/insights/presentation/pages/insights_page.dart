@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
@@ -81,7 +82,7 @@ class InsightsPage extends ConsumerWidget {
         ],
         children: failed
             ? [_InsightsLoadError(onRetry: retry)]
-            : const [Center(child: CircularProgressIndicator())],
+            : const [TabProgress()],
       );
     }
 

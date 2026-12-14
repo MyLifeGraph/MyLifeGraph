@@ -10,10 +10,12 @@ import '../../features/auth/presentation/pages/password_recovery_page.dart';
 import '../../features/auth/presentation/pages/pilot_participation_page.dart';
 import '../../features/auth/presentation/pages/pilot_privacy_notice_page.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
+import '../../composition/profile_local_date_providers.dart';
 import '../../features/calendar_integration/presentation/pages/calendar_integration_page.dart';
 import '../../features/coach/presentation/pages/coach_page.dart';
 import '../../features/deadline_plans/domain/deadline_plan.dart';
 import '../../features/deadline_plans/presentation/pages/deadline_plans_page.dart';
+import '../../features/dashboard/domain/entities/dashboard_snapshot.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/focus/domain/focus_session.dart';
 import '../../features/focus/presentation/pages/focus_session_page.dart';
@@ -25,6 +27,7 @@ import '../../features/insights/presentation/pages/insights_page.dart';
 import '../../features/learning/presentation/pages/personal_learning_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/notifications/presentation/pages/notification_settings_page.dart';
+import '../../features/planner/domain/planner.dart';
 import '../../features/planner/presentation/pages/planner_page.dart';
 import '../../features/quick_action/presentation/pages/habit_completion_page.dart';
 import '../../features/quick_action/presentation/pages/habit_management_page.dart';
@@ -39,6 +42,7 @@ import '../../features/shell/presentation/main_shell.dart';
 import '../../features/weekly_review/presentation/pages/weekly_review_page.dart';
 import 'app_routes.dart';
 import 'root_tab_pager.dart';
+import 'tab_preview.dart';
 
 const _postAuthContinuationParameter = 'continue';
 const _postAuthContinuationPaths = <String>{
@@ -212,7 +216,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) =>
-            MainShell(currentPath: state.uri.path, child: child),
+            MainShell(
+              currentPath: state.uri.path,
+              usesRootPager: true,
+              child: child,
+            ),
         routes: [
           GoRoute(
             path: AppRoutes.dashboard,
@@ -418,14 +426,40 @@ Page<void> _rootTabPage(BuildContext context, Ref ref, GoRouterState state) {
   ];
   return MaterialPage<void>(
     key: const ValueKey('root-tabs'),
-    child: RootTabPager(
-      index: paths.indexOf(state.uri.path),
-      count: paths.length,
-      onSettled: (index) => context.go(paths[index]),
-      pageBuilder: (context, index) => pageFor(paths[index]),
-    ),
+    child: Consumer(builder: (context, ref, _) {
+      final tabs = ref.watch(_rootTabs);
+      if (tabs == null) return const SizedBox.shrink();
+      return RootTabPager(
+        key: ValueKey(tabs.owner),
+        index: paths.indexOf(state.uri.path),
+        count: paths.length,
+        onSettled: (index) => context.go(paths[index]),
+        pageBuilder: (context, index) => switch (paths[index]) {
+          AppRoutes.dashboard => tabs.today,
+          AppRoutes.planner => tabs.planner,
+          final path => pageFor(path),
+        },
+      );
+    }),
   );
 }
+
+final _rootTabs = Provider.autoDispose((ref) {
+  // Reuse immutable widget configurations, never Elements or controllers.
+  // PageView still lazily mounts and disposes pages. Session changes discard
+  // the configurations and both read-only previews.
+  final auth = ref.watch(authControllerProvider);
+  final session = auth.asData?.value;
+  if (session == null || session.isDeletionRecovery || session.requiresOnboarding) {
+    return null;
+  }
+  final dates = ref.watch(profileLocalDateSourceProvider);
+  return (
+    owner: (session.profile.id, session.isGuestSession),
+    today: DashboardPage(preview: TabPreview<DashboardSnapshot>(dates.today)),
+    planner: PlannerPage(preview: TabPreview<PlannerOverview>(dates.today)),
+  );
+});
 
 int? _focusMinutes(String? value) {
   if (value == null || !RegExp(r'^\d{1,3}$').hasMatch(value)) return null;

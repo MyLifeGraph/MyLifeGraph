@@ -37,12 +37,14 @@ class TodayOverviewSections extends StatelessWidget {
     required this.canExecute,
     required this.actions,
     this.latestCheckIn,
+    this.latestCheckInSource,
   });
 
   final DashboardSnapshot snapshot;
   final bool canExecute;
   final TodayOverviewActions actions;
   final AsyncValue<DashboardCheckIn?>? latestCheckIn;
+  final ProviderListenable<AsyncValue<DashboardCheckIn?>>? latestCheckInSource;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +53,14 @@ class TodayOverviewSections extends StatelessWidget {
       children: [
         _CheckInStreakCard(
           snapshot: snapshot,
-          latestCheckIn: latestCheckIn,
+          latest: switch (latestCheckInSource) {
+            final source? => Consumer(
+              builder: (_, ref, _) => _LatestCheckInInset(value: ref.watch(source)),
+            ),
+            null => _LatestCheckInInset(
+              value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
+            ),
+          },
           onAddMorning: actions.onAddMorning,
           onAddEvening: actions.onAddEvening,
         ),
@@ -72,13 +81,13 @@ class TodayOverviewSections extends StatelessWidget {
 class _CheckInStreakCard extends StatelessWidget {
   const _CheckInStreakCard({
     required this.snapshot,
-    required this.latestCheckIn,
+    required this.latest,
     required this.onAddMorning,
     required this.onAddEvening,
   });
 
   final DashboardSnapshot snapshot;
-  final AsyncValue<DashboardCheckIn?>? latestCheckIn;
+  final Widget latest;
   final VoidCallback onAddMorning;
   final VoidCallback onAddEvening;
 
@@ -179,9 +188,7 @@ class _CheckInStreakCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          _LatestCheckInInset(
-            value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
-          ),
+          latest,
           const SizedBox(height: AppSpacing.md),
           LayoutBuilder(
             builder: (context, constraints) {

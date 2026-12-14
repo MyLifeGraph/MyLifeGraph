@@ -58,6 +58,33 @@ class AuthRepository {
   Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
 
   AppSession? _cachedSession;
+  Session? _checking;
+  Future<AppSession?>? _pendingCheck;
+
+  // SDK startup and token events can race the initial controller read. Share
+  // only work for the very same SDK session, never a completed authorization.
+  Future<AppSession?> _checkSession(Session session) {
+    if (identical(_checking, session)) return _pendingCheck!;
+    _checking = session;
+    return _pendingCheck = _readAccount(session).whenComplete(() {
+      if (identical(_checking, session)) {
+        _checking = null;
+        _pendingCheck = null;
+      }
+    });
+  }
+
+  Future<AppSession?> _readAccount(Session session) async {
+    final user = session.user;
+    final recovery = await _pendingDeletionRecovery(user);
+    if (!identical(_client.auth.currentSession, session)) return null;
+    final result = recovery != null
+        ? AppSession.deletionRecovery(_deletionRecoveryProfile(user), recovery)
+        : AppSession.authenticated(await _resolveAuthenticatedProfile(user));
+    if (!identical(_client.auth.currentSession, session)) return null;
+    _cachedSession = result;
+    return result;
+  }
 
   Future<AppSession?> currentSession() async {
     // Supabase restores the persisted session before its background refresh
@@ -67,29 +94,8 @@ class AuthRepository {
     if (!_useMockData && (_client.auth.currentSession?.isExpired ?? false)) {
       await _client.auth.refreshSession();
     }
-    final user = _client.auth.currentUser;
-    if (user != null) {
-      final deletionRecovery = await _pendingDeletionRecovery(user);
-      if (deletionRecovery != null) {
-        if (_client.auth.currentUser?.id != user.id) {
-          _cachedSession = null;
-          return null;
-        }
-        final session = AppSession.deletionRecovery(
-          _deletionRecoveryProfile(user),
-          deletionRecovery,
-        );
-        _cachedSession = session;
-        return session;
-      }
-      final profile = await _resolveAuthenticatedProfile(user);
-      if (_client.auth.currentUser?.id != user.id) {
-        _cachedSession = null;
-        return null;
-      }
-      _cachedSession = AppSession.authenticated(profile);
-      return _cachedSession;
-    }
+    final active = _client.auth.currentSession;
+    if (active != null) return _checkSession(active);
 
     if (_isHostedEnvironment) {
       await _clearGuestActiveFlag();
@@ -135,25 +141,18 @@ class AuthRepository {
     if (user == null) {
       throw const AuthException('Login did not return a user session.');
     }
-    final deletionRecovery = await _pendingDeletionRecovery(user);
-    if (deletionRecovery != null) {
-      if (_client.auth.currentUser?.id != user.id) {
-        throw const AuthException('Account session changed during sign-in.');
-      }
-      final session = AppSession.deletionRecovery(
-        _deletionRecoveryProfile(user),
-        deletionRecovery,
-      );
-      _cachedSession = session;
-      return session;
-    }
-    final profile = await _resolveAuthenticatedProfile(user);
-    if (_client.auth.currentUser?.id != user.id) {
+    final active = _client.auth.currentSession;
+    if (active == null || active.user.id != user.id) {
       throw const AuthException('Account session changed during sign-in.');
     }
-    await _clearGuestActiveFlag();
-    final session = AppSession.authenticated(profile);
-    _cachedSession = session;
+    final session = await _checkSession(active);
+    if (session == null) {
+      throw const AuthException('Account session changed during sign-in.');
+    }
+    if (!session.isDeletionRecovery) await _clearGuestActiveFlag();
+    if (!identical(_client.auth.currentSession, active)) {
+      throw const AuthException('Account session changed during sign-in.');
+    }
     return session;
   }
 
@@ -422,7 +421,9 @@ class AuthRepository {
 
   Future<void> _clearGuestActiveFlag() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_Prefs.guestActive, false);
+    if (prefs.get(_Prefs.guestActive) != false) {
+      await prefs.setBool(_Prefs.guestActive, false);
+    }
   }
 
   Future<AccountDeletionRecovery?> _pendingDeletionRecovery(User user) async {

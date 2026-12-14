@@ -227,6 +227,8 @@ motion removes the slide; auxiliary push/back navigation is unchanged.
 A distant button selection uses one slide between its two endpoints. It
 does not preview unselected tabs. The latest destination wins if another
 button interrupts that slide. A finger drag still reveals the real neighbour.
+The shared pager uses the state motion token for button slides. Dragging
+updates visibility without reinstalling a route transition theme.
 The pager exposes the unchanged shared theme backdrop during dragging, animated
 tab changes and settlement. PageView separates/clips neighbouring content; no
 moving-only solid background may obscure Liquid Glass lighting.

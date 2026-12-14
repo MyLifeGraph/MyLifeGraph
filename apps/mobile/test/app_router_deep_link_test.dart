@@ -139,6 +139,25 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path, AppRoutes.calendarIntegration);
   });
 
+  testWidgets('startup hides both sign-in and private tabs until verified',
+      (tester) async {
+    final pending = Completer<AppSession?>();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        appConfigProvider.overrideWithValue(_testConfig),
+        authRepositoryProvider.overrideWithValue(_DelayedAuthRepository(pending.future)),
+      ],
+      child: const PersonalOptimizationApp(),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Sign in with Google'), findsNothing);
+    expect(find.text('Today'), findsNothing);
+    pending.complete(null);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
+  });
+
   testWidgets('deep link survives asynchronous guest session restoration',
       (tester) async {
     final restoredSession = Completer<AppSession?>();
