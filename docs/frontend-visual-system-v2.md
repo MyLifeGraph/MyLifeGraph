@@ -936,6 +936,9 @@ includes:
 
 The tracked component-reference suite includes frozen Space goldens at
 390×844 and 1280×960; the existing Dark/Light goldens remain unchanged.
+Windows Flutter tests compare against separate pixel-exact references in
+`apps/mobile/test/goldens/windows` for platform font rasterization. Linux CI
+continues to compare against the original images. Review both sets on UI changes.
 Baseline screenshots from the pre-V2 build and generated review screenshots
 belong under ignored `.tools/visual-baseline/` and `.tools/visual-review/`.
 They are local review artifacts, not participant evidence and not substitutes

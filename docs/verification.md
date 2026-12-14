@@ -31,6 +31,17 @@ Local migration tests never substitute for inspecting the actual Cloud project.
 
 ## Current Verified Baseline
 
+### Local release cleanup and app Return — 2026-12-14
+
+Over `d551a3e2`, the Windows retention fixtures passed 41 tests. All six
+Windows component references matched the previous failure captures byte for
+byte. The separate comparison run passed all ten visual system tests with
+no tolerance change. Linux reference files are unchanged. The local stack
+supervisor fixture passed with Linux setsid under WSL. Git Bash alone lacks
+setsid and resolves python3 to a Windows Store alias on this machine.
+Use Linux CI for the complete source and backend gates. Device transition
+timing and OEM foreground behavior require separate installed-device testing.
+
 ### Local startup and tab navigation — 2026-12-14
 
 Working copy over `dddd742e` passed Flutter analysis and 287 targeted
@@ -6767,7 +6778,7 @@ Use the lowest level that covers the complete change.
 | Docs | `npm run verify:docs` | Documentation tests, links, routes, current versions, owner coverage, current claims, and docs-impact rules. | No |
 | Visual | `npm run verify:visual` | Frontend visual-system tests and source contract. | No |
 | Source | `npm run verify:source` | Shared documentation, visual, shell, deployment, and source contract checks used locally and by CI. | No |
-| Release retention tests | `npm run verify:release-cleanup` | Isolated dry-run, deletion, protection, failure, drift and repetition fixtures; no real GitHub publication or service changes. | Deletes only disposable fixture outputs. |
+| Release retention tests | `npm run verify:release-cleanup` | Isolated release and build cleanup fixtures cover publication failure, drift, links, tracked outputs, Gradle protection and repeat runs. No real GitHub publication or service changes. | Deletes only disposable fixture outputs. |
 | Affected | `npm run verify:affected -- --base-ref <task-base-ref>` | Classifies every task path and runs the required gates. | Depends on selected gates; never grants reset authority. |
 | Fast | `FLUTTER_BIN="${FLUTTER_BIN:-flutter}" npm run verify:fast` | Docs/visual/source checks, complete Flutter analysis/tests, complete FastAPI checks, and diff hygiene. | No |
 | Flutter | `npm run verify:flutter` | Flutter dependency resolution, analysis, and the complete Flutter suite. | No |

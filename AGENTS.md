@@ -286,7 +286,12 @@ uploaded asset identities and SHA-256 of downloaded bytes before cleanup.
 Unavailable GitHub verification stops cleanup; it never waives release gates.
 
 Only the marked `.tools/release-artifacts` store and exact allowlisted output
-files are eligible. Keep the oldest and newest verified published output per
+files are eligible. Run the finalizer after local builds/tests exit. Its
+automatic build cleanup covers only Git-ignored compiler outputs listed in
+`buildOutputs` in `scripts/local_release_retention.mjs`. Preserve the entire
+Gradle cache, screenshots and unregistered APKs outside those exact debug
+paths. Report removedBuildBytes separately from release bytes.
+Keep the oldest and newest verified published output per
 supported platform/variant, plus all protected outputs. Independent cleanup is
 dry-run first, then apply its exact content-bound confirmation with fresh checks.
 Protect unpublished/unknown files, originals, repositories, user data, backups,

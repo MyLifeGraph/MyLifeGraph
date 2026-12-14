@@ -26,10 +26,11 @@ class BlockReturnDelay {
         return true
     }
 
-    fun exitViaHome(now: Long, navigateHome: () -> Boolean, returnToApp: () -> Unit): Boolean {
-        if (target == null || remaining(now) > 0 || !navigateHome()) return false
+    fun requestReturn(now: Long, openApp: () -> Boolean, fallbackHome: () -> Boolean, accepted: () -> Unit): Boolean {
+        if (target == null || remaining(now) > 0) return false
+        if (!openApp() && !fallbackHome()) return false
         if (!complete(now)) return false
-        returnToApp()
+        accepted()
         return true
     }
 
@@ -39,7 +40,7 @@ class BlockReturnDelay {
         target != null && sourceStillBlocked && (foregroundBlocked || homeOrOwn)
 }
 
-/** A requested Home transition is not a confirmed foreground change. */
+/** A launch request is not a confirmed foreground change. */
 class BlockingReturnNavigation {
     enum class Destination { WAIT, HOME, OWN, OTHER }
     var source: String? = null

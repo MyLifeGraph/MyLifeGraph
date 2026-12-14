@@ -80,6 +80,8 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         // Queued origin events must not resurrect a completed return attempt.
         if (event.eventTime < returnNavigationAt) return
         val foregroundPackage = event.packageName?.toString()
+        if (FocusProtectionDecision.keepBlockDuringCapture(blockScreen != null,
+                foregroundPackage, event.className)) return
         // Opening our bounded address-bar editor may emit an IME event before
         // its window metadata is available. It is not an application switch.
         if (neutralBrowser != null && getSystemService(android.view.inputmethod.InputMethodManager::class.java)
@@ -158,11 +160,6 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             if (destination == BlockingReturnNavigation.Destination.WAIT) return
             returnNavigation.clear()
             hideOverlay()
-            if (destination == BlockingReturnNavigation.Destination.HOME) {
-                handler.postDelayed({
-                    if (lastForegroundPackage in homePackages) launchMyLifeGraph()
-                }, 250)
-            }
             if (destination != BlockingReturnNavigation.Destination.OTHER) return
         }
         val foregroundBlocked = manager.shouldBlock(lastForegroundPackage)
@@ -303,40 +300,38 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun returnToMyLifeGraph() {
-        // An accepted global action is asynchronous. Keep the screen until an
+        // An accepted launch is asynchronous. Keep the screen until an
         // actual safe destination is observed, with the enabled button retryable.
         val source = returnNavigation.source ?: returnDelay.target ?: return
         if (returnNavigation.source != null) {
-            performGlobalAction(GLOBAL_ACTION_HOME)
+            if (!openMainActivity()) fallbackHome()
             return
         }
-        returnDelay.exitViaHome(SystemClock.elapsedRealtime(), {
-            // Put the denied app behind Home before removing its blocking screen.
-            returnNavigationAt = SystemClock.uptimeMillis()
-            val homeAccepted = performGlobalAction(GLOBAL_ACTION_HOME) || runCatching {
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.isSuccess
-            homeAccepted
-        }, {
+        val requestedAt = SystemClock.uptimeMillis()
+        returnDelay.requestReturn(SystemClock.elapsedRealtime(), ::openMainActivity, ::fallbackHome) {
+            returnNavigationAt = requestedAt
             // No lease, Strict setting or rule is released by this navigation.
             lastForegroundObservedAt = System.currentTimeMillis()
             returnNavigation.begin(source)
-            refreshOverlay()
-        })
+            // Home may already be behind the overlay. Wait for a fresh event
+            // or onAppResumed instead of acting on stale foreground state.
+            if (lastForegroundPackage == packageName) refreshOverlay()
+        }
     }
 
-    private fun launchMyLifeGraph() {
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-        val opened = launch != null && runCatching {
-            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+    private fun openMainActivity(): Boolean = runCatching {
+        startActivity(Intent.makeMainActivity(android.content.ComponentName(this, MainActivity::class.java))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }.isSuccess
+
+    private fun fallbackHome(): Boolean =
+        performGlobalAction(GLOBAL_ACTION_HOME) || runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess
-        if (!opened) {
-            runCatching {
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-        }
+
+    private fun launchMyLifeGraph() {
+        if (!openMainActivity()) fallbackHome()
     }
 
     private fun updateRemainingTime() {
@@ -427,6 +422,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         val config = FocusProtectionStore(applicationContext).readConfiguration()
         if (!config.enabled || !config.blockSelectedApps) return false
         val observed = runCatching { plans.foregroundObservation() }.getOrNull() ?: return false
+        if (FocusProtectionDecision.keepBlockDuringCapture(blockScreen != null, observed.first, null)) return false
         val recovered = FocusProtectionDecision.recoverForeground(lastForegroundPackage,
             lastForegroundObservedAt, observed.first, observed.second, packageName)
         if (recovered == lastForegroundPackage) return false

@@ -296,6 +296,10 @@ or browser host nor advance its observation timestamp. System UI keeps its
 existing safety/shade behavior; application windows and unavailable/unknown
 metadata retain normal app-change handling. Up to thirty-two transient window
 IDs are kept process-locally for removal events; application reuse clears an ID.
+While the app block screen is visible, Samsung Smart Capture window and
+usage-recovery events and System UI screenshot classes preserve the current
+screen and deadline. Notification shade and phone transitions retain their
+existing handling. Unknown OEM screenshot events need device verification.
 The existing Accessibility capability enables interactive-window metadata, but
 this path never queries roots, sources, titles, text or other screen contents.
 No package-specific AppBlock exemption, permission request, upload or usage
@@ -551,8 +555,8 @@ switching between blocked targets/redraws does not restart or extend the wait.
 The fill progresses left-to-right, snaps to ready at expiry and respects Android
 animation settings. Progress ticks at 100ms; rule/expiry checks are bounded to
 one second. Return rechecks the deadline in the service, consumes the attempt,
-removes the overlay synchronously and opens MyLifeGraph (Home fallback on launch
-failure). No target exception, Focus completion or Strict change occurs.
+opens MyLifeGraph directly and retains the overlay until a safe foreground
+transition (Home fallback on launch failure). No target exception, Focus completion or Strict change occurs.
 Master-off/source expiry clears the screen; phone, alarms, Settings and other
 unblocked apps remain safe exits. System UI may hide the overlay without
 resetting the deadline. Home is never globally blocked without a pending attempt.
@@ -598,8 +602,9 @@ retain the offline page/Home route and do not claim a rewritten tab.
 Real return to MyLifeGraph clears the duplicate-launch guard so a new denied
 browser entry is checked again. Whole-browser app rules still take precedence.
 No VPN/DNS filtering or temporary domain permission is introduced.
-App overlay Return waits for its existing monotonic delay, requests Home before
-dismissing, then opens MyLifeGraph after a confirmed Home foreground event.
+App overlay Return waits for its existing monotonic delay and launches the
+single-top MainActivity directly. A real resume confirms return. Home is a
+fallback if launch fails. No delayed relaunch can steal focus from a later app.
 Queued origin events cannot start another attempt during that transition;
 the existing Return button stays retryable. Other foreground apps are immediately
 checked against their own rules. Failed Home navigation retains the attempt

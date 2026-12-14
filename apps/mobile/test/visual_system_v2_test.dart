@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -282,7 +284,8 @@ void main() {
           await expectLater(
             find.byKey(const ValueKey('visual-reference')),
             matchesGoldenFile(
-              'goldens/visual-system-${entry.key}-${viewport.key}.png',
+              'goldens/${Platform.isWindows ? 'windows/' : ''}'
+              'visual-system-${entry.key}-${viewport.key}.png',
             ),
           );
         },

@@ -109,6 +109,13 @@ object FocusProtectionDecision {
     fun ignoreOverlayWindow(eventPackage: String?, overlayWindow: Boolean): Boolean =
         overlayWindow && eventPackage != "com.android.systemui"
 
+    // Capture helpers can report application windows before Android publishes
+    // their window type. Only preserve an existing app-blocking attempt.
+    fun keepBlockDuringCapture(blockVisible: Boolean, pkg: String?, windowClass: CharSequence?): Boolean =
+        blockVisible && (pkg == "com.samsung.android.app.smartcapture" ||
+            (pkg == "com.android.systemui" &&
+                windowClass?.contains("screenshot", ignoreCase = true) == true))
+
     /** Recover only newer resumed-activity evidence; transient/own windows stay safe. */
     fun recoverForeground(current: String?, observedAt: Long, candidate: String?,
                           candidateAt: Long, ownPackage: String): String? =
