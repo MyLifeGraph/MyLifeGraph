@@ -4,6 +4,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BlockingForeignWindowTest {
+    @Test fun screenshotWindowsAndUsageRecoveryKeepTheSameAttempt() {
+        val samsung = "com.samsung.android.app.smartcapture"
+        val system = "com.android.systemui"
+        val delay = BlockReturnDelay()
+        for (seconds in listOf(5, 10)) {
+            assertTrue(delay.begin("game", seconds, 0))
+            for ((pkg, type) in listOf(samsung to "android.widget.FrameLayout",
+                samsung to null, system to "com.android.systemui.screenshot.ScreenshotView")) {
+                if (!FocusProtectionDecision.keepBlockDuringCapture(delay.target != null, pkg, type)) {
+                    // A normal foreground exit would clear the attempt and start a new one.
+                    delay.clear()
+                    delay.begin("game", seconds, 3000)
+                }
+                assertEquals(seconds * 1000L - 3200, delay.remaining(3200))
+                assertFalse(FocusProtectionDecision.keepBlockDuringCapture(false, pkg, type))
+            }
+            assertTrue(delay.complete(seconds * 1000L))
+        }
+        assertFalse(FocusProtectionDecision.keepBlockDuringCapture(true, system, "NotificationShade"))
+        assertFalse(FocusProtectionDecision.keepBlockDuringCapture(true, "gallery", "ScreenshotViewer"))
+        assertFalse(FocusProtectionDecision.keepBlockDuringCapture(true, "com.android.dialer", null))
+    }
+
     @Test fun removalEventsRetainOnlyPreviouslyConfirmedOverlayIds() {
         val windows = BlockingTransientWindows()
         assertFalse(windows.observe(5, BlockingWindowKind.UNKNOWN))

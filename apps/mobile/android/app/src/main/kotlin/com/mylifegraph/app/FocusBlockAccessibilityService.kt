@@ -80,6 +80,8 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         // Queued origin events must not resurrect a completed return attempt.
         if (event.eventTime < returnNavigationAt) return
         val foregroundPackage = event.packageName?.toString()
+        if (FocusProtectionDecision.keepBlockDuringCapture(blockScreen != null,
+                foregroundPackage, event.className)) return
         // Opening our bounded address-bar editor may emit an IME event before
         // its window metadata is available. It is not an application switch.
         if (neutralBrowser != null && getSystemService(android.view.inputmethod.InputMethodManager::class.java)
@@ -420,6 +422,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         val config = FocusProtectionStore(applicationContext).readConfiguration()
         if (!config.enabled || !config.blockSelectedApps) return false
         val observed = runCatching { plans.foregroundObservation() }.getOrNull() ?: return false
+        if (FocusProtectionDecision.keepBlockDuringCapture(blockScreen != null, observed.first, null)) return false
         val recovered = FocusProtectionDecision.recoverForeground(lastForegroundPackage,
             lastForegroundObservedAt, observed.first, observed.second, packageName)
         if (recovered == lastForegroundPackage) return false

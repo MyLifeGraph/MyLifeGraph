@@ -296,6 +296,10 @@ or browser host nor advance its observation timestamp. System UI keeps its
 existing safety/shade behavior; application windows and unavailable/unknown
 metadata retain normal app-change handling. Up to thirty-two transient window
 IDs are kept process-locally for removal events; application reuse clears an ID.
+While the app block screen is visible, Samsung Smart Capture window and
+usage-recovery events and System UI screenshot classes preserve the current
+screen and deadline. Notification shade and phone transitions retain their
+existing handling. Unknown OEM screenshot events need device verification.
 The existing Accessibility capability enables interactive-window metadata, but
 this path never queries roots, sources, titles, text or other screen contents.
 No package-specific AppBlock exemption, permission request, upload or usage

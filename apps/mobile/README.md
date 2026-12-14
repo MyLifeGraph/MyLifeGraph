@@ -100,6 +100,8 @@ Package/window changes and unsupported actions stop that operation; whole-browse
 rules keep priority. App Return opens MyLifeGraph directly (Home on launch failure) and
 does not release Strict, a Focus lease or any blocking rule. See Focus Protection
 for consent, API/browser support and physical-device verification limits.
+Recognized Samsung Smart Capture and System UI screenshot events keep the
+visible app block and its existing countdown in place.
 
 Check-in-only Insights supports per-pair exploratory/consistent associations
 without Focus sessions. Computable rated-Focus comparisons take precedence
