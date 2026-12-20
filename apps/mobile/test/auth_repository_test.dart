@@ -91,6 +91,28 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('only the exact pilot alias can use its own web challenge', () {
+    const team = 'https://my-life-graph-my-life-graph-s-projects.vercel.app';
+    const short = 'https://my-life-graph.vercel.app';
+    final challenge = Uri.parse('$team/turnstile.html');
+    for (final origin in [team, short]) {
+      final result = webCaptchaUrl(challenge, origin);
+      expect(result.toString(), '$origin/turnstile.html');
+      expect(webOAuthRedirectTo(Uri.parse('$origin/auth')), '$origin/');
+    }
+    for (final origin in [
+      'http://my-life-graph.vercel.app',
+      '$short.evil.example',
+      '$short:8443',
+      'https://my-life-graph-legacy.vercel.app',
+      'https://another-preview.vercel.app',
+    ]) {
+      expect(webCaptchaUrl(challenge, origin).origin, isNot(origin));
+    }
+    final staging = Uri.parse('https://staging.example.test/turnstile.html');
+    expect(webCaptchaUrl(staging, short), staging);
+  });
+
   group('webOAuthRedirectTo', () {
     test('uses a hosted web origin with a trailing slash', () {
       final redirectTo = webOAuthRedirectTo(

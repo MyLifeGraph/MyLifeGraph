@@ -38,6 +38,11 @@ fail-closed boundaries. `hosted-database-contract-v1` binds readiness/promotion
 to the ordered migration-prefix head/count/digest and installed deletion guards.
 Local migration tests never substitute for inspecting the actual Cloud project.
 
+For a pilot alias change, test the team and short origins separately. Check the
+same web bundle, OAuth return origin, Turnstile popup, native callback and API
+preflights. Reject the guest archive and unrelated origins. A provider redirect
+or loaded challenge alone does not demonstrate a completed login.
+
 ## Current Verified Baseline
 
 ### Ops release path and VPS storage — 2026-12-20

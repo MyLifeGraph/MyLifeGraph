@@ -18,6 +18,17 @@ class AuthCaptchaException implements Exception {
   String toString() => message;
 }
 
+/// Keep the challenge on the current origin only for the two pilot aliases.
+/// Other environments retain the configured URL and the web origin check.
+Uri webCaptchaUrl(Uri configured, String browserOrigin) {
+  const team = 'https://my-life-graph-my-life-graph-s-projects.vercel.app';
+  const short = 'https://my-life-graph.vercel.app';
+  if (configured.origin == team && browserOrigin == short) {
+    return configured.replace(host: Uri.parse(short).host);
+  }
+  return configured;
+}
+
 String? validateAuthCaptchaToken({
   required bool requiredForEnvironment,
   String? token,

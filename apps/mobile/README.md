@@ -730,7 +730,10 @@ Settings. The existing page allows leaving without acceptance; `Save
 confirmation` still requires a deliberate checkbox and authenticated write. Hosted
 email sign-in/signup/reset/resend acquire a fresh, one-use Cloudflare Turnstile
 token from the exact public origin and pass it only to the matching Supabase
-operation. Guest mode is unavailable in hosted builds. No separate remote
+operation. The web client also accepts the exact short pilot alias when the
+configured origin is the production team URL. Its popup and Google return stay
+on the initiating origin. Android keeps the configured WebView URL and native
+callback. Guest mode is unavailable in hosted builds. No separate remote
 real-data project, Turnstile widget, or remote acceptance state is implied by
 this source.
 
