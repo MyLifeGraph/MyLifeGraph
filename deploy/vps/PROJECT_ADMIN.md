@@ -1,5 +1,11 @@
 # MyLifeGraph project maintainer
 
+On the existing pilot host use [Direct transfer](#direct-transfer) for every
+routine release. Use `ssh -l ops mylifegraph` for operations and checks.
+The personal role below documents installation and recovery capabilities.
+Keep its account, keys, work and volumes intact and its Docker daemon disabled.
+Do not run the installation or development steps during releases.
+
 This role lets Matthias maintain the project and edit/test its code on the VPS
 without the `ops` password. It is prepared separately from SSH enrollment and
 requires one initial, reviewed installation by `ops`. Current installation and
@@ -67,6 +73,13 @@ is performed by the role installation.
 
 ## Working checkout and development
 
+This development environment is parked. Only follow the development instructions
+below for a separately authorized reactivation. The normal pilot release runs
+from the workstation through `ssh -l ops mylifegraph` and the installed
+project helper. It needs no development clone, tools or Docker daemon in a
+personal home. Never use a mutable checkout as the live service directory.
+Keep existing local changes, linked worktrees, backups and volumes protected.
+
 After installation, the editable checkout is `~/MyLifeGraph`. A new checkout
 starts on the prepared source bundle's working branch; the origin points to
 `https://github.com/MyLifeGraph/MyLifeGraph.git`. No GitHub or provider credentials
@@ -131,6 +144,8 @@ for the DNS/key prerequisites and separate Vercel/browser acceptance.
 
 ## Day-to-day project operations
 
+Run these examples from the verified `ops` session on `openclaw-01`.
+
 ```bash
 sudo /usr/local/sbin/mylifegraph-project status
 sudo /usr/local/sbin/mylifegraph-project check
@@ -163,22 +178,76 @@ UID/socket bindings and provider compatibility. Do not put production settings
 or keys into the development checkout. Environment-file editing does not permit
 editing service definitions or executing a root editor.
 
-## Release preparation and deployment
+## Direct transfer
 
-Build a reviewed annotated RC source bundle using the existing
-[release procedure](README.md#build-and-release-flow). These commands run in the
-folder containing its two files; substitute the exact tag and computed hashes:
+Use Linux or WSL with Python 3.12+, authenticated Git and GitHub CLI access
+and an existing verified SSH alias `mylifegraph`. The client explicitly selects
+`ops` and uses the installed project commands plus read-only health and file
+digest checks. Each remote command verifies the effective user and short hostname
+before execution. Both must match `ops` on `openclaw-01`. Stop on any mismatch.
+Use a private workstation directory for the pair. Keep clones, downloads,
+client artifacts and build caches out of both VPS login homes. The planner,
+transfer and standalone bundler refuse the parked Matthias workspace.
+Under WSL without a Linux SSH config it selects the existing
+Windows OpenSSH and GitHub CLI programs if installed. It never falls back
+after a failed login. No change to SSH configuration, accounts or keys is required. Refresh and
+review `origin/main` and the annotated RC tags first. Run on the workstation:
 
 ```bash
-release_tag=v0.1.0-pilot.1-rc.5  # Replace with the exact reviewed tag.
-archive="mylifegraph-${release_tag}.tar.gz"
-manifest="mylifegraph-${release_tag}.source.json"
-archive_sha=$(sha256sum "$archive" | cut -d ' ' -f 1)
-manifest_sha=$(sha256sum "$manifest" | cut -d ' ' -f 1)
-sudo /usr/local/sbin/mylifegraph-project upload "$release_tag" archive "$archive_sha" < "$archive"
-sudo /usr/local/sbin/mylifegraph-project upload "$release_tag" manifest "$manifest_sha" < "$manifest"
-sudo /usr/local/sbin/mylifegraph-project prepare "$release_tag"
-sudo /usr/local/sbin/mylifegraph-project promote "$release_tag"
+python3 -IB scripts/vps_plan.py --tag "$release_tag"
+```
+
+This makes read-only GitHub and SSH queries. It checks protected Main, tag
+identities and ancestry, CI and the live project check. It compares Git paths,
+content and executable bits for the tagged runtime inventory against the
+actual healthy API commit. Uncommitted files are excluded. Only known legacy
+ancestors can omit the inventory. Review both the inventory and the planner
+when runtime inputs change. A successful scheduled run is sufficient to
+record an unchanged backend. A build also requires successful full manual CI.
+
+- `unchanged`: record the real API tag/SHA and CI run. Stop the VPS procedure
+  before creating a pair, uploading, preparing, promoting or retiring anything.
+- Any error or drift: stop and investigate. Do not treat it as an empty diff.
+- `build_required`: review the changes. Use a clean checkout of that tag and
+  a private output directory outside the repository on a POSIX filesystem.
+  The first transfer command repeats the plan and prints a confirmation only
+  if a pair is needed. It never uploads.
+
+```bash
+python3 -IB scripts/vps_transfer.py --tag "$release_tag" --directory "$bundle_dir"
+python3 -IB scripts/vps_transfer.py --tag "$release_tag" --directory "$bundle_dir" --confirm "$confirmation"
+```
+
+Only run the second command with explicit release authorization. It rechecks
+the plan and independently reproduces the archive digest from the published
+tag via `scripts/vps_recovery_proof.py --tag`. The two streams are sent to the
+fixed project uploader with strict host-key checks. The archive (128 MiB max)
+comes first, then the manifest (256 KiB max). Require two exact SHA-256
+receipts. If interrupted, retain both files and rerun the same preview.
+An identical upload is safe to repeat and cannot replace a different pair.
+Do not delete an original or promote on partial success. After both receipts,
+use the existing independent approval, prepare, promote and check steps.
+
+## Release preparation and deployment
+
+After both verified receipts and independent artifact verification, run the
+following **separately** on the workstation under the normal
+[release procedure](README.md#build-and-release-flow). Check the tag and both
+identities against the reviewed transfer. Both phases recheck the change
+decision, confirmation, GitHub archive hash, uploaded file digests and live
+baseline. They use the existing pair without rebuilding it. Stop on drift,
+failure or loss of the SSH connection and inspect the server before retrying.
+The standalone planner also accepts `--require-change` for read-only checks
+(exit 3 for no change, zero for a verified change, other errors stop work).
+
+```bash
+python3 -IB scripts/vps_transfer.py --tag "$release_tag" --directory "$bundle_dir" --confirm "$confirmation" --phase prepare
+```
+
+After all pre-promotion checks and authorization:
+
+```bash
+python3 -IB scripts/vps_transfer.py --tag "$release_tag" --directory "$bundle_dir" --confirm "$confirmation" --phase promote
 ```
 
 Select the actual reviewed tag before execution. Uploads read stdin,

@@ -11,6 +11,18 @@ import { fileURLToPath } from 'node:url';
 import { assetDownloadTimeoutMs, GitHubPublicationProof, LocalReleaseStore, REPOSITORY, cli } from './local_release_retention.mjs';
 import { setImmediate as flush } from 'node:timers/promises';
 
+import { checkBuildLocation, withBuildLock } from './local_build_storage.mjs';
+
+test('parked VPS home cannot acquire a build lock or initialize a release store', () => {
+  const home = path.resolve('/home/mylifegraph-matthias');
+  const checkout = path.join(home, 'MyLifeGraph');
+  assert.throws(() => checkBuildLocation(home), /workspace is parked/);
+  assert.throws(() => new LocalReleaseStore(checkout).initialize(), /workspace is parked/);
+  assert.throws(() => withBuildLock(checkout, '.test-lock', () => assert.fail()),
+    /workspace is parked/);
+  assert.doesNotThrow(() => checkBuildLocation(home + '-other'));
+});
+
 const SHA = 'a'.repeat(40);
 const CERT = '9c06793b9a5841527fd43289c338d6f23cfcc60eb471cc7fcb189a12c24de691';
 const digest = value => createHash('sha256').update(value).digest('hex');

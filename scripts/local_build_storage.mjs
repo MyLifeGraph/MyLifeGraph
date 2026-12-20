@@ -1,10 +1,18 @@
 // Maintenance of reproducible local test outputs only. Release storage is separate.
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, unlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const project = fileURLToPath(new URL('../', import.meta.url));
+
+export function checkBuildLocation(...paths) {
+  const parked = resolve('/home/mylifegraph-matthias') + sep;
+  if ([homedir(), ...paths].some(dir => (resolve(dir) + sep).startsWith(parked))) {
+    throw new Error('Matthias VPS workspace is parked. Use the laptop or development VM.');
+  }
+}
 
 export function localDirectory(root, ...parts) {
   let dir = root;
@@ -51,6 +59,7 @@ export function fileDigest(path, algorithm = 'sha256') {
 }
 
 export function withBuildLock(root, name, action) {
+  checkBuildLocation(root);
   const file = join(root, name);
   const fd = openSync(file, 'wx');
   try {

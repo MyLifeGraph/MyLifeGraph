@@ -52,8 +52,15 @@ RC4-Anwendungsrevision.
 
 Das [Projektbetreuer-Paket](../deploy/vps/PROJECT_ADMIN.md) wurde durch `ops`
 installiert; siehe [Installationsnachweis](verification.md#matthias-project-maintainer-installed-2026-09-07).
-Matthias kann jetzt selbst am Server entwickeln, konfigurieren und deployen.
-Den Rechte-Installer nicht erneut ausführen. Nach neuer SSH-Anmeldung zuerst:
+Für reguläre Releases gilt der [direkte Ablauf](../deploy/vps/PROJECT_ADMIN.md#direct-transfer)
+vom Arbeitsplatz mit dem geprüften GitHub-Main-Stand über `ssh -l ops mylifegraph`.
+Bei identischen Backend-Eingaben bleiben Live- und Rückfallversion unverändert.
+Alle regulären VPS-Schritte laufen über `ops` auf `openclaw-01`. Bei einem
+Anmelde- oder Hostfehler abbrechen. Das Matthias-Konto bleibt erhalten,
+sein Docker-Dienst bleibt deaktiviert. Keine Builds, Kopien, Downloads oder
+Release-Bereinigungen in diesem Home starten. Den Rechte-Installer nicht
+erneut ausführen. Die folgenden Entwicklungsschritte gelten nur für eine
+gesondert beauftragte Wiederinbetriebnahme.
 
 ```bash
 source ~/.config/mylifegraph/development.env

@@ -8,6 +8,11 @@ requires the exact `MyLifeGraph/MyLifeGraph` origin. It never scans arbitrary
 build directories, user folders or deployed releases. The same tool works on
 the Windows laptop and Linux development VM; no background sweeper is installed.
 
+The production VPS is excluded. Its parked Matthias checkout is a recovery
+copy. Leave the existing store untouched. Do not initialize, stage, download
+or finalize a client release there. Use the [ops workflow](../deploy/vps/PROJECT_ADMIN.md#direct-transfer)
+for the server bundle only.
+
 The current reviewed output format is **Android / signed-pilot**. Other
 platforms/variants remain untouched until their real publication format has a
 reviewed allowlist and tests. Production web/server deployments, SDK caches,
@@ -52,7 +57,7 @@ GitHub Release; this is not a backup strategy.
 2. Optionally register that known output using `release:stage-local`. It remains
    protected until a real non-draft GitHub Release is published. An Actions
    upload alone is a held candidate and does not count as publication.
-3. After authorized GitHub publication, the publishing host and each laptop/VM
+3. After authorized GitHub publication, the publishing host and each laptop or development VM
    with registered release copies **must** run `release:finalize-local` for the
    published output. It registers the bundle, verifies publication, prints the
    dry-run and applies that exact plan with fresh checks. A nonzero exit means

@@ -893,7 +893,18 @@ that do not yet exist:
    head/count/digest, intended toolchain/lock identities, target project/API
    identifiers, and the source-gate results. It does not claim artifact hashes
    or deployment ids yet.
-3. Build the VPS release, signed APK, SBOM, and analysis image exactly once
+3. For an existing pilot first follow the [VPS decision](../deploy/vps/PROJECT_ADMIN.md#direct-transfer).
+   Run all VPS steps from the workstation through `ssh -l ops mylifegraph`.
+   A failed ops or host check has no fallback. Keep personal Docker disabled
+   and personal workspaces out of the workflow. Use managed incoming storage
+   for the verified pair and keep client artifacts off the VPS.
+   When the verified backend inputs match, retain the installed API and image
+   with their original tag, SHA and digest. Record both identities and the CI
+   proof in the handoff. Omit only their build and promotion in steps 3–6.
+   Never relabel a previous artifact as built from a new commit. If a final
+   attestation requires one SHA for every artifact, review that requirement
+   separately before final acceptance. An error stops routine deployment.
+   Otherwise build the VPS release, signed APK, SBOM, and analysis image exactly once
    from that RC. Select the already verified SHA-identical Vercel deployment,
    or rebuild the exact same protected-`main` SHA, and record its immutable
    deployment id alongside the artifact hashes, image digest, APK version/
@@ -951,7 +962,7 @@ required. Domain, provider login, exact release/image, sudo delegation, and
 public application startup remain separate operations. This is prepared source,
 not evidence of installation or enforced limits on the VPS.
 
-Start with the account-only [project access bundle](../deploy/vps/ACCESS.md).
+For first-time provisioning only, start with the account-only [project access bundle](../deploy/vps/ACCESS.md).
 The personal logins are `mylifegraph-gregor` and `mylifegraph-matthias`; automation
 uses `mylifegraph-agent`, never the existing host `agent`. Dedicated technical
 accounts are `mylifegraph-deploy`, `mylifegraph-api`, `mylifegraph-coach`, and
@@ -1825,8 +1836,11 @@ BYOK remains portable because the FastAPI request boundary already owns it.
       provider-derived `main` SHA.
 - [ ] Create one immutable annotated RC tag from the exact `main` SHA and publish
       its source-only manifest.
-- [ ] Build the VPS release, SHA-bound Vercel production deployment, signed APK,
-      analysis image, SBOM, and artifact-manifest draft exactly once from that
+- [ ] Record the [VPS decision](../deploy/vps/PROJECT_ADMIN.md#direct-transfer).
+      On verified reuse preserve the live API/image identities and omit their
+      build and promotion. For changed inputs build the VPS release and image.
+- [ ] Prepare the SHA-bound Vercel production deployment, signed APK,
+      SBOM, and artifact-manifest draft exactly once from that
       RC; verify Vercel before accepting its production assignment.
 
 ### Phase C — authorized Supabase and account setup

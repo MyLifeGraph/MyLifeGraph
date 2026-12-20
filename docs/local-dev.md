@@ -55,13 +55,26 @@ API port 8001 for local-stack/browser commands on the VPS. The editable checkout
 is `~/MyLifeGraph`; SDK prerequisites below still apply. Production uses its own
 runtime users and port 8000. Do not reuse production environment files for tests.
 
-The Matthias development stack can be parked while the laptop uses Cloud mode.
+The Matthias development stack is parked. User Docker remains disabled.
+The setup above is for separately authorized recovery only. Keep builds,
+downloads and release retention on the laptop or development VM.
 Retain its named database/Storage volumes and a restore-verified backup; removed
 development images can be downloaded again with the same pinned CLI. Restarting
 the full stack consumes several GB again, so check the release disk reserve first.
 The current parking/backup evidence is in
 [Verification](verification.md#current-verified-baseline); production and the
 laptop Cloud launcher do not depend on this separate development stack.
+
+The [routine VPS release check](../deploy/vps/PROJECT_ADMIN.md#direct-transfer)
+runs on the workstation. Use `npm run release:plan-vps -- --tag <rc-tag>`
+with Linux npm, `python3 -IB scripts/vps_plan.py --tag <rc-tag>` on WSL
+or `python -IB scripts/vps_plan.py --tag <rc-tag>` on Windows
+with Python 3.12+, Git, authenticated `gh` and the verified SSH alias
+`mylifegraph`. Every remote command checks for `ops` on `openclaw-01`.
+Stop on failure without switching to a personal login. The planner reads
+protected GitHub Main and live status, ignores local edits and uploads
+nothing. An unchanged API keeps its real version and rollback. Changes to
+mobile, Web or docs alone need no second working copy or backend build.
 
 For a synthetic, real-Docker Coach image check without a model/provider login, use
 [analysis image verification](verification.md#analysis-image-verification-without-a-model).
@@ -1306,7 +1319,7 @@ The isolated supervisor regression can also run via
 
 After an authorized GitHub Release publication, complete
 `npm run release:finalize-local -- --source <verified-output-folder> --tag <tag> --sha <full-sha>`
-on laptop/VM hosts holding registered release copies. The
+on laptop or development VM hosts holding registered release copies. Exclude the production VPS. The
 [bounded retention runbook](local-release-retention.md) requires uploaded-asset
 and downloaded SHA-256 proof before keeping only oldest/newest per supported
 platform/variant, plus protected outputs. Held Actions uploads are not

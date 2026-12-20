@@ -325,13 +325,38 @@ fail-closed. These are external settings gates; the repository's tag-to-main
 checks are defense in depth, not proof that signing secrets cannot reach
 modified workflow code.
 
+For an existing healthy pilot, start on the operator workstation with
+[`release:plan-vps`](PROJECT_ADMIN.md#direct-transfer). The only routine
+deployment source is the approved annotated tag at the tip of protected
+GitHub Main. The input comparison uses the running API release, including
+all intervening commits. All routine SSH operations use the verified
+`ops` login on `openclaw-01`. Stop if it is unavailable. Leave the Matthias
+account parked with user Docker disabled. Do not stage work in either home.
+An `unchanged` result ends the VPS steps here. Leave the live and rollback
+targets, image and services untouched. Report both real identities. A failed
+check stops the routine path for investigation. First installation, explicit
+disaster recovery, host tooling and speech upgrades have separate procedures.
+
 1. From the clean tagged checkout, run
    `bin/build_source_bundle.sh <rc-tag> <output-directory>`. It rejects a
-   lightweight tag, a dirty checkout, a tag not contained in the reviewed
+   lightweight tag, a dirty checkout, a tag not equal to the reviewed
    `refs/remotes/origin/main`, and an output inside the repository. It never
    treats mutable local `main` as remote/protection evidence. It creates a
    deterministic Git archive and a source manifest with exact checksums.
-2. Transfer both files to a private deploy staging directory. From an
+   The tagged `runtime-paths.txt` selects API and Coach code, the image builder,
+   dependency files, contract registry and every migration. The separate speech
+   installation, host administration tools and client builds remain independent.
+   Review that list whenever deployment acquires another runtime dependency.
+   The builder locks its destination and verifies both temporary outputs before
+   publishing the manifest last. It requires 160 MiB staging headroom and
+   preserves 150 decimal GB on C: under WSL. An identical repeat retains both
+   existing files. An exact orphan archive can be completed. A different
+   archive or a manifest without an archive stops the run.
+2. With the installed [project uploader](PROJECT_ADMIN.md#direct-transfer),
+   stream both files directly from the reviewed local pair to root-owned
+   incoming storage. Do not copy the checkout to the VPS.
+   Only for separately authorized bootstrap or disaster recovery, transfer both files to a private
+   deploy staging directory. From an
    independent trusted channel, give `ops` the expected hashes. `ops` copies
    each artifact with `install -o root -g root -m 0400` into the root-owned
    mode-0700 `/srv/mylifegraph/incoming/` directory and compares the hashes

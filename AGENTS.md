@@ -279,7 +279,8 @@ release assets or user data. Keep universal signed builds on the release path.
 
 After an authorized GitHub Release publication, complete
 `npm run release:finalize-local -- --source <verified-output-folder> --tag <tag>
---sha <full-commit-sha>` on each laptop/VM holding registered release copies.
+--sha <full-commit-sha>` on each laptop or development VM holding registered
+release copies. Exclude the production VPS and its parked recovery store.
 Follow `docs/local-release-retention.md`. A successful build or Actions artifact
 upload is NOT publication. Verify the non-draft release, resolved tag commit,
 uploaded asset identities and SHA-256 of downloaded bytes before cleanup.
@@ -325,6 +326,32 @@ rollback minimum and exceptions. This is not an immediate per-push storage-meter
 reset. The operator workflow and dated evidence are in
 `docs/vps-pilot-release-plan.md` and `docs/verification.md`. General local work
 without publication authorization does not authorize a push or remote cleanup.
+
+### VPS release decision
+
+For an authorized routine pilot release, use the protected GitHub Main tip and
+its annotated RC from the operator workstation. Follow
+`deploy/vps/PROJECT_ADMIN.md` under Direct transfer. Run
+`npm run release:plan-vps -- --tag <tag>` before any VPS build. The existing
+`ops` login invokes the fixed project helper. Use only `ssh -l ops mylifegraph`
+on the verified `openclaw-01` host for normal VPS operations, including checks,
+uploads, preparation, promotion and cleanup. Stop on identity or login failure.
+Never retry via a bare SSH alias, personal login or direct root login.
+Keep the dedicated build and runtime accounts separate.
+
+Keep `mylifegraph-matthias` parked. Preserve access, existing work, recovery
+files and volumes. Leave its user Docker disabled. Never use its home for
+worktrees, downloads, SDKs, caches, staging, APKs or release finalization.
+Build and verify on the workstation, development VM or CI. Stream only the
+confirmed server bundle and manifest to managed incoming storage. Do not
+recreate a development tree in the ops home. Personal recovery requires a
+separate explicit request.
+
+If unchanged, record the actual running identity and leave the
+backend, image and rollback pair alone. A failed check is never a skip or a
+build approval. Use the same confirmed pair with the guarded transfer phases
+for separate preparation and promotion.
+Independent recovery, client, migration and host-maintenance gates still apply.
 
 ### Authorization Before Updating Main
 

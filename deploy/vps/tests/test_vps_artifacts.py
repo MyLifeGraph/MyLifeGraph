@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -80,6 +81,120 @@ def _write_analysis_fixture(root: Path, revision: str = "c" * 64) -> None:
 
 
 class VpsArtifactTests(unittest.TestCase):
+    def test_scoped_bundle_and_recovery_for_both_archive_generations(self) -> None:
+        tag = "v0.1.0-pilot.1-rc.2"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            _write_analysis_fixture(repo)
+            for name in [
+                "services/ai_service/app/main.py",
+                "services/ai_service/app/providers/schemas/response.json",
+                "services/ai_service/requirements.txt",
+                "services/ai_service/pyproject.toml",
+                "docs/current-contracts.json",
+                "supabase/migrations/20260819203000_test.sql",
+                "scripts/prepare_coach_analysis_image.sh",
+                "apps/mobile/unused.dart",
+                "services/ai_service/tests/unused.py",
+            ]:
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("test data\n")
+            scripts = repo / "deploy/vps/bin"
+            scripts.mkdir(parents=True)
+            for script in ("build_source_bundle.sh", "release_manifest.py"):
+                shutil.copyfile(BIN_ROOT / script, scripts / script)
+
+            def git(*args: str) -> bytes:
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=t@example.test",
+                     "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                    cwd=repo,
+                )
+
+            def recovered(sha: str) -> str:
+                return subprocess.check_output(
+                    [sys.executable, "-IB", "-c",
+                     "import sys; sys.path.insert(0,sys.argv[1]); "
+                     "from vps_recovery_proof import archive_digest; "
+                     "print(archive_digest(*sys.argv[2:]))",
+                     str(REPO_ROOT / "scripts"), tag, sha], cwd=repo, text=True,
+                ).strip()
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-qm", "full archive")
+            old_sha = git("rev-parse", "HEAD").decode().strip()
+            old = git("archive", "--format=tar.gz", f"--prefix=mylifegraph-{tag}/", old_sha)
+            shutil.copyfile(VPS_ROOT / "runtime-paths.txt", scripts.parent / "runtime-paths.txt")
+            git("add", ".")
+            git("commit", "-qm", "server archive")
+            git("tag", "-a", tag, "-m", "fixture")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.assertEqual(recovered(old_sha), hashlib.sha256(old).hexdigest())
+            command = ["bash", str(scripts / "build_source_bundle.sh"), tag]
+            blocked = subprocess.run([*command, str(root / "parked")], cwd=repo,
+                                     env=dict(os.environ, HOME="/home/mylifegraph-matthias"),
+                                     capture_output=True, text=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("workspace is parked", blocked.stderr)
+            self.assertFalse((root / "parked").exists())
+            for folder in ("first", "repeat"):
+                subprocess.run([*command, str(root / folder)], cwd=repo, check=True,
+                               stdout=subprocess.DEVNULL)
+            archive = root / "first" / f"mylifegraph-{tag}.tar.gz"
+            self.assertEqual(_digest(archive), recovered(git("rev-parse", "HEAD").decode().strip()))
+            for output in (root / "first").iterdir():
+                self.assertEqual(_digest(output), _digest(root / "repeat" / output.name))
+            marker = archive.with_name(f"mylifegraph-{tag}.source.json")
+            # The uploader requires a clean tag. Load the launcher from outside
+            # the fixture tree. The connected planner has separate tests.
+            archive.parent.chmod(0o700)
+            preview = subprocess.check_output([
+                sys.executable, "-IB", "-c",
+                "import sys; sys.path.insert(0,sys.argv[1]); import vps_transfer as t; "
+                "t.ROOT=t.Path.cwd(); t.BIN=t.ROOT/'deploy/vps/bin'; "
+                "d=dict(state='build_required',tag=sys.argv[2],commit=sys.argv[4]); "
+                "print(t.json.dumps(t._bundle(sys.argv[2],t.Path(sys.argv[3]),None,d)))",
+                str(REPO_ROOT / 'scripts'), tag, str(archive.parent), git('rev-parse', 'HEAD').decode().strip(),
+            ], cwd=repo, text=True, stderr=subprocess.PIPE)
+            self.assertEqual(json.loads(preview)['sha256']['archive'], _digest(archive))
+            original = marker.read_bytes()
+            marker.unlink()
+            inode = archive.stat().st_ino
+            for _ in range(4):
+                subprocess.run([*command, str(root / "first")], cwd=repo, check=True,
+                               stdout=subprocess.DEVNULL)
+                self.assertEqual(archive.stat().st_ino, inode)
+                self.assertEqual(marker.read_bytes(), original)
+                self.assertEqual(len(list(archive.parent.iterdir())), 2)
+            other = root / "repeat" / archive.name
+            other.write_bytes(b"X" + other.read_bytes()[1:])
+            self.assertNotEqual(subprocess.run([*command, str(other.parent)], cwd=repo,
+                                capture_output=True).returncode, 0)
+            self.assertEqual(other.read_bytes()[:1], b"X")
+            with tarfile.open(archive) as source:
+                files = {f.name.split("/", 1)[1] for f in source if f.isreg()}
+            self.assertIn("scripts/prepare_coach_analysis_image.sh", files)
+            self.assertIn("services/ai_service/app/providers/schemas/response.json", files)
+            self.assertNotIn("apps/mobile/unused.dart", files)
+            self.assertNotIn("services/ai_service/tests/unused.py", files)
+            (repo / "apps/mobile/unused.dart").write_text("dirty\n")
+            failure = subprocess.run([*command, str(root / "dirty")], cwd=repo,
+                                     text=True, capture_output=True)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn("checkout must be clean", failure.stderr)
+            git("add", ".")
+            git("commit", "-qm", "move remote Main")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            git("checkout", "--detach", "-q", tag)
+            stale = subprocess.run([*command, str(root / "stale")], cwd=repo,
+                                   text=True, capture_output=True)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn("origin/main tip", stale.stderr)
+            self.assertFalse((root / "stale").exists())
+
     def test_shell_and_python_sources_parse(self) -> None:
         for path in sorted(BIN_ROOT.glob("*.sh")):
             result = _run("bash", "-n", str(path))

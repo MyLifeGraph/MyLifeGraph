@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkBuildLocation } from './local_build_storage.mjs';
 import { androidReleaseIdentity } from './android_release_identity.mjs';
 
 export const REPOSITORY = 'MyLifeGraph/MyLifeGraph';
@@ -298,6 +299,7 @@ export class LocalReleaseStore {
   }
 
   initialize() {
+    checkBuildLocation(this.repositoryRoot);
     ancestors(this.repositoryRoot);
     mkdir(path.join(this.repositoryRoot, '.tools'));
     mkdir(this.root);

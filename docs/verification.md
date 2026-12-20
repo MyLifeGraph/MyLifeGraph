@@ -31,6 +31,36 @@ Local migration tests never substitute for inspecting the actual Cloud project.
 
 ## Current Verified Baseline
 
+### Ops release path and VPS storage — 2026-12-20
+
+Local changes over `68661ebe` check the effective SSH user and hostname on
+each command. Windows planning and a WSL transfer preview both returned
+`unchanged` for RC48 against RC47 (283 files, CI run `50600383964`).
+WSL checked the incoming pair against the sealed manifest and created no
+transfer folder. The installed project check reported API and Coach ready.
+RC46 was still the fallback. No upload, activation or model turn was run.
+These host checks preceded the isolated workflow PR. The PR contains only
+the release tooling and related documentation from that larger checkout.
+
+The RC47 baseline comes from the operator's archived `.tools/rc47/vps-fin.log`
+on the same 80,307,429,376-byte root filesystem. It predates the broad
+maintenance work. The exact start of each earlier cleanup was not recorded.
+Columns use allocated and available bytes. Reserved filesystem blocks are
+excluded from availability. The home is part of the root filesystem.
+
+| Measurement | Root used | Root available | Matthias home |
+| --- | ---: | ---: | ---: |
+| RC47 finalization, 2026-12-14 | 60,831,297,536 | 16,153,518,080 | unknown |
+| Before personal cleanup | 21,391,069,184 | 55,593,746,432 | 5,800,562,688 |
+| After first pass | 18,357,477,376 | 58,627,338,240 | 2,766,835,712 |
+| After second pass and fresh check | 16,152,567,808 | 60,832,247,808 | 561,635,328 |
+
+Net additional space since RC47 was 44,678,729,728 bytes across all host
+activity. The two personal passes reduced home allocation by 5,238,927,360
+bytes. These figures overlap. User Docker was inactive and disabled. Both
+development volumes, backups, the retained RC48 store and local work remain.
+Reactivation is a separate recovery operation.
+
 ### Local release cleanup and app Return — 2026-12-14
 
 Over `d551a3e2`, the Windows retention fixtures passed 41 tests. All six
