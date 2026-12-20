@@ -47,6 +47,18 @@
 		}
 	}
 
+	# Pilot web alias. Keep the upstream CORS policy and speech route intact.
+	@pilotAlias {
+		host mylifegraph.duckdns.org
+		header Origin https://my-life-graph.vercel.app
+		not path /v1/speech/transcribe
+	}
+	header @pilotAlias {
+		Access-Control-Allow-Origin "^https://my-life-graph-my-life-graph-s-projects[.]vercel[.]app$" "https://my-life-graph.vercel.app"
+		defer
+	}
+	request_header @pilotAlias Origin https://my-life-graph-my-life-graph-s-projects.vercel.app
+
 	reverse_proxy 127.0.0.1:8000 {
 		health_uri /v1/health
 		health_interval 30s

@@ -1641,6 +1641,10 @@ authenticated coach-request-v4 plus explicit provider (key only for BYOK)
 Flutter always sends its normal Supabase bearer token. Capability/response
 routes additionally receive the deliberately selected provider header; only
 BYOK sends a key header, and that key is request-local and never persisted.
+The production Caddy alias rule maps only the exact short MyLifeGraph web
+origin to the team origin on API requests and translates only the matching
+CORS response header back. Speech has its own allowlist. The web CAPTCHA
+popup uses the initiating origin for this same pair of domains.
 Hosted FastAPI admits exactly one canonical HTTPS browser origin; local
 loopback CORS values cannot start a hosted app. CORS wraps admission errors so
 browser clients receive the same allowlisted `429`/`413` responses and

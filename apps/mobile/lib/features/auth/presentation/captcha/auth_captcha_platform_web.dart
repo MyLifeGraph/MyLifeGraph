@@ -22,12 +22,14 @@ class WebAuthCaptchaPlatform implements AuthCaptchaPlatform {
     required String action,
     required String nonce,
   }) async {
-    if (web.window.location.origin != challengeUrl.origin) {
+    final origin = web.window.location.origin;
+    final target = webCaptchaUrl(challengeUrl, origin);
+    if (origin != target.origin) {
       throw const AuthCaptchaException(
         'The CAPTCHA page does not match this application origin.',
       );
     }
-    final requestUri = challengeUrl.replace(
+    final requestUri = target.replace(
       queryParameters: {
         'sitekey': siteKey,
         'action': action,
@@ -59,7 +61,7 @@ class WebAuthCaptchaPlatform implements AuthCaptchaPlatform {
 
     listener = ((web.Event event) {
       final message = event as web.MessageEvent;
-      if (message.origin != challengeUrl.origin) return;
+      if (message.origin != target.origin) return;
       final raw = message.data?.dartify();
       if (raw is! String) return;
       try {

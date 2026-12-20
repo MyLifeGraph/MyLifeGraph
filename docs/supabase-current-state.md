@@ -605,6 +605,11 @@ Supabase local auth config allows:
 - `http://localhost:7357`
 - `com.mylifegraph.app://login-callback/`
 
+The two pilot web returns are `https://my-life-graph.vercel.app/` and
+`https://my-life-graph-my-life-graph-s-projects.vercel.app/`. Keep both in
+Auth redirects and both hostnames on the Turnstile widget while the alias is
+active. The guest archive is not an authentication return target.
+
 The Android callback is also used for signup confirmation and password
 recovery. A remote Supabase project must allowlist it explicitly before an
 installed Android build can complete those flows. There is no iOS runner in

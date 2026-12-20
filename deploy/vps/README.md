@@ -297,6 +297,15 @@ identifier before use; never paste a secret into shell history.
 
 ## DNS and HTTPS
 
+The pilot API host accepts the exact short web alias in addition to the team
+origin. Caddy translates the alias for FastAPI and only rewrites a matching
+allow-origin response. It excludes speech, which checks its own allowlist.
+Keep the personal project's short-host rewrite pointed at the Git-connected
+team production host. Never release the alias while it is trusted. Before
+retiring it, remove its CORS mapping, OAuth redirects and Turnstile entry.
+Validate preflights for both origins and an unrelated host after Caddy reload.
+
+
 Use `app.<domain>` for the manually promoted Vercel client and `api.<domain>`
 for this service. Keep the normal project-ref Supabase URL. Point only an A
 record at first; add AAAA only after IPv6 and its firewall path pass end to end.
