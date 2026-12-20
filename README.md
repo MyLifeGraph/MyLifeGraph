@@ -39,11 +39,10 @@ records actual release and test evidence. Local changes are not automatically li
 
 Für Wartung der bereits eingerichteten Umgebung zuerst die
 [VPS-Übergabe](docs/vps-matthias-handoff.md) lesen. Historische Bootstrap- und
-Aktivierungsschritte nicht erneut ausführen. Für Entwicklung und Betrieb auf dem VPS
-beschreibt die [Projektbetreuer-Anleitung](deploy/vps/PROJECT_ADMIN.md) den
-Arbeits-Checkout, die eigene Entwicklungsumgebung und alle delegierten Befehle.
-Die Rechte gelten erst nach der dort beschriebenen Administrator-Installation.
-Lokales Starten ersetzt diese Schritte nicht.
+Aktivierungsschritte nicht erneut ausführen. Für Releases und Betrieb ausschließlich
+den [direkten Weg über ops](deploy/vps/PROJECT_ADMIN.md#direct-transfer) vom
+Arbeitsplatz verwenden. Der Matthias-Bereich bleibt für die Wiederherstellung
+erhalten. Sein Docker-Dienst bleibt deaktiviert.
 
 ## Guest Quick Start
 

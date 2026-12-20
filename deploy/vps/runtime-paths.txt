@@ -1,0 +1,7 @@
+docs/current-contracts.json
+scripts/prepare_coach_analysis_image.sh
+services/ai_service/app
+services/ai_service/coach_analysis
+services/ai_service/pyproject.toml
+services/ai_service/requirements.txt
+supabase/migrations
