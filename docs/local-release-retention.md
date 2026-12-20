@@ -58,7 +58,7 @@ GitHub Release; this is not a backup strategy.
    protected until a real non-draft GitHub Release is published. An Actions
    upload alone is a held candidate and does not count as publication.
 3. After authorized GitHub publication, the publishing host and each laptop or development VM
-   with registered release copies **must** run `release:finalize-local` for the
+   with registered release copies **must** complete local finalization for the
    published output. It registers the bundle, verifies publication, prints the
    dry-run and applies that exact plan with fresh checks. A nonzero exit means
    the release's local-retention step is incomplete; report and retry it.
@@ -99,7 +99,10 @@ node scripts/local_release_retention.mjs init
 # Before publication, only register known files; originals are preserved:
 npm run release:stage-local -- --source <absolute-output-folder> --tag <RC-tag> --sha <full-commit-sha>
 
-# REQUIRED after successful GitHub publication:
+# Publishing workstation after GitHub publication and authorized web deployment:
+npm run release:finalize -- --source <absolute-output-folder> --tag <RC-tag> --sha <full-commit-sha>
+
+# Other registered machines or an APK-only publication, local step only:
 npm run release:finalize-local -- --source <absolute-output-folder> --tag <RC-tag> --sha <full-commit-sha>
 
 # Independent maintenance: preview first, inspect, then use that exact hash:

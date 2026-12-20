@@ -110,6 +110,7 @@ node scripts/check_android_release_config.mjs
 
 python3 -m py_compile scripts/seed_student_feature_data.py
 python3 -m py_compile scripts/generate_brand_assets.py
+python3 -IB scripts/test_vercel_retention_vps.py
 python3 -m unittest discover -s deploy/vps/tests -p 'test_*.py'
 python3 -m unittest discover -s deploy/backup/tests -p 'test_*.py'
 git diff --check

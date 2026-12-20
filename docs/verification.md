@@ -23,6 +23,15 @@ The release sequence is centralized in [VPS Pilot Release Plan](vps-pilot-releas
 Published pilot, Supabase, VPS, Vercel and signed-APK evidence is recorded below;
 repository definitions alone do not prove any live state. Every new candidate
 must establish its own checks rather than inherit an earlier release's pass.
+
+For Vercel retention, run `node --test scripts/vercel_deployment_retention.test.mjs`
+and `python3 -IB scripts/test_vercel_retention_vps.py` to exercise local guards
+and the adapter with fake responses. On the authorized workstation run
+`npm run vercel:cleanup` to check the actual fixed ops connection, Vercel
+identity, two projects and protected inventory. After publication check the
+combined finalizer's Vercel result or the standalone auto result and reconcile
+the current live IDs, protected deployments and policy with a fresh preview.
+An interrupted run requires a fresh inventory before retrying.
 Staging and Pilot identities, current-key compatibility, synthetic-seed denial,
 optional participation policy, deletion guards and release identity remain
 fail-closed boundaries. `hosted-database-contract-v1` binds readiness/promotion

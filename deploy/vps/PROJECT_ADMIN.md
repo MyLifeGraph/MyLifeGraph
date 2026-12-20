@@ -228,6 +228,29 @@ An identical upload is safe to repeat and cannot replace a different pair.
 Do not delete an original or promote on partial success. After both receipts,
 use the existing independent approval, prepare, promote and check steps.
 
+## Vercel retention
+
+The workstation runs the [publication step](../../docs/vps-pilot-release-plan.md#existing-project-deployment-retention).
+Only the Vercel CLI requests run on this host. Use the existing verified
+`ssh -l ops mylifegraph` connection. The root-owned adapter checks the host
+and user and invokes the CLI as the owner of the existing Vercel session.
+The parked Linux account provides that profile only. No personal SSH login,
+new sudoers rule, Docker, persistent cache or checkout in either home is required.
+The CLI uses temporary working directories and the existing XDG data location.
+
+On a replacement host, after restoring the operator profile separately,
+install `vercel@59.14.0` with `npm install --ignore-scripts --save-exact`
+under an isolated temporary prefix as an unprivileged user. Verify the package
+and install its node_modules and lockfile under `/opt/mylifegraph-vercel-cli`,
+owned by root without group/other write permission. Install the reviewed
+`scripts/vercel_retention_vps.py` there as `retention` (LF, root:root, 0755).
+Requires /usr/bin/node, Python 3 and the existing ops sudo access.
+Check `/opt/mylifegraph-vercel-cli/retention GET /v2/user` over the ops
+connection, then `npm run vercel:cleanup` from the workstation. The adapter
+returns only the approved username for the identity check. An account change,
+expired session, host mismatch or unexpected project stops cleanup.
+Never place credentials in the repository or pass a token on the command line.
+
 ## Release preparation and deployment
 
 After both verified receipts and independent artifact verification, run the
