@@ -22,6 +22,7 @@
     "release:stage-local": "node scripts/local_release_retention.mjs stage",
     "release:plan-vps": "python3 -IB scripts/vps_plan.py",
     "release:transfer-vps": "python3 -IB scripts/vps_transfer.py",
+    "release:finalize": "node scripts/finalize_published_release.mjs",
     "release:finalize-local": "node scripts/local_release_retention.mjs finalize",
     "release:cleanup": "node scripts/local_release_retention.mjs dry-run",
     "release:cleanup:apply": "node scripts/local_release_retention.mjs apply",

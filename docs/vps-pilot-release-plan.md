@@ -1487,8 +1487,23 @@ general production service.
 
 Owner authorization on 2026-10-13 covers bounded recurring cleanup of the two
 existing `my-life-graph` and `mylifegraph-website` projects only. After an authorized
-push/deployment, run `npm run vercel:cleanup:auto` using the operator's authenticated
-Vercel CLI. It prints the dry-run, binds the exact inventory, rechecks protections
+push/deployment, use the publishing workstation's combined command once the
+web release is ready and the GitHub Release is published:
+
+```bash
+npm run release:finalize -- --source "$verified_output" --tag "$release_tag" --sha "$commit_sha"
+```
+
+It completes verified local retention first and runs the same automatic Vercel
+step only on success. For a web-only push or a retry after local success, run
+`npm run vercel:cleanup:auto` directly. Additional machines holding APK copies
+use `release:finalize-local` only. No SSH key or Vercel login belongs on a CI runner.
+
+The workstation reads GitHub PRs. Vercel requests always go through
+`ssh -l ops mylifegraph` to `openclaw-01` using the
+[installed CLI adapter](../deploy/vps/PROJECT_ADMIN.md#vercel-retention).
+The CLI must authenticate as `adminmylifegraph-2867` in `my-life-graph-s-projects`.
+The workflow prints the dry-run, binds the exact inventory, rechecks protections
 and removes only known obsolete deployments. A standalone preview is
 `npm run vercel:cleanup`; apply it with
 `npm run vercel:cleanup:apply -- <exact-confirmation>`. Missing access or drift

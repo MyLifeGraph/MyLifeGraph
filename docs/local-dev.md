@@ -1317,7 +1317,9 @@ and Linux CI for the full suite. Git Bash cannot supply Linux process groups.
 The isolated supervisor regression can also run via
 `wsl bash scripts/test_start_local_stack.sh` from the checkout.
 
-After an authorized GitHub Release publication, complete
+After an authorized GitHub Release publication affecting Vercel, use
+`npm run release:finalize -- --source <verified-output-folder> --tag <tag> --sha <full-sha>`
+on the publishing workstation. For other registered hosts or APK-only work use
 `npm run release:finalize-local -- --source <verified-output-folder> --tag <tag> --sha <full-sha>`
 on laptop or development VM hosts holding registered release copies. Exclude the production VPS. The
 [bounded retention runbook](local-release-retention.md) requires uploaded-asset
@@ -2116,13 +2118,14 @@ remote writes. `npm run vercel:cleanup` is read-only; to apply that exact previe
 use `npm run vercel:cleanup:apply -- <confirmation>`. This is separate from local
 APK retention and never deletes local files, projects or provider accounts.
 
-Requires Node20+, Git, authenticated `gh` read access to open PRs, and the operator's
-authenticated Vercel CLI. Defaults are `gh` and `vercel` on PATH. `MLG_GH_CLI` and
-`MLG_VERCEL_CLI` select existing executables. If the authorized CLI is already on
-an SSH host, explicitly set `MLG_VERCEL_SSH_HOST` to that trusted host and
-`MLG_VERCEL_CLI` to its CLI path; BatchMode and host-key validation remain enabled.
-No private credential file is copied/read by the tool, and application secrets are
-excluded from its child environment. Do not put a new administrator token into
+Requires Node20+, Git, authenticated `gh` read access to open PRs and a verified
+`ssh -l ops mylifegraph` connection to `openclaw-01`. The workstation checks PRs.
+All Vercel CLI calls use the fixed VPS adapter in BatchMode with strict host-key
+checking. No local Vercel login, per-release CLI installation or SSH overrides
+are needed. The adapter verifies the account before inventory and again for
+writes. If the session expires, stop and restore it on the VPS before retrying.
+Only the provider CLI accesses its existing credential store. Application secrets
+are excluded from the child environment. Do not put a new administrator token into
 Flutter/Vercel builds to make cleanup work. Unavailable access means incomplete
 cleanup, never permission to bypass protection. See
 [the deployment owner](vps-pilot-release-plan.md#existing-project-deployment-retention).

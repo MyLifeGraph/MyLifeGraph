@@ -115,22 +115,19 @@ export function childEnvironment(environment=process.env,github=false) {
   // Preserve Windows' original environment-key casing for native executable loaders.
   return Object.fromEntries(Object.entries(environment).filter(([k])=>allowed.has(k.toLowerCase())));
 }
-function cliRequest(path,method='GET',body) {
+export function vpsArgs(path,method='GET') {
   if(!/^\/[a-zA-Z0-9/?=&_.-]+$/.test(path))throw Error('Invalid endpoint');
-  const host=process.env.MLG_VERCEL_SSH_HOST,cli=process.env.MLG_VERCEL_CLI??'vercel';
-  const args=['api',path,'--scope',SCOPE,'--raw'];
-  if(method!=='GET')args.push('-X',method);
-  if(body)args.push('--input','-');
-  if(method==='DELETE')args.push('--dangerously-skip-permissions');
-  let executable=cli;
-  if(host) {
-    if(!/^[a-zA-Z0-9_.@-]+$/.test(host)||!/^[/a-zA-Z0-9_.-]+$/.test(cli))throw Error('Invalid SSH adapter');
-    executable=process.env.MLG_SSH_CLI??(process.platform==='win32'?join(process.env.SystemRoot??'C:/Windows','System32','OpenSSH','ssh.exe'):'ssh');
-    const remote=args.map(a=>`'${a}'`).join(' ');
-    args.splice(0,args.length,'-o','BatchMode=yes','-o','ConnectTimeout=20',host,`${cli} ${remote}`);
-  }
-  return JSON.parse(execFileSync(executable,args,{encoding:'utf8',windowsHide:true,timeout:60000,
+  if(!['GET','DELETE','PATCH'].includes(method))throw Error('Invalid method');
+  return ['-l','ops','mylifegraph','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=20',
+    `test "$(id -un)" = ops && test "$(hostname -s)" = openclaw-01 && exec /opt/mylifegraph-vercel-cli/retention ${method} '${path}'`];
+}
+function cliRequest(path,method='GET',body) {
+  const ssh=process.platform==='win32'?join(process.env.SystemRoot??'C:/Windows','System32','OpenSSH','ssh.exe'):'ssh';
+  return JSON.parse(execFileSync(ssh,vpsArgs(path,method),{encoding:'utf8',windowsHide:true,timeout:110000,
     maxBuffer:12000000,input:body?JSON.stringify(body):undefined,env:childEnvironment()}));
+}
+export function verifyOperator(request) {
+  if(request('/v2/user')?.username!=='adminmylifegraph-2867')throw Error('Unexpected VPS Vercel account');
 }
 function paged(path,key) {
   const result=[],seen=new Set();let next;
@@ -157,6 +154,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
     if(!['https://github.com/MyLifeGraph/MyLifeGraph.git','git@github.com:MyLifeGraph/MyLifeGraph.git'].includes(origin))throw Error('Foreign repository');
     const mode=process.argv[2]??'dry-run';
     if(!['dry-run','apply','auto'].includes(mode))throw Error('Unknown mode');
+    verifyOperator(cliRequest);
     const plan=snapshot(),hash=confirmation(plan);
     console.log(JSON.stringify({dryRun:true,confirmation:hash,plan},null,2));
     if(mode==='apply'&&process.argv[3]!==hash)throw Error('Exact preview confirmation required');

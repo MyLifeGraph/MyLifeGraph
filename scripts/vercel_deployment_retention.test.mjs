@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {vpsArgs,verifyOperator} from './vercel_deployment_retention.mjs';
+import {finalizePublished} from './finalize_published_release.mjs';
 import {TEAM,PROJECTS,POLICY,EXPECTED_DAYS,makePlan,confirmation,executePlan,assertDeletable,policyMatches,childEnvironment} from './vercel_deployment_retention.mjs';
 function fixture() {
   return PROJECTS.map((p,i)=>({project:{...p,accountId:TEAM,targets:{production:{id:`dpl_P${i}0`}},
@@ -9,6 +11,32 @@ function fixture() {
         meta:{githubCommitSha:String(j+1).repeat(40),githubCommitRef:'main'}}))}));
 }
 const planOf=(entries=fixture(),aliases=[],refs=[])=>makePlan(entries,aliases,refs);
+test('all retention requests use the fixed ops SSH target and strict host checks',()=>{
+  const path='/v6/deployments?projectId='+PROJECTS[0].id+'&limit=100';
+  const args=vpsArgs(path);
+  assert.deepEqual(args.slice(0,3),['-l','ops','mylifegraph']);
+  assert.ok(args.includes('BatchMode=yes') && args.includes('StrictHostKeyChecking=yes'));
+  assert.match(args.at(-1),/id -un.*ops.*hostname -s.*openclaw-01.*\/opt\/mylifegraph-vercel-cli\/retention GET/);
+  assert.ok(args.at(-1).endsWith(`'${path}'`));
+  assert.throws(()=>vpsArgs("/a' b"),/endpoint/);
+  assert.throws(()=>vpsArgs('/v2/user','POST'),/method/);
+});
+test('missing or personal Vercel sessions stop the operator preflight',()=>{
+  for(const user of [null,{}, {username:'personal'}])assert.throws(()=>verifyOperator(()=>user),/account/);
+  assert.throws(()=>verifyOperator(()=>{throw Error('offline');}),/offline/);
+  verifyOperator(path=>{assert.equal(path,'/v2/user');return {username:'adminmylifegraph-2867'};});
+});
+test('only successful publisher finalization invokes remote cleanup, once',async()=>{
+  const args=['--tag','example'],calls=[];
+  const local=async received=>{assert.deepEqual(received,['finalize',...args]);calls.push('local');return {applied:true};};
+  const remote=()=>calls.push('remote');
+  await assert.rejects(finalizePublished(args,async()=>({applied:false}),remote),/incomplete/);
+  await assert.rejects(finalizePublished(args,async()=>{throw Error('unpublished');},remote),/unpublished/);
+  await assert.rejects(finalizePublished(['--repo-root','other'],local,remote),/checkout/);
+  await finalizePublished(args,local,remote);
+  assert.deepEqual(calls,['local','remote']);
+  await assert.rejects(finalizePublished(args,local,()=>{throw Error('offline');}),/Retry npm run vercel:cleanup:auto/);
+});
 test('preserves live and two distinct READY production rollback sources',()=>{
   const plan=planOf();assert.deepEqual(plan.map(p=>p.kept.length),[3,3]);
   for(const p of plan)assert.equal(p.kept.filter(k=>k.reasons.includes('rollback')).length,2);
@@ -117,6 +145,8 @@ test('unconfirmed delete stops without claiming success',()=>{
 test('source gate and mandatory publication workflow include retention checks',()=>{
   assert.match(readFileSync(new URL('../AGENTS.md',import.meta.url),'utf8'),/vercel:cleanup:auto/);
   const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+  assert.equal(pkg.scripts['release:finalize'],'node scripts/finalize_published_release.mjs');
+  assert.equal(pkg.scripts['release:finalize-local'],'node scripts/local_release_retention.mjs finalize');
   assert(pkg.scripts['vercel:cleanup:auto']);assert.match(pkg.scripts['verify:vercel-release'],/vercel_deployment_retention\.test\.mjs/);
   assert.match(readFileSync(new URL('./verify_source.sh',import.meta.url),'utf8'),/node --test scripts\/vercel_deployment_retention\.test\.mjs/);
 });

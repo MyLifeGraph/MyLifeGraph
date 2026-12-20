@@ -280,7 +280,10 @@ release assets or user data. Keep universal signed builds on the release path.
 After an authorized GitHub Release publication, complete
 `npm run release:finalize-local -- --source <verified-output-folder> --tag <tag>
 --sha <full-commit-sha>` on each laptop or development VM holding registered
-release copies. Exclude the production VPS and its parked recovery store.
+release copies. On the publishing workstation for a release affecting Vercel,
+use `npm run release:finalize` with the same arguments instead. It performs
+that local step and automatically runs Vercel retention after success.
+Exclude the production VPS and its parked recovery store from APK cleanup.
 Follow `docs/local-release-retention.md`. A successful build or Actions artifact
 upload is NOT publication. Verify the non-draft release, resolved tag commit,
 uploaded asset identities and SHA-256 of downloaded bytes before cleanup.
@@ -307,8 +310,14 @@ to configure retention alone does not authorize GitHub publication or deployment
 ### Mandatory Existing Vercel Deployment Retention
 
 After an authorized push/deployment affecting the existing `my-life-graph` or
-`mylifegraph-website` projects, complete `npm run vercel:cleanup:auto` with the
-authorized operator's Vercel CLI access. The command prints a dry-run, binds its
+`mylifegraph-website` projects, complete `npm run vercel:cleanup:auto` unless
+the combined publisher command already completed it for that deployment.
+All modes use `ssh -l ops mylifegraph` on `openclaw-01` and the installed
+`/opt/mylifegraph-vercel-cli/retention` adapter. Require Vercel account
+`adminmylifegraph-2867` and team `my-life-graph-s-projects`. Never fall back
+to the laptop login, another SSH user or an interactive login. Report failure
+and retry only the incomplete step. Keep GitHub PR checks on the workstation.
+The command prints a dry-run, binds its
 exact inventory, rechecks live/rollback/preview/PR/alias protections and applies
 only obsolete deployment deletions in those two allowlisted projects. Do not
 put operator tokens into Flutter defines, build logs or this repository.
