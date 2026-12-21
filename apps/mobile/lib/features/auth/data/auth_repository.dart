@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/contracts/account_deletion.dart';
 import '../../../core/supabase/supabase_tables.dart';
+import 'google_oauth_native.dart'
+    if (dart.library.js_interop) 'google_oauth_web.dart';
 import 'guest_setup_data_source.dart';
 import 'pilot_participation_api_data_source.dart';
 import '../domain/app_session.dart';
@@ -197,10 +199,7 @@ class AuthRepository {
     final redirectTo = authRedirectUrl();
     final opened =
         await (_googleOAuthLauncher?.call(redirectTo) ??
-            _client.auth.signInWithOAuth(
-              OAuthProvider.google,
-              redirectTo: redirectTo,
-            ));
+            launchGoogleOAuth(_client, redirectTo));
     if (!opened) {
       throw const AuthException('Google sign-in could not be opened.');
     }
