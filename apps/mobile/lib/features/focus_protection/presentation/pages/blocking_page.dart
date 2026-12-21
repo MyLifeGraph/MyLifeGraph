@@ -15,6 +15,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/root_tab_pager.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_page.dart';
@@ -597,7 +598,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
         }
         plan = current.single;
       }
-      if (!await _ensureCatalogConsent() || !mounted || _configurationLocked) return;
+      if (!await _ensureCatalogConsent() || !mounted || _configurationLocked) {
+        return;
+      }
       await showModalBottomSheet<BlockingPlan>(
         context: context,
         isScrollControlled: true,
@@ -749,10 +752,12 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     setState(() => _usageError = null);
     try {
       // A stalled platform reply must not keep every subsequent retry waiting.
-      final value = await _gateway.insights(days).timeout(
-        const Duration(seconds: 30),
-        onTimeout: () => throw Exception('Usage unavailable. Try again.'),
-      );
+      final value = await _gateway
+          .insights(days)
+          .timeout(
+            const Duration(seconds: 30),
+            onTimeout: () => throw Exception('Usage unavailable. Try again.'),
+          );
       if (mounted &&
           generation == _usageGeneration &&
           _snapshot?.usageGranted == true) {
@@ -773,12 +778,16 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     final visibleError = _error ?? (_tab == 2 ? _usageError : null);
     return AppPage(
       title: 'App blocking',
+      glassMotif: GlassMotif.lower,
       compactHeader: true,
       backFallback: AppRoutes.settings,
       maxWidth: 720,
       actions: [
         IconButton(
           tooltip: 'Permissions & limits',
+          style: AppLiquidGlass.violetOf(context)
+              ? const ButtonStyle(backgroundBuilder: AppLiquidGlass.control)
+              : null,
           onPressed: _busy ? null : _permissions,
           icon: const Icon(AppIcons.settingsOutlined),
         ),
@@ -893,7 +902,11 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                                 ? null
                                 : () => _selectTab(index),
                             style: TextButton.styleFrom(
-                              backgroundBuilder: _plainBackground,
+                              backgroundBuilder:
+                                  _tab == index &&
+                                      AppLiquidGlass.violetOf(context)
+                                  ? AppLiquidGlass.control
+                                  : _plainBackground,
                               backgroundColor: _tab == index
                                   ? Theme.of(
                                       context,
@@ -996,7 +1009,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
         title: const Text('Phone lock'),
         subtitle: const Text('Timer or NFC'),
         trailing: const Icon(AppIcons.chevronRight),
-        onTap: _busy || _editorOpen ? null : () => context.push(AppRoutes.phoneLock),
+        onTap: _busy || _editorOpen
+            ? null
+            : () => context.push(AppRoutes.phoneLock),
       ),
     ),
     const SizedBox(height: AppSpacing.md),
@@ -1055,8 +1070,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: (statusColor ?? palette.onSurfaceVariant)
-                        .withValues(alpha: .12),
+                    color: (statusColor ?? palette.onSurfaceVariant).withValues(
+                      alpha: .12,
+                    ),
                     borderRadius: BorderRadius.circular(AppRadii.md),
                   ),
                   child: Icon(

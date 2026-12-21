@@ -36,10 +36,12 @@ class AppPage extends StatelessWidget {
     this.showBackForFallback = true,
     this.maxWidth = 1120,
     this.onRefresh,
+    this.glassMotif = GlassMotif.header,
     super.key,
   });
 
   final String title;
+  final GlassMotif glassMotif;
   final String? subtitle;
   final List<Widget> children;
   final List<Widget>? actions;
@@ -184,15 +186,27 @@ class AppPage extends StatelessWidget {
         },
       ),
     );
-    // Keep the glass material inside this route, not through another page
-    // underneath it during an auxiliary push/back transition.
-    return Theme.of(context).extension<AppLiquidGlass>() == null
-        ? content
-        : DecoratedBox(
-            key: const ValueKey('liquid-glass-page-background'),
-            decoration: const BoxDecoration(gradient: AppLiquidGlass.backdrop),
-            child: LiquidGlassLightAccents(child: content),
-          );
+    // Keep the page mounted when switching appearances. Only the backdrop
+    // changes, so scrolling and in-progress edits survive a theme change.
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        if (Theme.of(context).extension<AppLiquidGlass>() case final glass?)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: DecoratedBox(
+                  key: const ValueKey('liquid-glass-page-background'),
+                  decoration: BoxDecoration(gradient: glass.base),
+                  child: LiquidGlassLightAccents(motif: glassMotif),
+                ),
+              ),
+            ),
+          ),
+        content,
+      ],
+    );
   }
 
   Widget _buildHeader(
@@ -344,6 +358,9 @@ class _AppPageHeader extends StatelessWidget {
         if (showBack) ...[
           IconButton(
             key: const ValueKey('app-page-back'),
+            style: AppLiquidGlass.violetOf(context)
+                ? const ButtonStyle(backgroundBuilder: AppLiquidGlass.control)
+                : null,
             tooltip: 'Back',
             onPressed: () {
               final activeRouter = GoRouter.maybeOf(context);

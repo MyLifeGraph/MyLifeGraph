@@ -16,7 +16,7 @@ class PhoneLockScreenView(context: Context, custom: JSONObject, private val onCo
     private val regularFont = runCatching { Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/InstrumentSans-Regular.ttf") }.getOrDefault(Typeface.DEFAULT)
     private val boldFont = runCatching { Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/InstrumentSans-SemiBold.ttf") }.getOrDefault(Typeface.DEFAULT_BOLD)
     private val ink = Color.parseColor(colors.second)
-    private val accent = Color.parseColor(when(tone) { "light" -> "#315E8A"; "dark" -> "#82CBB4"; "space" -> "#B2A3EA"; else -> "#A9BDD5" })
+    private val accent = Color.parseColor(when(tone) { "light" -> "#315E8A"; "dark" -> "#82CBB4"; "space" -> "#B2A3EA"; else -> "#ADBBE6" })
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(24), dp(28), dp(24), dp(28))
     }
@@ -85,15 +85,21 @@ class PhoneLockScreenView(context: Context, custom: JSONObject, private val onCo
         if(tone != "glass" && tone != "space") return
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = RadialGradient(width*.9f, height*.4f, width.coerceAtLeast(1).toFloat(),
-            Color.parseColor(if(tone=="space") "#20244A" else "#1C2939"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            Color.parseColor(if(tone=="space") "#20244A" else "#29223E"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         canvas.drawRect(0f,0f,width.toFloat(),height.toFloat(),p)
     }
     private fun button(value: String, filled: Boolean, action: () -> Unit) = Button(context).apply {
         text = value; textSize = 16f; isAllCaps = false; minimumHeight = dp(50)
         typeface = regularFont
-        setPadding(dp(18),dp(12),dp(18),dp(12)); setTextColor(if(filled) Color.parseColor(colors.first) else ink)
+        setPadding(dp(18),dp(12),dp(18),dp(12))
+        setTextColor(if(filled && tone != "glass") Color.parseColor(colors.first) else ink)
         background = GradientDrawable().apply {
-            setColor(if(filled) accent else Color.TRANSPARENT); cornerRadius = dp(28).toFloat()
+            if (filled && tone == "glass") {
+                orientation = GradientDrawable.Orientation.TL_BR
+                setColors(intArrayOf(Color.parseColor("#52618A"), Color.parseColor("#414B71")))
+                setStroke(dp(1).coerceAtLeast(1), Color.parseColor("#888DAA"))
+            } else setColor(if(filled) accent else Color.TRANSPARENT)
+            cornerRadius = dp(28).toFloat()
             if(!filled) setStroke(dp(1).coerceAtLeast(1), (ink and 0x00ffffff) or 0x55000000)
         }
         setOnClickListener { action() }

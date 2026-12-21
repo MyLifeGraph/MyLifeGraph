@@ -9,6 +9,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/tab_preview.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/widgets/app_brand_mark.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../domain/auth_failure.dart';
@@ -239,8 +240,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             onPressed: isBusy
                 ? null
                 : _registrationMode
-                    ? _resendSignupConfirmation
-                    : _requestPasswordReset,
+                ? _resendSignupConfirmation
+                : _requestPasswordReset,
             child: Text(
               _registrationMode
                   ? 'Resend confirmation email'
@@ -261,10 +262,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             const Expanded(child: Divider()),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Text(
-                'or',
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
+              child: Text('or', style: Theme.of(context).textTheme.labelMedium),
             ),
             const Expanded(child: Divider()),
           ],
@@ -312,7 +310,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
     setState(() => _submitting = true);
     try {
-      final captchaToken = await ref.read(authCaptchaChallengeProvider).acquire(
+      final captchaToken = await ref
+          .read(authCaptchaChallengeProvider)
+          .acquire(
             context,
             action: _registrationMode
                 ? AuthCaptchaAction.signUp
@@ -320,14 +320,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           );
       if (!mounted) return;
       if (_registrationMode) {
-        final created =
-            await ref.read(authControllerProvider.notifier).registerWithEmail(
-                  email: email,
-                  password: password,
-                  name: _nameController.text.trim(),
-                  confirmed18OrOlder: _adultPilotConfirmed,
-                  captchaToken: captchaToken,
-                );
+        final created = await ref
+            .read(authControllerProvider.notifier)
+            .registerWithEmail(
+              email: email,
+              password: password,
+              name: _nameController.text.trim(),
+              confirmed18OrOlder: _adultPilotConfirmed,
+              captchaToken: captchaToken,
+            );
         if (!created && mounted) {
           final registrationState = ref.read(authControllerProvider);
           if (registrationState.hasError) {
@@ -340,7 +341,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           });
         }
       } else {
-        await ref.read(authControllerProvider.notifier).signInWithEmail(
+        await ref
+            .read(authControllerProvider.notifier)
+            .signInWithEmail(
               email: email,
               password: password,
               captchaToken: captchaToken,
@@ -389,9 +392,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     }
     setState(() => _submitting = true);
     try {
-      await ref.read(authControllerProvider.notifier).signInWithGoogle(
-            confirmed18OrOlder: _adultPilotConfirmed,
-          );
+      await ref
+          .read(authControllerProvider.notifier)
+          .signInWithGoogle(confirmed18OrOlder: _adultPilotConfirmed);
     } catch (_) {
       if (mounted) {
         _showMessage(
@@ -421,10 +424,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             .read(authCaptchaChallengeProvider)
             .acquire(context, action: AuthCaptchaAction.passwordReset);
         if (!mounted) return;
-        await ref.read(authControllerProvider.notifier).requestPasswordReset(
-              email: email,
-              captchaToken: captchaToken,
-            );
+        await ref
+            .read(authControllerProvider.notifier)
+            .requestPasswordReset(email: email, captchaToken: captchaToken);
       },
       success:
           'If that account exists, a password-reset link has been sent. Open it on this device to choose a new password.',
@@ -451,10 +453,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         if (!mounted) return;
         await ref
             .read(authControllerProvider.notifier)
-            .resendSignupConfirmation(
-              email: email,
-              captchaToken: captchaToken,
-            );
+            .resendSignupConfirmation(email: email, captchaToken: captchaToken);
       },
       success: 'If confirmation is still pending, a new email has been sent.',
       failure:
@@ -519,15 +518,25 @@ class _AuthIntro extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (compact) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const _IconHero(compact: true),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(child: Text('MyLifeGraph', style: theme.textTheme.headlineSmall)),
-        ]),
-        const SizedBox(height: AppSpacing.sm),
-        Text('Make room for a better day.', style: theme.textTheme.bodyLarge),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const _IconHero(compact: true),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  'MyLifeGraph',
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Make room for a better day.', style: theme.textTheme.bodyLarge),
+        ],
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -574,8 +583,9 @@ class _AuthPanel extends StatelessWidget {
     return AppSurface(
       variant: AppSurfaceVariant.raised,
       radius: AppRadii.xl,
-      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 600
-          ? AppSpacing.md : AppSpacing.lg),
+      padding: EdgeInsets.all(
+        MediaQuery.sizeOf(context).width < 600 ? AppSpacing.md : AppSpacing.lg,
+      ),
       child: child,
     );
   }
@@ -646,8 +656,12 @@ class _IconHero extends StatelessWidget {
       width: compact ? 48 : 76,
       height: compact ? 48 : 76,
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
+        color: AppLiquidGlass.violetOf(context)
+            ? colors.surfaceContainerHigh
+            : colors.primaryContainer,
+        borderRadius: BorderRadius.circular(
+          AppLiquidGlass.violetOf(context) ? AppRadii.lg : AppRadii.xl,
+        ),
       ),
       alignment: Alignment.center,
       child: AppBrandMark(
@@ -659,23 +673,23 @@ class _IconHero extends StatelessWidget {
 }
 
 class _ModeTabs extends StatelessWidget {
-  const _ModeTabs({
-    required this.registrationMode,
-    required this.onChanged,
-  });
+  const _ModeTabs({required this.registrationMode, required this.onChanged});
 
   final bool registrationMode;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(value: false, label: Text('Sign in')),
-        ButtonSegment(value: true, label: Text('Create account')),
-      ],
-      selected: {registrationMode},
-      onSelectionChanged: (selection) => onChanged(selection.first),
+    return AppLiquidGlass.binaryPicker(
+      context,
+      SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: false, label: Text('Sign in')),
+          ButtonSegment(value: true, label: Text('Create account')),
+        ],
+        selected: {registrationMode},
+        onSelectionChanged: (selection) => onChanged(selection.first),
+      ),
     );
   }
 }
@@ -705,7 +719,10 @@ class _AuthForm extends StatelessWidget {
           TextField(
             controller: nameController,
             textInputAction: TextInputAction.next,
-            decoration: InputDecoration(labelText: 'Name optional', isDense: compact),
+            decoration: InputDecoration(
+              labelText: 'Name optional',
+              isDense: compact,
+            ),
           ),
           SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
         ],
@@ -765,11 +782,15 @@ class _AuthActionTile extends StatelessWidget {
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
-          color: colors.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
-            borderRadius: borderRadius,
-            side: BorderSide(color: colors.outlineVariant),
-          ),
+          color: AppLiquidGlass.violetOf(context)
+              ? colors.surfaceContainerHigh
+              : colors.surfaceContainerLow,
+          shape: AppLiquidGlass.violetOf(context)
+              ? LiquidGlassBorder(borderRadius: borderRadius, controlEdge: true)
+              : RoundedRectangleBorder(
+                  borderRadius: borderRadius,
+                  side: BorderSide(color: colors.outlineVariant),
+                ),
           child: InkWell(
             borderRadius: borderRadius,
             onTap: onTap,
@@ -777,12 +798,7 @@ class _AuthActionTile extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Row(
                 children: [
-                  leading ??
-                      Icon(
-                        icon,
-                        color: colors.primary,
-                        size: 26,
-                      ),
+                  leading ?? Icon(icon, color: colors.primary, size: 26),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
@@ -882,10 +898,12 @@ class _InlineStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final background =
-        isError ? colors.errorContainer : colors.primaryContainer;
-    final foreground =
-        isError ? colors.onErrorContainer : colors.onPrimaryContainer;
+    final background = isError
+        ? colors.errorContainer
+        : colors.primaryContainer;
+    final foreground = isError
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
     return Semantics(
       liveRegion: true,
       container: true,
@@ -900,9 +918,9 @@ class _InlineStatus extends StatelessWidget {
           ),
           child: Text(
             message,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: foreground,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: foreground),
           ),
         ),
       ),

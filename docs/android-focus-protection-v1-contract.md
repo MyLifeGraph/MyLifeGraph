@@ -104,9 +104,10 @@ without permitting rule edits. Edit, Pause,
 Resume and temporary Pause replace a plan in place rather than moving it.
 The selected local tab adds a quiet palette-owned pill behind its unchanged
 icon/label and selected semantics; large text retains the two-column wrap.
-The four destinations share one navigation surface. The individual controls,
-the Plans Add action and the per-plan options menu omit the decorative glass
-sheen. Keyboard focus, pressed feedback and touch targets still use the theme.
+The four destinations share one navigation surface. In Liquid Glass the
+selected destination has a violet highlight. Unselected destinations, the
+Plans Add action and the per-plan options menu omit decorative glass sheen.
+Keyboard focus, pressed feedback and touch targets still use the theme.
 Plan cards show short rule labels, native active status, a finite end for
 single-rule timers/weekly windows, or daily allowance remaining. Missing usage
 access is unavailable, not unused allowance. Combined OR rules conservatively
@@ -541,6 +542,9 @@ icons, text, bounded palette and scrollable layout, with system-bar/cutout inset
 The six saved icon IDs (shield, work, games, social, sleep, study) resolve to
 fixed outline vectors, not font-symbol substitutes. Native preview/overlay and
 the offline website SVG use the same path definitions and theme foreground.
+The independent `glass` tone follows the default violet palette on the native
+block and Phone Lock screens. The Flutter Legacy preference is local to app
+appearance and adds no new blocking-policy tone.
 All four saved backgrounds remain independent Customize choices; reopening
 restores the selected icon/background without changing protection authority.
 They do not claim Flutter's blur compositor. The website's existing offline

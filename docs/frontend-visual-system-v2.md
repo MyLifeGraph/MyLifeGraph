@@ -69,7 +69,7 @@ visual circles leave gaps inside unchanged 44px-or-larger day targets. Semantic
 labels retain date, Today, completion and selection; large text scrolls the
 dialog without hiding Cancel. Morning/Evening show their own saved branch.
 
-Overview guidance keeps the two existing glass panels and four theme palettes.
+Overview guidance keeps the two existing glass panels and all theme palettes.
 A small trailing information mark uses semantic danger red for labelled general
 guidance; an amber warning triangle identifies descriptive early observations.
 Existing mature supported patterns/ready sleep use a success check, never color
@@ -313,11 +313,12 @@ same hierarchy on desktop at 1280×960.
 
 This contract changes presentation only. It does not change navigation,
 student-facing capability truth, product copy, data contracts, persistence,
-backend APIs, or mutation authority. Dark remains the default. Light, Space and Liquid Glass
-remain persisted, device-local manual choices rather than system-theme modes.
+backend APIs, or mutation authority. Liquid Glass is the default from startup
+through sign-in, guest mode and signed-in routes. All five appearances remain
+device-local manual choices independent of the system theme.
 Space is a dark violet/cyan theme; it has no separate light variant.
 
-Outside the opt-in Liquid Glass theme, the interface uses no code-generated gradients, shimmer loops, confetti,
+Outside the Liquid Glass theme, the interface uses no code-generated gradients, shimmer loops, confetti,
 illustrative scene decoration, or general-purpose blur-heavy glass system.
 Space is a bounded clear-material exception: it combines tinted
 translucent surfaces and sparse HUD strokes with one of two approved local,
@@ -327,7 +328,7 @@ is restricted to the one currently visible shell-navigation surface. Both
 depth layers are presentation-only and change no content or layout; Reduced
 Motion freezes them at the same deterministic phase. Brand mint in Dark/Light
 and brand cyan in Space remain their solid call-to-action colors; Liquid Glass
-uses muted steel blue. Information
+uses violet-tinted controls with pale labels. Legacy retains steel blue. Information
 blue, attention amber, danger red, and supporting data colors never replace a
 visible icon or text label.
 
@@ -347,8 +348,8 @@ background pattern.
 the in-app tile, Android launcher/adaptive artwork, PWA icons and favicon.
 The source has generous central safe margins for maskable/adaptive icons.
 Android splash vector and monochrome notification icon retain the canonical
-three-node geometry. The launch background and default web chrome use the dark
-background rather than Flutter blue.
+three-node geometry. Android launch windows, the web startup background and
+default web chrome use the Liquid Glass graphite background (`#080A0E`).
 
 The word `MyLifeGraph` remains live text. Sparkle icons are not part of the
 brand.
@@ -721,9 +722,9 @@ Primary shell destinations do not show a meaningless fallback back button.
 
 ## Material Coverage
 
-`AppThemeId.dark`, `.light`, `.space`, and `.liquidGlass` are resolved through
+`AppThemeId.dark`, `.light`, `.space`, `.liquidGlass` and `.liquidGlassLegacy` are resolved through
 `AppTheme.resolve`; corresponding `AppTheme` properties remain direct test
-and component entry points. All four fully define:
+and component entry points. All five fully define:
 
 - app bars, cards, dividers, list rows, and scrollbars;
 - inputs and validation;
@@ -734,13 +735,14 @@ and component entry points. All four fully define:
 - date and time pickers.
 
 Settings exposes one `Appearance` row and a vertically scrollable
-`Choose appearance` dialog: Dark — `Calm dark default`, Light —
+`Choose appearance` dialog: Dark — `Calm dark tones`, Light —
 `Bright neutral`, Space — `Animated violet and cyan`, and Liquid Glass —
-`Dark glass, soft light`. Each choice has a
+`Dark glass · Default`, plus Liquid Glass Legacy — `Original graphite and silver`. Each choice has a
 visible icon and three palette swatches and remains usable at 320 logical
 pixels with 200-percent text. Selection closes the dialog and changes the theme
 optimistically. The device-local `app_theme_mode` preference accepts exactly
-`dark`, `light`, `space`, or `liquidGlass`; missing or unknown values resolve to Dark. Writes
+`dark`, `light`, `space`, `liquidGlass` or `liquidGlassLegacy`. Missing, unknown or unreadable
+values resolve to Liquid Glass without persisting a choice. Writes
 remain ordered, and a failed latest write rolls back to the last confirmed
 selection and reports the existing appearance-save failure.
 
@@ -810,15 +812,17 @@ month labels must retain the year, the year selector and manual entry.
 
 ### Liquid Glass
 
-Liquid Glass is an additional dark, graphite/silver Flutter appearance inspired
-by optical glass, not Apple's native rendering API. Existing Dark, Light and
-Space definitions, component geometry, typography, navigation and content remain
-unchanged. Palette ownership remains `AppVisualTokens.liquidGlass` (background
-`#080A0E`, surface `#10141B`, primary text `#E5E9EF`, secondary text `#ADB7C4`,
-brand `#A5B8CF`). All Material controls, overlays and pickers use that palette.
-Content is near-black rather than frosted gray; steel-blue actions avoid large
-white fills. Attention uses muted champagne `#CDBE9E` over `#211F1B`, not bright
-orange. Success/error remain distinct and retain their visible labels/icons.
+Liquid Glass uses Flutter paint primitives. The default `liquidGlass` ID
+keeps its storage identity and follows the violet design, including on upgrade.
+`AppVisualTokens.liquidGlass` defines background `#090B11`, surface `#171A24`,
+primary text `#EEF0F7`, secondary text `#BCC2D3` and accent `#ADBBE6`.
+The shared page and shell paint a stationary graph detail and soft violet light.
+Filled controls use a dark blue-violet tint and light labels. Login and Insights
+keep their Material segmented controls with a painted selection. Surface edges
+stay quiet around text. The blocking dock uses a brighter selected lens.
+The original graphite and silver palette and lighting remain selectable via
+`AppVisualTokens.liquidGlassLegacy`. Dark, Light and Space retain their own styles.
+Success and error remain distinct and retain their visible labels and icons.
 
 `core/theme/app_liquid_glass.dart` alone owns static gradient definitions:
 a dark graphite/charcoal backdrop, localized cool highlights fading toward a
@@ -832,8 +836,10 @@ Warning, danger, selection and keyboard-focus boundaries take precedence over
 decorative edges; status labels and colors remain meaningful.
 Glass AppPage routes paint their own opaque backdrop so auxiliary navigation
 does not expose the previous page's text through the new page's material.
+Changing appearance keeps the shared page scroller mounted at its current position.
 
-Plain/subtle content alpha is 0.56/0.60; raised 0.76; interactive 0.62/0.74/0.84
+Default plain/subtle alpha is 0.63/0.80, raised 0.67 and interactive 0.70/0.74/0.84.
+Legacy plain/subtle content alpha is 0.56/0.60; raised 0.76; interactive 0.62/0.74/0.84
 (idle/hover/pressed); dense controls 0.92; semantic surfaces 0.94; overlays 0.97.
 Menus/dialogs deliberately remain nearly opaque for readable overlapping content.
 Navigation uses alpha 0.62 and the existing single clipped sigma-8 blur. There

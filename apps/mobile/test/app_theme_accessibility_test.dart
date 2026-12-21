@@ -99,6 +99,7 @@ void main() {
     'light': AppTheme.light,
     'space': AppTheme.space,
     'liquidGlass': AppTheme.liquidGlass,
+    'liquidGlassLegacy': AppTheme.liquidGlassLegacy,
   }.entries) {
     testWidgets('${entry.key} selected today remains legible at large text', (
       tester,

@@ -6,7 +6,7 @@ import 'app_liquid_glass.dart';
 import 'app_theme_effects.dart';
 import 'app_visual_tokens.dart';
 
-enum AppThemeId { dark, light, space, liquidGlass }
+enum AppThemeId { dark, light, space, liquidGlass, liquidGlassLegacy }
 
 class AppTheme {
   const AppTheme._();
@@ -18,6 +18,13 @@ class AppTheme {
   static final ThemeData space = _build(_AppThemeDefinition.space);
 
   static final ThemeData liquidGlass = _build(_AppThemeDefinition.liquidGlass);
+  static final ThemeData liquidGlassLegacy = _build(
+    _AppThemeDefinition.liquidGlassLegacy,
+  );
+  static final ThemeData _legacyHighContrast = _build(
+    _AppThemeDefinition.liquidGlassLegacy,
+    surfaceMaterialOverride: AppSurfaceMaterial.disabled,
+  );
   static final ThemeData _liquidGlassHighContrast = _build(
     _AppThemeDefinition.liquidGlass,
     surfaceMaterialOverride: AppSurfaceMaterial.disabled,
@@ -30,6 +37,9 @@ class AppTheme {
 
   static ThemeData resolve(AppThemeId id, {bool highContrast = false}) {
     if (highContrast && id == AppThemeId.space) return _spaceHighContrast;
+    if (highContrast && id == AppThemeId.liquidGlassLegacy) {
+      return _legacyHighContrast;
+    }
     if (highContrast && id == AppThemeId.liquidGlass) {
       return _liquidGlassHighContrast;
     }
@@ -38,14 +48,15 @@ class AppTheme {
       AppThemeId.light => light,
       AppThemeId.space => space,
       AppThemeId.liquidGlass => liquidGlass,
+      AppThemeId.liquidGlassLegacy => liquidGlassLegacy,
     };
   }
 
   static ThemeData withoutAnimations(ThemeData theme) {
     ButtonStyle? reduced(ButtonStyle? style) => style?.copyWith(
-          animationDuration: Duration.zero,
-          splashFactory: NoSplash.splashFactory,
-        );
+      animationDuration: Duration.zero,
+      splashFactory: NoSplash.splashFactory,
+    );
 
     return theme.copyWith(
       splashFactory: NoSplash.splashFactory,
@@ -76,15 +87,22 @@ class AppTheme {
     final tokens = definition.tokens;
     final effects = surfaceMaterialOverride == null
         ? definition.effects
-        : definition.effects.copyWith(
-            surfaceMaterial: surfaceMaterialOverride,
-          );
+        : definition.effects.copyWith(surfaceMaterial: surfaceMaterialOverride);
     final surfaceMaterial = effects.surfaceMaterial;
     final glass = definition.isLiquidGlass && surfaceMaterial.enabled;
-    RoundedRectangleBorder surfaceShape(double radius, AppThemeEffects effects) =>
-        glass
-            ? LiquidGlassBorder(borderRadius: BorderRadius.circular(radius))
-            : _surfaceShape(radius, effects);
+    final violet = glass && definition == _AppThemeDefinition.liquidGlass;
+    final optics = violet
+        ? const AppLiquidGlass()
+        : const AppLiquidGlass(legacy: true);
+    RoundedRectangleBorder surfaceShape(
+      double radius,
+      AppThemeEffects effects,
+    ) => glass
+        ? LiquidGlassBorder(
+            borderRadius: BorderRadius.circular(radius),
+            glass: optics,
+          )
+        : _surfaceShape(radius, effects);
     final plainSurface = surfaceMaterial.plain(tokens.surface);
     final subtleSurface = surfaceMaterial.subtle(tokens.surfaceSubtle);
     final raisedSurface = surfaceMaterial.raised(tokens.surfaceRaised);
@@ -139,14 +157,14 @@ class AppTheme {
     final controlForegroundBuilder = _controlForegroundBuilder(effects);
     final ButtonLayerBuilder? glassControlBackground = glass
         ? (context, states, child) => DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: states.contains(WidgetState.disabled)
-                    ? null
-                    : const AppLiquidGlass().sheen,
-                borderRadius: BorderRadius.circular(AppRadii.md),
-              ),
-              child: child,
-            )
+            decoration: BoxDecoration(
+              gradient: states.contains(WidgetState.disabled)
+                  ? null
+                  : optics.sheen,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+            child: child,
+          )
         : null;
 
     final base = ThemeData(
@@ -165,12 +183,7 @@ class AppTheme {
       focusColor: effects.focusColor,
       hoverColor: effects.hoverColor,
       disabledColor: tokens.textSecondary.withValues(alpha: 0.42),
-      extensions: [
-        const AppMotionTokens(),
-        tokens,
-        effects,
-        if (glass) const AppLiquidGlass(),
-      ],
+      extensions: [const AppMotionTokens(), tokens, effects, if (glass) optics],
     );
 
     return base.copyWith(
@@ -216,7 +229,9 @@ class AppTheme {
         errorStyle: textTheme.bodySmall?.copyWith(color: tokens.danger),
         errorMaxLines: 3,
         border: _inputBorder(tokens.focus),
-        enabledBorder: _inputBorder(tokens.focus),
+        enabledBorder: _inputBorder(
+          violet ? const Color(0xFF747C92) : tokens.focus,
+        ),
         focusedBorder: _inputBorder(tokens.focus, width: 2),
         errorBorder: _inputBorder(tokens.danger),
         focusedErrorBorder: _inputBorder(tokens.danger, width: 2),
@@ -231,16 +246,26 @@ class AppTheme {
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? tokens.onBrand.withValues(alpha: 0.62)
+                ? (violet ? tokens.textPrimary : tokens.onBrand).withValues(
+                    alpha: 0.62,
+                  )
+                : violet
+                ? tokens.textPrimary
                 : tokens.onBrand,
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? tokens.brand.withValues(alpha: 0.42)
+                ? (violet ? definition.primaryContainer : tokens.brand)
+                      .withValues(alpha: 0.42)
+                : violet
+                ? definition.primaryContainer
                 : tokens.brand,
           ),
           overlayColor: WidgetStateProperty.resolveWith(
-            (states) => effects.filledControlOverlay(states, tokens.onBrand),
+            (states) => effects.filledControlOverlay(
+              states,
+              violet ? tokens.textPrimary : tokens.onBrand,
+            ),
           ),
           side: WidgetStateProperty.resolveWith((states) {
             if (!effects.interactionGlowEnabled) {
@@ -253,14 +278,10 @@ class AppTheme {
               return BorderSide(color: tokens.focus, width: 2);
             }
             if (states.contains(WidgetState.pressed)) {
-              return BorderSide(
-                color: tokens.focus.withValues(alpha: 0.88),
-              );
+              return BorderSide(color: tokens.focus.withValues(alpha: 0.88));
             }
             if (states.contains(WidgetState.hovered)) {
-              return BorderSide(
-                color: tokens.brand.withValues(alpha: 0.88),
-              );
+              return BorderSide(color: tokens.brand.withValues(alpha: 0.88));
             }
             return BorderSide(
               color: tokens.textPrimary.withValues(alpha: 0.44),
@@ -268,7 +289,9 @@ class AppTheme {
           }),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.md),
+              borderRadius: BorderRadius.circular(
+                violet ? AppRadii.pill : AppRadii.md,
+              ),
             ),
           ),
           elevation: WidgetStateProperty.resolveWith((states) {
@@ -300,7 +323,9 @@ class AppTheme {
           animationDuration: const Duration(milliseconds: 120),
           splashFactory: effects.splashFactory,
           foregroundBuilder: controlForegroundBuilder,
-          backgroundBuilder: glassControlBackground,
+          backgroundBuilder: violet
+              ? AppLiquidGlass.control
+              : glassControlBackground,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -375,7 +400,7 @@ class AppTheme {
           animationDuration: const Duration(milliseconds: 120),
           splashFactory: effects.splashFactory,
           foregroundBuilder: controlForegroundBuilder,
-          backgroundBuilder: glassControlBackground,
+          backgroundBuilder: violet ? null : glassControlBackground,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -400,7 +425,7 @@ class AppTheme {
           animationDuration: const Duration(milliseconds: 120),
           splashFactory: effects.splashFactory,
           foregroundBuilder: controlForegroundBuilder,
-          backgroundBuilder: glassControlBackground,
+          backgroundBuilder: violet ? null : glassControlBackground,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -467,12 +492,12 @@ class AppTheme {
               : null,
           splashFactory: effects.splashFactory,
           foregroundBuilder: controlForegroundBuilder,
-          backgroundBuilder: glassControlBackground,
+          backgroundBuilder: violet ? null : glassControlBackground,
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: tokens.brand,
-        foregroundColor: tokens.onBrand,
+        backgroundColor: violet ? definition.primaryContainer : tokens.brand,
+        foregroundColor: violet ? tokens.textPrimary : tokens.onBrand,
         elevation: 0,
         focusElevation: 0,
         hoverElevation: 1,
@@ -524,12 +549,16 @@ class AppTheme {
           textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? tokens.onBrand
+                ? violet
+                      ? tokens.textPrimary
+                      : tokens.onBrand
                 : tokens.textSecondary,
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.selected)
-                ? tokens.brand
+                ? violet
+                      ? definition.primaryContainer
+                      : tokens.brand
                 : denseSurface,
           ),
           side: WidgetStateProperty.resolveWith(
@@ -542,7 +571,9 @@ class AppTheme {
           ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.md),
+              borderRadius: BorderRadius.circular(
+                violet ? AppRadii.pill : AppRadii.md,
+              ),
             ),
           ),
           overlayColor: interactionOverlay,
@@ -626,7 +657,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shadowColor: tokens.shadow,
-        shape: surfaceShape(AppRadii.lg, effects),
+        shape: surfaceShape(violet ? AppRadii.xl : AppRadii.lg, effects),
         titleTextStyle: textTheme.headlineSmall,
         contentTextStyle: textTheme.bodyLarge,
       ),
@@ -638,14 +669,19 @@ class AppTheme {
         showDragHandle: true,
         elevation: 0,
         modalElevation: 0,
-        shape: glass ? const LiquidGlassBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
-        ) : RoundedRectangleBorder(
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(AppRadii.xl),
-          ),
-          side: _surfaceBorderSide(effects),
-        ),
+        shape: glass
+            ? LiquidGlassBorder(
+                glass: optics,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadii.xl),
+                ),
+              )
+            : RoundedRectangleBorder(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(AppRadii.xl),
+                ),
+                side: _surfaceBorderSide(effects),
+              ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -670,8 +706,9 @@ class AppTheme {
         inactiveTrackColor: raisedSurface,
         thumbColor: tokens.brand,
         overlayColor: tokens.brand.withValues(alpha: 0.12),
-        valueIndicatorColor:
-            surfaceMaterial.overlay(definition.valueIndicatorBackground),
+        valueIndicatorColor: surfaceMaterial.overlay(
+          definition.valueIndicatorBackground,
+        ),
         valueIndicatorTextStyle: textTheme.labelMedium?.copyWith(
           color: definition.valueIndicatorForeground,
         ),
@@ -786,21 +823,9 @@ class AppTheme {
         weight: FontWeight.w600,
         letterSpacing: -0.15,
       ),
-      titleMedium: style(
-        size: 16,
-        height: 22 / 16,
-        weight: FontWeight.w600,
-      ),
-      titleSmall: style(
-        size: 14,
-        height: 20 / 14,
-        weight: FontWeight.w600,
-      ),
-      bodyLarge: style(
-        size: 16,
-        height: 24 / 16,
-        weight: FontWeight.w400,
-      ),
+      titleMedium: style(size: 16, height: 22 / 16, weight: FontWeight.w600),
+      titleSmall: style(size: 14, height: 20 / 14, weight: FontWeight.w600),
+      bodyLarge: style(size: 16, height: 24 / 16, weight: FontWeight.w400),
       bodyMedium: style(
         size: 14,
         height: 21 / 14,
@@ -813,11 +838,7 @@ class AppTheme {
         weight: FontWeight.w400,
         color: tokens.textSecondary,
       ),
-      labelLarge: style(
-        size: 14,
-        height: 18 / 14,
-        weight: FontWeight.w600,
-      ),
+      labelLarge: style(size: 14, height: 18 / 14, weight: FontWeight.w600),
       labelMedium: style(
         size: 13,
         height: 16 / 13,
@@ -852,23 +873,24 @@ class AppTheme {
 
   static BorderSide _surfaceBorderSide(AppThemeEffects effects) =>
       effects.surfaceOutlineColor.a > 0
-          ? BorderSide(color: effects.surfaceOutlineColor)
-          : BorderSide.none;
+      ? BorderSide(color: effects.surfaceOutlineColor)
+      : BorderSide.none;
 
   static ButtonLayerBuilder? _controlForegroundBuilder(
     AppThemeEffects effects,
   ) {
     if (effects.controlPressedScale == 1) return null;
     return (context, states, child) => AnimatedScale(
-          key: const ValueKey('space-control-foreground-scale'),
-          scale: states.contains(WidgetState.pressed) &&
-                  !states.contains(WidgetState.disabled)
-              ? effects.controlPressedScale
-              : 1,
-          duration: context.motionTokens.selectionFor(context),
-          curve: context.motionTokens.curve,
-          child: child,
-        );
+      key: const ValueKey('space-control-foreground-scale'),
+      scale:
+          states.contains(WidgetState.pressed) &&
+              !states.contains(WidgetState.disabled)
+          ? effects.controlPressedScale
+          : 1,
+      duration: context.motionTokens.selectionFor(context),
+      curve: context.motionTokens.curve,
+      child: child,
+    );
   }
 }
 
@@ -1008,24 +1030,29 @@ class _AppThemeDefinition {
       focusOverlay: AppVisualTokens.space.focus.withValues(alpha: 0.22),
       pressedOverlay: AppVisualTokens.space.focus.withValues(alpha: 0.18),
       hoverOverlay: AppVisualTokens.space.brand.withValues(alpha: 0.10),
-      surfacePressedOverlay:
-          AppVisualTokens.space.focus.withValues(alpha: 0.18),
+      surfacePressedOverlay: AppVisualTokens.space.focus.withValues(
+        alpha: 0.18,
+      ),
       quickActionPressedColor: Color.alphaBlend(
         AppVisualTokens.space.focus.withValues(alpha: 0.20),
         AppVisualTokens.space.brand,
       ),
       interactionGlowColor: AppVisualTokens.space.brand,
-      primaryControlIdleGlowColor:
-          AppVisualTokens.space.brand.withValues(alpha: 0.26),
+      primaryControlIdleGlowColor: AppVisualTokens.space.brand.withValues(
+        alpha: 0.26,
+      ),
       controlPressedScale: 0.96,
       interactiveSurfaceHoverLift: 1,
       navigationSignalColor: AppVisualTokens.space.brand,
-      surfaceOutlineColor:
-          AppVisualTokens.space.outlineSoft.withValues(alpha: 0.82),
-      surfaceHoverOutlineColor:
-          AppVisualTokens.space.brand.withValues(alpha: 0.58),
-      raisedSurfaceGlowColor:
-          AppVisualTokens.space.dataViolet.withValues(alpha: 0.22),
+      surfaceOutlineColor: AppVisualTokens.space.outlineSoft.withValues(
+        alpha: 0.82,
+      ),
+      surfaceHoverOutlineColor: AppVisualTokens.space.brand.withValues(
+        alpha: 0.58,
+      ),
+      raisedSurfaceGlowColor: AppVisualTokens.space.dataViolet.withValues(
+        alpha: 0.22,
+      ),
       accentSurfaceOpacity: 0.14,
       starCyan: AppVisualTokens.space.brand,
       starViolet: AppVisualTokens.space.dataViolet,
@@ -1057,53 +1084,65 @@ class _AppThemeDefinition {
     ),
   );
 
-  static final liquidGlass = _AppThemeDefinition(
+  static final liquidGlass = _glass(AppVisualTokens.liquidGlass, legacy: false);
+  static final liquidGlassLegacy = _glass(
+    AppVisualTokens.liquidGlassLegacy,
+    legacy: true,
+  );
+
+  static _AppThemeDefinition _glass(
+    AppVisualTokens palette, {
+    required bool legacy,
+  }) => _AppThemeDefinition(
     isLiquidGlass: true,
     brightness: Brightness.dark,
-    tokens: AppVisualTokens.liquidGlass,
-    primaryContainer: const Color(0xFF253344),
-    onPrimaryContainer: const Color(0xFFD4E0EF),
-    onSecondary: AppVisualTokens.liquidGlass.infoSurface,
-    onTertiary: AppVisualTokens.liquidGlass.attentionSurface,
-    onError: AppVisualTokens.liquidGlass.dangerSurface,
+    tokens: palette,
+    primaryContainer: legacy
+        ? const Color(0xFF253344)
+        : AppLiquidGlass.controlTint,
+    onPrimaryContainer: legacy ? const Color(0xFFD4E0EF) : palette.textPrimary,
+    onSecondary: palette.infoSurface,
+    onTertiary: palette.attentionSurface,
+    onError: palette.dangerSurface,
     scrim: const Color(0xFF030710),
-    inverseSurface: AppVisualTokens.liquidGlass.textPrimary,
-    onInverseSurface: AppVisualTokens.liquidGlass.background,
-    inversePrimary: AppVisualTokens.liquidGlass.brand,
+    inverseSurface: palette.textPrimary,
+    onInverseSurface: palette.background,
+    inversePrimary: palette.brand,
     scaffoldBackground: Colors.transparent,
-    snackBackground: AppVisualTokens.liquidGlass.surfaceRaised,
-    snackForeground: AppVisualTokens.liquidGlass.textPrimary,
-    snackAction: AppVisualTokens.liquidGlass.brand,
-    valueIndicatorBackground: AppVisualTokens.liquidGlass.surfaceRaised,
-    valueIndicatorForeground: AppVisualTokens.liquidGlass.textPrimary,
-    tooltipBackground: AppVisualTokens.liquidGlass.surfaceRaised,
-    tooltipForeground: AppVisualTokens.liquidGlass.textPrimary,
-    effects: _standardEffects(
-      tokens: AppVisualTokens.liquidGlass,
-      focusOpacity: 0.28,
-      accentSurfaceOpacity: 0.12,
-    ).copyWith(
-      splashFactory: InkRipple.splashFactory,
-      splashColor: AppVisualTokens.liquidGlass.textPrimary.withValues(alpha: 0.08),
-      surfaceOutlineColor: AppVisualTokens.liquidGlass.textPrimary.withValues(alpha: 0.10),
-      surfaceHoverOutlineColor: AppVisualTokens.liquidGlass.brand.withValues(alpha: 0.32),
-      raisedSurfaceGlowColor: AppVisualTokens.liquidGlass.info.withValues(alpha: 0.06),
-      surfaceMaterial: const AppSurfaceMaterial(
-        enabled: true,
-        hudFrameEnabled: false,
-        plainOpacity: 0.56,
-        subtleOpacity: 0.60,
-        raisedOpacity: 0.76,
-        interactiveOpacity: 0.62,
-        interactiveHoverOpacity: 0.74,
-        interactivePressedOpacity: 0.84,
-        denseOpacity: 0.92,
-        semanticOpacity: 0.94,
-        overlayOpacity: 0.97,
-        navigationOpacity: 0.62,
-        navigationBlurSigma: 8,
-      ),
-    ),
+    snackBackground: palette.surfaceRaised,
+    snackForeground: palette.textPrimary,
+    snackAction: palette.brand,
+    valueIndicatorBackground: palette.surfaceRaised,
+    valueIndicatorForeground: palette.textPrimary,
+    tooltipBackground: palette.surfaceRaised,
+    tooltipForeground: palette.textPrimary,
+    effects:
+        _standardEffects(
+          tokens: palette,
+          focusOpacity: 0.28,
+          accentSurfaceOpacity: 0.12,
+        ).copyWith(
+          splashFactory: InkRipple.splashFactory,
+          splashColor: palette.textPrimary.withValues(alpha: 0.08),
+          surfaceOutlineColor: palette.textPrimary.withValues(alpha: 0.10),
+          surfaceHoverOutlineColor: palette.brand.withValues(alpha: 0.32),
+          raisedSurfaceGlowColor: palette.info.withValues(alpha: 0.06),
+          surfaceMaterial: AppSurfaceMaterial(
+            enabled: true,
+            hudFrameEnabled: false,
+            plainOpacity: legacy ? 0.56 : 0.63,
+            subtleOpacity: legacy ? 0.60 : 0.80,
+            raisedOpacity: legacy ? 0.76 : 0.67,
+            interactiveOpacity: legacy ? 0.62 : 0.70,
+            interactiveHoverOpacity: 0.74,
+            interactivePressedOpacity: 0.84,
+            denseOpacity: 0.92,
+            semanticOpacity: 0.94,
+            overlayOpacity: 0.97,
+            navigationOpacity: 0.62,
+            navigationBlurSigma: 8,
+          ),
+        ),
   );
 
   static AppThemeEffects _standardEffects({

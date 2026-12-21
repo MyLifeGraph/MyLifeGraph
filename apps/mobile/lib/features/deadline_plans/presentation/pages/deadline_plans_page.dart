@@ -1826,9 +1826,7 @@ class _DeadlineSheetSurface extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.surface.withAlpha(255),
-      gradient: Theme.of(context).extension<AppLiquidGlass>() == null
-          ? null
-          : AppLiquidGlass.backdrop,
+      gradient: Theme.of(context).extension<AppLiquidGlass>()?.base,
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );
