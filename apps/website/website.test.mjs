@@ -89,9 +89,14 @@ test('demo cannot call a backend or collect account data',()=>{
   assert.equal(config.outputDirectory,'public');
 });
 test('public assets are local, CTA targets are only the existing app and repository',()=>{
+  const appUrl='https://my-life-graph.vercel.app/';
+  const appLinks=[...html.matchAll(/<a\b[^>]*href="(https:\/\/[^"]+)"[^>]*>/g)]
+    .filter(([tag])=>tag.includes('data-copy="openApp"'));
+  assert.deepEqual(appLinks.map(([,url])=>url),[appUrl,appUrl]);
+  assert(html.match(/<noscript>(.*?)<\/noscript>/s)?.[1].includes('href="'+appUrl+'"'));
   for(const match of html.matchAll(/(?:src|href)="([^"]+)"/g)){
     const url=match[1];
-    assert(url.startsWith('/')||url.startsWith('#')||url.startsWith('https://my-life-graph-my-life-graph-s-projects.vercel.app/')||url.startsWith('https://github.com/MyLifeGraph/MyLifeGraph'),url);
+    assert(url.startsWith('/')||url.startsWith('#')||url===appUrl||url.startsWith('https://github.com/MyLifeGraph/MyLifeGraph'),url);
   }
   assert.match(html,/role="tablist"/);assert.match(html,/role="tabpanel"/);
   assert.match(script,/ArrowRight/);assert.match(script,/ArrowLeft/);

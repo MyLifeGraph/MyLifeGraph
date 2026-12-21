@@ -450,7 +450,7 @@ Explicit opt-in: `node scripts/start_cloud_frontend.mjs` from the repository roo
 process on 7357 first; never run both launchers together.
 
 This uses **real Pilot accounts and data**, not the development demo users.
-It reads only the existing public publishable key from the fixed released app,
+It reads only the existing public publishable key from the [released app](https://my-life-graph.vercel.app/),
 checks the expected Pilot project hostname, and keeps that key in process memory.
 Use the existing Google account. Supabase must already permit the exact local
 OAuth return `http://127.0.0.1:7357`; a successful Google redirect still needs a

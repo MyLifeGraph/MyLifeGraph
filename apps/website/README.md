@@ -1,5 +1,9 @@
 # MyLifeGraph product website
 
+The header, closing section and no-script fallback link directly to the
+[web app](https://my-life-graph.vercel.app/). Keep the technical Vercel
+rewrite destination separate from these public links.
+
 Isolated, bilingual static product site, separate from Flutter and its production
 Vercel project. English is the default; German is toggled in the header. Only
 language and appearance preferences persist locally (`mylifegraph.website.language`

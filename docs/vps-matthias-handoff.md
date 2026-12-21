@@ -115,7 +115,7 @@ Prüfung aus Matthias' eigener Sitzung steht noch aus.
 - DNS: **A → 178.104.87.50**, ohne DNS-Proxy und vorerst ohne AAAA-Eintrag. Auf die DNS-Verteilung warten. TCP 80 und 443 müssen zum VPS durchkommen, auch durch eine eventuell aktive Hetzner-Firewall.
 - Im **Pilotprojekt `oscrunlndfrecjilojja`** einen Supabase **Secret API Key (`sb_secret_…`)** bereithalten. Kein Publishable/Anon-Key. Der Key wird später verdeckt direkt am Server eingegeben; nicht in Chat, Git oder Vercel-Frontendvariablen ablegen.
 
-Die Browseradresse bleibt zunächst `https://my-life-graph-mu.vercel.app`. Eine neue eigene App-Domain erfordert zusätzlich eine passende CORS-Konfiguration.
+Die öffentliche Web-App ist unter [my-life-graph.vercel.app](https://my-life-graph.vercel.app/) erreichbar. Eine neue eigene App-Domain erfordert zusätzlich eine passende CORS-Konfiguration.
 
 ## 2. Anwendung aktivieren
 

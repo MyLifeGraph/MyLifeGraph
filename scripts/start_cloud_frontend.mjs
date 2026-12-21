@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createLocalCloudApiProxy } from './local_cloud_api_proxy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const releaseOrigin = 'https://my-life-graph-my-life-graph-s-projects.vercel.app';
+const releaseOrigin = 'https://my-life-graph.vercel.app';
 const supabaseOrigin = 'https://oscrunlndfrecjilojja.supabase.co';
 const environment = Object.fromEntries([
   'PATH', 'PATHEXT', 'SystemRoot', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP',
