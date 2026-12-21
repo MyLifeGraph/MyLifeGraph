@@ -737,7 +737,10 @@ email sign-in/signup/reset/resend acquire a fresh, one-use Cloudflare Turnstile
 token from the exact public origin and pass it only to the matching Supabase
 operation. The web client also accepts the exact short pilot alias when the
 configured origin is the production team URL. Its popup and Google return stay
-on the initiating origin. Android keeps the configured WebView URL and native
+on the initiating origin. Google sign-in navigates the current web tab directly
+to the Supabase SDK's PKCE authorization URL. If the page has not left after
+12 seconds, the form reports a launch failure and allows a retry.
+Android keeps the configured WebView URL and native
 callback. Guest mode is unavailable in hosted builds. No separate remote
 real-data project, Turnstile widget, or remote acceptance state is implied by
 this source.
