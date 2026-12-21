@@ -388,7 +388,12 @@ Focus history adds `Correct time` for completed sessions within their original
 recorded duration. Both commands require the new database/API rollout. History
 plans offer `Plan again` as a separate preview, never an automatic reactivation.
 
-Settings → Appearance offers Dark (default), Light, Space and Liquid Glass.
+Settings → Appearance offers Dark, Light, Space, Liquid Glass (default)
+and Liquid Glass Legacy. The existing `liquidGlass` choice follows the current
+design. Choose `liquidGlassLegacy` to keep the earlier graphite appearance.
+Startup, sign-in, guest mode and signed-in pages share the device's choice.
+A missing, invalid or unreadable preference uses Liquid Glass without writing
+to storage. A saved choice, including Dark, takes precedence.
 Settings also offers `Haptic feedback`, default on, persisted on this device as
 `app_haptic_feedback`. Shared Capture choices/ratings, Today task/habit actions
 and optional-info heading long-press use restrained Android/iOS feedback. Web
@@ -432,7 +437,7 @@ and insufficient-data status beside their explanation for every 7/14/30/90-day
 window on normal phone sizes, retaining stacked large-text layout. The action says
 `Longer period`. Skillset starts with all dimensions selected unless a saved choice
 exists. Overview copy is unchanged.
-Liquid Glass adds a dark graphite/silver material treatment across shared surfaces,
+Liquid Glass adds violet lighting and a subtle graph motif across shared surfaces,
 navigation and Material menus/controls without moving content. The selection is
 device-local (`app_theme_mode=liquidGlass`); no cloud change is required.
 High Contrast uses opaque surfaces without decorative glass effects. See the

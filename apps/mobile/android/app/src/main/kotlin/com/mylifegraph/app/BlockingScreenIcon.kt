@@ -39,6 +39,6 @@ object BlockingScreenIcon {
         "light" -> "#F6F6F1" to "#15201C"
         "space" -> "#070814" to "#F6F3FF"
         "dark" -> "#08110F" to "#F2F6F3"
-        else -> "#080A0E" to "#E5E9EF"
+        else -> "#090B11" to "#EEF0F7"
     }
 }

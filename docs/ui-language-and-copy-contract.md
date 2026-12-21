@@ -154,8 +154,9 @@ Use short controls: `Discard changes?`, `Keep editing`, `Discard`, `Plan again`,
 Keep exact-retry/conflict errors visible. Do not claim browser draft recovery,
 automatic watch-to-Capture saving, additional learned hours, or live deployment.
 
-Appearance offers `Dark`, `Light`, `Space` and `Liquid Glass`. The latter uses
-the short description `Dark glass, soft light`. All choices remain device-local;
+Appearance offers `Dark`, `Light`, `Space`, `Liquid Glass` and `Liquid Glass Legacy`.
+Dark uses `Calm dark tones`, Liquid Glass uses `Dark glass · Default` and
+Liquid Glass Legacy uses `Original graphite and silver`. All choices remain device-local;
 changing appearance never changes content, language or data.
 
 Focus preparation is a brief reminder list, not a scored checklist. Use

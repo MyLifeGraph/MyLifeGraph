@@ -196,11 +196,11 @@ export function findVisualContractErrors(root = repositoryRoot) {
     }
   }
 
-  const manifest = readFileSync(
+  const manifest = JSON.parse(readFileSync(
     join(root, 'apps/mobile/web/manifest.json'),
     'utf8',
-  );
-  if (manifest.includes('#0175C2') || !manifest.includes('#08110F')) {
+  ));
+  if (manifest.background_color !== '#080A0E' || manifest.theme_color !== '#080A0E') {
     errors.push('apps/mobile/web/manifest.json: brand colors are not current');
   }
 

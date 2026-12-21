@@ -9,6 +9,86 @@ import 'package:my_life_graph/core/widgets/app_surface.dart';
 import 'package:my_life_graph/core/widgets/app_page.dart';
 
 void main() {
+  test(
+    'violet and legacy glass use independent palettes and accessible controls',
+    () {
+      for (final id in [AppThemeId.liquidGlass, AppThemeId.liquidGlassLegacy]) {
+        final theme = AppTheme.resolve(id);
+        final legacy = id == AppThemeId.liquidGlassLegacy;
+        final glass = theme.extension<AppLiquidGlass>()!;
+        expect(glass.legacy, legacy);
+        expect(
+          theme.extension<AppVisualTokens>(),
+          legacy
+              ? AppVisualTokens.liquidGlassLegacy
+              : AppVisualTokens.liquidGlass,
+        );
+        expect(glass.base == AppLiquidGlass.backdrop, legacy);
+        final style = theme.filledButtonTheme.style!;
+        final bg = style.backgroundColor!.resolve({})!;
+        final fg = style.foregroundColor!.resolve({})!;
+        if (legacy) {
+          expect(bg, const Color(0xFFA5B8CF));
+        } else {
+          expect(bg.computeLuminance(), lessThan(.10));
+          expect(
+            (fg.computeLuminance() + .05) / (bg.computeLuminance() + .05),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+        final accessible = AppTheme.resolve(id, highContrast: true);
+        expect(accessible.extension<AppLiquidGlass>(), isNull);
+        expect(
+          accessible.extension<AppThemeEffects>()!.surfaceMaterial.enabled,
+          isFalse,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'glass is idle between interactions and retains controls across changes',
+    (tester) async {
+      var taps = 0;
+      for (final theme in [
+        AppTheme.liquidGlass,
+        AppTheme.liquidGlassLegacy,
+        AppTheme.liquidGlass,
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: AppPage(
+                title: 'Appearance',
+                children: [
+                  FilledButton(
+                    onPressed: () => taps++,
+                    child: const Text('Use'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        final shell = tester.widget<DecoratedBox>(
+          find.byKey(const ValueKey('liquid-glass-page-background')),
+        );
+        expect(
+          (shell.decoration as BoxDecoration).gradient,
+          theme.extension<AppLiquidGlass>()!.base,
+        );
+        await tester.tap(find.text('Use'));
+        await tester.pumpAndSettle();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
+      expect(taps, 3);
+    },
+  );
+
   testWidgets(
     'nested supporting glass has one rim, without hiding semantic edges',
     (tester) async {
@@ -103,7 +183,7 @@ void main() {
     },
   );
   test(
-    'glass is opt-in, static and high contrast disables optical effects',
+    'glass is theme-specific, static and high contrast disables optical effects',
     () {
       for (final theme in [AppTheme.dark, AppTheme.light, AppTheme.space]) {
         expect(theme.extension<AppLiquidGlass>(), isNull);

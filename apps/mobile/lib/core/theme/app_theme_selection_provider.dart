@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_theme.dart';
 
+const _defaultTheme = AppThemeId.liquidGlass;
+
 abstract interface class AppThemeSelectionStore {
   Future<AppThemeId?> read();
 
@@ -27,7 +29,8 @@ class SharedPreferencesAppThemeSelectionStore
       'light' => AppThemeId.light,
       'space' => AppThemeId.space,
       'liquidGlass' => AppThemeId.liquidGlass,
-      _ => AppThemeId.dark,
+      'liquidGlassLegacy' => AppThemeId.liquidGlassLegacy,
+      _ => _defaultTheme,
     };
   }
 
@@ -62,9 +65,9 @@ class StartupTheme {
 
   Future<AppThemeId> _load(AppThemeSelectionStore store) async {
     try {
-      return _loaded = await store.read() ?? AppThemeId.dark;
+      return _loaded = await store.read() ?? _defaultTheme;
     } catch (_) {
-      return _loaded = AppThemeId.dark;
+      return _loaded = _defaultTheme;
     }
   }
 }
@@ -75,7 +78,7 @@ class AppThemeSelectionController extends Notifier<AppThemeId> {
   final StartupTheme? startup;
   bool _changedDuringRestore = false;
   var _selectionRevision = 0;
-  AppThemeId _lastConfirmedSelection = AppThemeId.dark;
+  AppThemeId _lastConfirmedSelection = _defaultTheme;
   Future<void> _writeTail = Future<void>.value();
 
   @override
@@ -87,7 +90,7 @@ class AppThemeSelectionController extends Notifier<AppThemeId> {
       return loaded;
     }
     _writeTail = _restore(store);
-    return AppThemeId.dark;
+    return _defaultTheme;
   }
 
   Future<void> _restore(AppThemeSelectionStore store) async {

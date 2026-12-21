@@ -177,7 +177,7 @@ void main() {
     expect(find.text('Biometric app lock'), findsNothing);
 
     await _revealText(tester, 'Appearance', pageScrollable);
-    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('Liquid Glass'), findsOneWidget);
     await _revealText(tester, 'Haptic feedback', pageScrollable);
     final hapticSwitch = find.byKey(const ValueKey('haptic-feedback-setting'));
     expect(tester.widget<SwitchListTile>(hapticSwitch).value, isTrue);
@@ -193,14 +193,20 @@ void main() {
     await _revealText(tester, 'Build identity', pageScrollable);
     expect(find.text('test · v0.1.0-pilot.0 · 0123456789ab'), findsOneWidget);
 
+    final position = tester.state<ScrollableState>(pageScrollable).position;
+    final offset = position.pixels;
+    expect(offset, greaterThan(0));
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
     expect(find.text('Choose appearance'), findsOneWidget);
-    expect(find.text('Calm dark default'), findsOneWidget);
+    expect(find.text('Calm dark tones'), findsOneWidget);
+    expect(find.text('Dark glass · Default'), findsOneWidget);
+    expect(find.text('Liquid Glass Legacy'), findsOneWidget);
     expect(find.text('Bright neutral'), findsOneWidget);
     expect(find.text('Animated violet and cyan'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('appearance-option-space')));
     await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(pageScrollable).position.pixels, offset);
     expect(find.text('Space'), findsOneWidget);
     expect(
       Theme.of(
@@ -210,6 +216,24 @@ void main() {
     );
     final preferencesAfterTheme = await SharedPreferences.getInstance();
     expect(preferencesAfterTheme.getString('app_theme_mode'), 'space');
+
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    final glass = find.byKey(const ValueKey('appearance-option-liquidGlass'));
+    await tester.ensureVisible(glass);
+    await tester.tap(glass);
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(pageScrollable).position.pixels, offset);
+    expect(find.text('Liquid Glass'), findsOneWidget);
+    expect(preferencesAfterTheme.getString('app_theme_mode'), 'liquidGlass');
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    final legacy = find.byKey(const ValueKey('appearance-option-liquidGlassLegacy'));
+    await tester.ensureVisible(legacy);
+    await tester.tap(legacy);
+    await tester.pumpAndSettle();
+    expect(find.text('Liquid Glass Legacy'), findsOneWidget);
+    expect(preferencesAfterTheme.getString('app_theme_mode'), 'liquidGlassLegacy');
 
     await _revealText(tester, 'Sign out', pageScrollable);
     expect(find.text('Sign out'), findsOneWidget);
@@ -227,6 +251,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({
+      'app_theme_mode': 'dark',
       'auth_guest_active': true,
       'auth_guest_onboarding_done': true,
       'auth_guest_name': 'Review Guest',
@@ -260,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Choose appearance'), findsOneWidget);
-    for (final key in const ['dark', 'light', 'space', 'liquidGlass']) {
+    for (final key in const ['dark', 'light', 'space', 'liquidGlass', 'liquidGlassLegacy']) {
       expect(find.byKey(ValueKey('appearance-option-$key')), findsOneWidget);
     }
     final glassOption = find.byKey(

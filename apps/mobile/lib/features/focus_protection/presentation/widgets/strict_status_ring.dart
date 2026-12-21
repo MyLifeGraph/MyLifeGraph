@@ -72,12 +72,17 @@ class _StrictStatusRingState extends State<StrictStatusRing>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final violet = AppLiquidGlass.violetOf(context);
     return SizedBox.square(
       dimension: 136,
       child: ExcludeSemantics(
         child: Stack(
           alignment: Alignment.center,
           children: [
+            if (violet)
+              const Positioned.fill(
+                child: DecoratedBox(decoration: AppLiquidGlass.lockLens),
+              ),
             Positioned.fill(
               child: RepaintBoundary(
                 child: RotationTransition(
@@ -88,7 +93,9 @@ class _StrictStatusRingState extends State<StrictStatusRing>
                       active: widget.locked,
                       highlight: colors.primary,
                       rim: colors.onSurface.withValues(alpha: .12),
-                      track: colors.surfaceContainerHighest,
+                      track: violet
+                          ? colors.primary.withValues(alpha: .085)
+                          : colors.surfaceContainerHighest,
                     ),
                   ),
                 ),

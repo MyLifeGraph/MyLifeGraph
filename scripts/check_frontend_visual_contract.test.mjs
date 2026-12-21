@@ -62,10 +62,16 @@ test('visual guard rejects uncontrolled route styling', () => {
     writeFixture(
       root,
       'apps/mobile/web/manifest.json',
-      '{"background_color":"#08110F"}',
+      '{"background_color":"#080A0E","theme_color":"#08110F"}',
     );
 
     const errors = findVisualContractErrors(root);
+    assert.ok(errors.some((error) => error.includes('brand colors')));
+    writeFixture(
+      root,
+      'apps/mobile/web/manifest.json',
+      '{"background_color":"#080A0E","theme_color":"#080A0E"}',
+    );
     assert.ok(errors.some((error) => error.includes('Material Icons')));
     assert.ok(errors.some((error) => error.includes('hard color')));
     assert.ok(errors.some((error) => error.includes('gradient definitions')));

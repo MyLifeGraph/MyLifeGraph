@@ -19,11 +19,22 @@ void main() {
   testWidgets('renders authentication gate first', (tester) async {
     await _pumpTestApp(tester);
 
+    expect(find.byKey(const ValueKey('liquid-glass-backdrop')), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).containsKey('app_theme_mode'),
+        isFalse);
     expect(find.text('Build your day-aware coach'), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
     expect(find.text('Create account'), findsOneWidget);
     expect(find.text('Continue as guest'), findsOneWidget);
     expect(find.text('Sign in with Google'), findsOneWidget);
+  });
+
+  testWidgets('sign-in respects an explicit Dark choice', (tester) async {
+    await _pumpTestApp(tester, initialPreferences: {'app_theme_mode': 'dark'});
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.byKey(const ValueKey('liquid-glass-backdrop')), findsNothing);
+    expect(Theme.of(tester.element(find.text('Sign in with Google'))).brightness,
+        Brightness.dark);
   });
 
   testWidgets('guest can complete onboarding and reach dashboard',
@@ -32,6 +43,7 @@ void main() {
 
     await _startGuestAndCompleteSetup(tester);
 
+    expect(find.byKey(const ValueKey('liquid-glass-backdrop')), findsOneWidget);
     expect(find.text("Today's schedule"), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     final rawIntake = prefs.getString('auth_guest_intake_response');
@@ -512,7 +524,7 @@ void main() {
       find.text('Appearance'),
     );
     expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Dark'), findsOneWidget);
+    expect(find.text('Liquid Glass'), findsOneWidget);
     await _scrollSliverUntilVisible(
       tester,
       find.text('Sign out'),

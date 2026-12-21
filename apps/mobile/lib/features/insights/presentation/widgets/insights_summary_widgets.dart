@@ -51,32 +51,35 @@ class _InsightsViewToggle extends StatelessWidget {
     alignment: Alignment.centerLeft,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
-      child: SegmentedButton<_InsightsView>(
-        key: const Key('insights-view-toggle'),
-        expandedInsets: EdgeInsets.zero,
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          side: BorderSide.none,
-          padding: const EdgeInsets.all(AppSpacing.sm),
+      child: AppLiquidGlass.binaryPicker(
+        context,
+        SegmentedButton<_InsightsView>(
+          key: const Key('insights-view-toggle'),
+          expandedInsets: EdgeInsets.zero,
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            side: BorderSide.none,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+          ),
+          segments: [
+            ButtonSegment(
+              value: _InsightsView.overview,
+              label: const Text('Overview'),
+              icon: MediaQuery.textScalerOf(context).scale(14) <= 18
+                  ? const Icon(AppIcons.insightsOutlined, size: 18)
+                  : null,
+            ),
+            ButtonSegment(
+              value: _InsightsView.advanced,
+              label: const Text('Advanced'),
+              icon: MediaQuery.textScalerOf(context).scale(14) <= 18
+                  ? const Icon(AppIcons.tuneOutlined, size: 18)
+                  : null,
+            ),
+          ],
+          selected: {selected},
+          onSelectionChanged: (values) => onChanged(values.single),
         ),
-        segments: [
-          ButtonSegment(
-            value: _InsightsView.overview,
-            label: const Text('Overview'),
-            icon: MediaQuery.textScalerOf(context).scale(14) <= 18
-                ? const Icon(AppIcons.insightsOutlined, size: 18)
-                : null,
-          ),
-          ButtonSegment(
-            value: _InsightsView.advanced,
-            label: const Text('Advanced'),
-            icon: MediaQuery.textScalerOf(context).scale(14) <= 18
-                ? const Icon(AppIcons.tuneOutlined, size: 18)
-                : null,
-          ),
-        ],
-        selected: {selected},
-        onSelectionChanged: (values) => onChanged(values.single),
       ),
     ),
   );
@@ -475,7 +478,9 @@ class _OverviewMetricLine extends StatelessWidget {
     }.entries) {
       if (text.startsWith('${metric.key} ·')) return metric.value;
     }
-    if (text.contains(' terminal Focus sessions ·')) return AppIcons.timerOutlined;
+    if (text.contains(' terminal Focus sessions ·')) {
+      return AppIcons.timerOutlined;
+    }
     if (text.endsWith('% completed')) return AppIcons.taskAltOutlined;
     return null;
   }

@@ -655,13 +655,15 @@ String _appearanceLabel(AppThemeId id) => switch (id) {
   AppThemeId.light => 'Light',
   AppThemeId.space => 'Space',
   AppThemeId.liquidGlass => 'Liquid Glass',
+  AppThemeId.liquidGlassLegacy => 'Liquid Glass Legacy',
 };
 
 String _appearanceDescription(AppThemeId id) => switch (id) {
-  AppThemeId.dark => 'Calm dark default',
+  AppThemeId.dark => 'Calm dark tones',
   AppThemeId.light => 'Bright neutral',
   AppThemeId.space => 'Animated violet and cyan',
-  AppThemeId.liquidGlass => 'Dark glass, soft light',
+  AppThemeId.liquidGlass => 'Dark glass · Default',
+  AppThemeId.liquidGlassLegacy => 'Original graphite and silver',
 };
 
 IconData _appearanceIcon(AppThemeId id) => switch (id) {
@@ -669,6 +671,7 @@ IconData _appearanceIcon(AppThemeId id) => switch (id) {
   AppThemeId.light => AppIcons.lightModeOutlined,
   AppThemeId.space => AppIcons.autoAwesomeRounded,
   AppThemeId.liquidGlass => AppIcons.autoAwesomeRounded,
+  AppThemeId.liquidGlassLegacy => AppIcons.darkModeOutlined,
 };
 
 class _AppearanceDialog extends StatelessWidget {

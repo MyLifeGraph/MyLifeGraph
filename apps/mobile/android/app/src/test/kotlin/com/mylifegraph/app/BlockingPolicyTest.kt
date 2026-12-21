@@ -98,7 +98,7 @@ class BlockingPolicyTest {
         assertEquals("#08110F" to "#F2F6F3", BlockingScreenIcon.colors("dark"))
         assertEquals("#F6F6F1" to "#15201C", BlockingScreenIcon.colors("light"))
         assertEquals("#070814" to "#F6F3FF", BlockingScreenIcon.colors("space"))
-        assertEquals("#080A0E" to "#E5E9EF", BlockingScreenIcon.colors("glass"))
+        assertEquals("#090B11" to "#EEF0F7", BlockingScreenIcon.colors("glass"))
         assertEquals(BlockingScreenIcon.colors("glass"), BlockingScreenIcon.colors("unknown"))
     }
 

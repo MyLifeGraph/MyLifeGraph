@@ -148,10 +148,11 @@ class BlockingScreenView(
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val radius = minOf(width * .75f, dp(360).toFloat())
         if (radius <= 0) return
-        val light = if (tone == "space") Color.parseColor("#20244A") else Color.parseColor("#141A22")
+        val light = if (tone == "space") Color.parseColor("#20244A") else Color.parseColor("#202939")
         paint.shader = RadialGradient(width * .15f, height * .15f, radius, light, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = RadialGradient(width * .9f, height * .8f, radius * .75f, light, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        val lower = if (tone == "glass") Color.parseColor("#29223E") else light
+        paint.shader = RadialGradient(width * .9f, height * .8f, radius * .75f, lower, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     }
 
@@ -255,7 +256,7 @@ class BlockingScreenView(
             "light" -> "#E7ECE7"
             "dark" -> "#1A2924"
             "space" -> "#20244A"
-            else -> "#10141B"
+            else -> "#171A24"
         })
         private val fill = if (custom.optString("accent", "theme") != "theme")
             Color.argb(65, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
@@ -263,7 +264,7 @@ class BlockingScreenView(
             "light" -> "#D9F3EA"
             "dark" -> "#173B32"
             "space" -> "#292E5C"
-            else -> "#26313F"
+            else -> "#414B71"
         })
 
         init {

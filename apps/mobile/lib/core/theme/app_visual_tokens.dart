@@ -131,6 +131,32 @@ class AppVisualTokens extends ThemeExtension<AppVisualTokens> {
   );
 
   static const liquidGlass = AppVisualTokens(
+    background: Color(0xFF090B11),
+    surface: Color(0xFF171A24),
+    surfaceSubtle: Color(0xFF1A1D29),
+    surfaceRaised: Color(0xFF222539),
+    surfaceInteractive: Color(0xFF29304A),
+    textPrimary: Color(0xFFEEF0F7),
+    textSecondary: Color(0xFFBCC2D3),
+    brand: Color(0xFFADBBE6),
+    onBrand: Color(0xFF101734),
+    focus: Color(0xFFB5C4EF),
+    outlineSoft: Color(0xFF393D50),
+    info: Color(0xFFB2C7F5),
+    infoSurface: Color(0xFF1C2337),
+    attention: Color(0xFFEDCB96),
+    attentionSurface: Color(0xFF32271F),
+    danger: Color(0xFFF0A6A8),
+    dangerSurface: Color(0xFF332128),
+    success: Color(0xFF9BCBB1),
+    successSurface: Color(0xFF192B24),
+    dataBlue: Color(0xFF9ACBFF),
+    dataViolet: Color(0xFFCABCF4),
+    dataCoral: Color(0xFFFFB5A5),
+    shadow: Color(0x99050917),
+  );
+
+  static const liquidGlassLegacy = AppVisualTokens(
     background: Color(0xFF080A0E),
     surface: Color(0xFF10141B),
     surfaceSubtle: Color(0xFF141A22),

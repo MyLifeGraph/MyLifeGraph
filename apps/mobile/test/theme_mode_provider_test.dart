@@ -7,6 +7,15 @@ import 'package:my_life_graph/core/theme/app_theme_selection_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('startup uses Liquid Glass for missing or unreadable preferences', () async {
+    for (final store in <AppThemeSelectionStore>[
+      _MemoryThemeSelectionStore(null),
+      _FailingThemeSelectionStore(),
+    ]) {
+      expect(await StartupTheme(store).pending, AppThemeId.liquidGlass);
+    }
+  });
+
   test('warm startup uses Liquid Glass on the first read and on rollback', () async {
     final store = _ControlledThemeSelectionStore();
     final startup = StartupTheme(_MemoryThemeSelectionStore(AppThemeId.liquidGlass));
@@ -36,7 +45,7 @@ void main() {
       ),
     ]);
     addTearDown(container.dispose);
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
     final changed = container.read(appThemeSelectionProvider.notifier).select(AppThemeId.space);
     expect(container.read(appThemeSelectionProvider), AppThemeId.space);
     store.complete(AppThemeId.light);
@@ -53,7 +62,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
     await Future<void>.delayed(Duration.zero);
     expect(container.read(appThemeSelectionProvider), AppThemeId.space);
 
@@ -67,6 +76,18 @@ void main() {
   });
 
   for (final id in AppThemeId.values) {
+    test('warm startup shows saved ${id.name} on the first frame', () async {
+      final startup = StartupTheme(_MemoryThemeSelectionStore(id));
+      await startup.pending;
+      final container = ProviderContainer(overrides: [
+        appThemeSelectionProvider.overrideWith(
+          () => AppThemeSelectionController(startup: startup),
+        ),
+      ]);
+      addTearDown(container.dispose);
+      expect(container.read(appThemeSelectionProvider), id);
+    });
+
     test('shared preferences restores the existing ${id.name} value', () async {
       SharedPreferences.setMockInitialValues({
         SharedPreferencesAppThemeSelectionStore.preferenceKey: id.name,
@@ -86,14 +107,14 @@ void main() {
     });
   }
 
-  test('unknown persisted values fall back to Dark', () async {
+  test('unknown persisted values fall back to Liquid Glass', () async {
     SharedPreferences.setMockInitialValues({
       SharedPreferencesAppThemeSelectionStore.preferenceKey: 'sepia',
     });
 
     expect(
       await const SharedPreferencesAppThemeSelectionStore().read(),
-      AppThemeId.dark,
+      AppThemeId.liquidGlass,
     );
   });
 
@@ -127,16 +148,16 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
     await Future<void>.delayed(Duration.zero);
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
 
     final saved = await container
         .read(appThemeSelectionProvider.notifier)
         .select(AppThemeId.space);
 
     expect(saved, isFalse);
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
   });
 
   test('rapid choices are persisted in invocation order', () async {
@@ -223,7 +244,7 @@ void main() {
 
     expect(await space, isFalse);
     expect(await light, isFalse);
-    expect(container.read(appThemeSelectionProvider), AppThemeId.dark);
+    expect(container.read(appThemeSelectionProvider), AppThemeId.liquidGlass);
   });
 }
 

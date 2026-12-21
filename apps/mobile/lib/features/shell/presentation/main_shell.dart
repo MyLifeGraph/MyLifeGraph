@@ -54,8 +54,10 @@ class _MainShellState extends ConsumerState<MainShell> {
       return;
     }
     if (oldWidget.currentPath == currentPath) return;
-    final paths = shellDestinations.where((item) => !item.emphasized)
-        .map((item) => item.path).toList();
+    final paths = shellDestinations
+        .where((item) => !item.emphasized)
+        .map((item) => item.path)
+        .toList();
     final from = paths.indexOf(oldWidget.currentPath);
     final to = paths.indexOf(currentPath);
     // Auxiliary/form routes keep their normal push/back transitions.
@@ -120,92 +122,102 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
 
     final swipeDestinations = visibleDestinations
-        .where((destination) => !destination.emphasized).toList();
+        .where((destination) => !destination.emphasized)
+        .toList();
     final swipeIndex = swipeDestinations.indexWhere(
       (destination) => destination.path == currentPath,
     );
-    bool canSwipe() => MediaQuery.viewInsetsOf(context).bottom == 0 &&
+    bool canSwipe() =>
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
         FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<EditableText>() == null;
+                ?.findAncestorWidgetOfExactType<EditableText>() ==
+            null;
     final VoidCallback? requestPlannerAdd = currentPath != AppRoutes.planner
-        ? null : () {
-          if (canSwipe()) ref.read(plannerAddRequestProvider.notifier).state++;
-        };
+        ? null
+        : () {
+            if (canSwipe()) {
+              ref.read(plannerAddRequestProvider.notifier).state++;
+            }
+          };
     final content = ShellSwipeRegion(
-      onHorizontalSwipe: swipeIndex < 0 ? null : (forward) {
-        if (!canSwipe()) return;
-        final next = swipeIndex + (forward ? 1 : -1);
-        if (next >= 0 && next < swipeDestinations.length) {
-          context.go(swipeDestinations[next].path);
-        }
-      },
+      onHorizontalSwipe: swipeIndex < 0
+          ? null
+          : (forward) {
+              if (!canSwipe()) return;
+              final next = swipeIndex + (forward ? 1 : -1);
+              if (next >= 0 && next < swipeDestinations.length) {
+                context.go(swipeDestinations[next].path);
+              }
+            },
       child: Theme(
-        data: _pageDirection == null ? Theme.of(context) : Theme.of(context).copyWith(
-          pageTransitionsTheme: PageTransitionsTheme(builders: {
-            for (final platform in TargetPlatform.values)
-              platform: _ShellRootPageTransitions(_pageDirection!),
-          }),
-        ),
-        child: _ShellBody(
-          isLocalDemo: capabilities.isLocalDemo,
-          child: child,
-        ),
+        data: _pageDirection == null
+            ? Theme.of(context)
+            : Theme.of(context).copyWith(
+                pageTransitionsTheme: PageTransitionsTheme(
+                  builders: {
+                    for (final platform in TargetPlatform.values)
+                      platform: _ShellRootPageTransitions(_pageDirection!),
+                  },
+                ),
+              ),
+        child: _ShellBody(isLocalDemo: capabilities.isLocalDemo, child: child),
       ),
     );
 
     return AppUpdateHost(
       allowPrompt: swipeIndex >= 0,
       child: LayoutBuilder(
-      builder: (context, constraints) {
-        if (currentPath == AppRoutes.focusProtection || currentPath == AppRoutes.phoneLock) {
-          // The device tool owns its four-tab navigation; do not stack bars.
-          // Its modal editors own keyboard insets. Resizing the covered page
-          // as well can overflow its fixed header at large accessibility text.
-          return Scaffold(resizeToAvoidBottomInset: false, body: content);
-        }
-        final desktop = constraints.maxWidth >= 1100;
-        if (desktop) {
+        builder: (context, constraints) {
+          if (currentPath == AppRoutes.focusProtection ||
+              currentPath == AppRoutes.phoneLock) {
+            // The device tool owns its four-tab navigation; do not stack bars.
+            // Its modal editors own keyboard insets. Resizing the covered page
+            // as well can overflow its fixed header at large accessibility text.
+            return Scaffold(resizeToAvoidBottomInset: false, body: content);
+          }
+          final desktop = constraints.maxWidth >= 1100;
+          if (desktop) {
+            return Scaffold(
+              body: Row(
+                children: [
+                  _DesktopNavigation(
+                    destinations: visibleDestinations,
+                    selectedDestination: selectedDestination,
+                    onDestinationSelected: (destination) =>
+                        context.go(destination.path),
+                  ),
+                  Expanded(child: content),
+                ],
+              ),
+            );
+          }
+
           return Scaffold(
-            body: Row(
-              children: [
-                _DesktopNavigation(
-                  destinations: visibleDestinations,
-                  selectedDestination: selectedDestination,
-                  onDestinationSelected: (destination) =>
-                      context.go(destination.path),
-                ),
-                Expanded(child: content),
-              ],
+            extendBody: true,
+            body: content,
+            floatingActionButton: ShellSwipeRegion(
+              key: const ValueKey('shell-plus-swipe'),
+              onSwipeUp: requestPlannerAdd,
+              child: _QuickActionButton(
+                destination: quickActionDestination,
+                isSelected: selectedDestination == quickActionDestination,
+                onTap: () => context.go(quickActionDestination.path),
+              ),
+            ),
+            floatingActionButtonLocation:
+                FloatingActionButtonLocation.centerDocked,
+            bottomNavigationBar: ShellSwipeRegion(
+              key: const ValueKey('shell-bottom-swipe'),
+              onSwipeUp: requestPlannerAdd,
+              child: _FloatingBottomNav(
+                destinations: visibleDestinations,
+                selectedDestination: selectedDestination,
+                onDestinationSelected: (destination) =>
+                    context.go(destination.path),
+              ),
             ),
           );
-        }
-
-        return Scaffold(
-          extendBody: true,
-          body: content,
-          floatingActionButton: ShellSwipeRegion(
-            key: const ValueKey('shell-plus-swipe'),
-            onSwipeUp: requestPlannerAdd,
-            child: _QuickActionButton(
-              destination: quickActionDestination,
-              isSelected: selectedDestination == quickActionDestination,
-              onTap: () => context.go(quickActionDestination.path),
-            ),
-          ),
-          floatingActionButtonLocation:
-              FloatingActionButtonLocation.centerDocked,
-          bottomNavigationBar: ShellSwipeRegion(
-            key: const ValueKey('shell-bottom-swipe'),
-            onSwipeUp: requestPlannerAdd,
-            child: _FloatingBottomNav(
-              destinations: visibleDestinations,
-              selectedDestination: selectedDestination,
-              onDestinationSelected: (destination) =>
-                  context.go(destination.path),
-            ),
-          ),
-        );
-      },
+        },
       ),
     );
   }
@@ -217,14 +229,22 @@ class _ShellRootPageTransitions extends PageTransitionsBuilder {
   final double direction;
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
-      Animation<double> animation, Animation<double> secondaryAnimation,
-      Widget child) {
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     return SlideTransition(
       key: const ValueKey('shell-directional-transition'),
-      position: animation.drive(Tween(begin: Offset(direction, 0), end: Offset.zero)
-        .chain(CurveTween(curve: context.motionTokens.curve))),
+      position: animation.drive(
+        Tween(
+          begin: Offset(direction, 0),
+          end: Offset.zero,
+        ).chain(CurveTween(curve: context.motionTokens.curve)),
+      ),
       child: AnimatedBuilder(
         animation: animation,
         child: child,
@@ -258,7 +278,8 @@ class _InAppNotificationBannerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final snackTextStyle = Theme.of(context).snackBarTheme.contentTextStyle ??
+    final snackTextStyle =
+        Theme.of(context).snackBarTheme.contentTextStyle ??
         Theme.of(context).textTheme.bodyMedium;
     final tokens = context.visualTokens;
     final content = Row(
@@ -338,10 +359,7 @@ class _InAppNotificationBannerContent extends StatelessWidget {
         key: ValueKey('in-app-notification-content-$notificationId'),
         onTap: onOpen,
         borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: content,
-        ),
+        child: Padding(padding: const EdgeInsets.all(2), child: content),
       ),
     );
   }
@@ -359,10 +377,7 @@ class _ShellBody extends StatelessWidget {
 
     return Column(
       children: [
-        const SafeArea(
-          bottom: false,
-          child: _LocalDemoBanner(),
-        ),
+        const SafeArea(bottom: false, child: _LocalDemoBanner()),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
@@ -392,20 +407,22 @@ class _NavigationMaterial extends StatelessWidget {
     final surfaceMaterial = context.themeEffects.surfaceMaterial;
     final background = surfaceMaterial.navigation(tokens.surface);
     final glass = Theme.of(context).extension<AppLiquidGlass>();
-    final foreground = glass == null ? ColoredBox(
-      color: background,
-      child: RepaintBoundary(child: child),
-    ) : DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        gradient: glass.surfaceGradient(background),
-        border: Border.all(
-          color: tokens.textPrimary.withValues(alpha: 0.18),
-        ),
-        borderRadius: borderRadius,
-      ),
-      child: RepaintBoundary(child: child),
-    );
+    final foreground = glass == null
+        ? ColoredBox(
+            color: background,
+            child: RepaintBoundary(child: child),
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: background,
+              gradient: glass.surfaceGradient(background, navigation: true),
+              border: Border.all(
+                color: tokens.textPrimary.withValues(alpha: 0.18),
+              ),
+              borderRadius: borderRadius,
+            ),
+            child: RepaintBoundary(child: child),
+          );
     if (surfaceMaterial.navigationBlurSigma <= 0) {
       return KeyedSubtree(key: materialKey, child: foreground);
     }
@@ -452,9 +469,7 @@ class _DesktopNavigation extends StatelessWidget {
       child: Container(
         width: 236,
         decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(color: colors.outlineVariant),
-          ),
+          border: Border(right: BorderSide(color: colors.outlineVariant)),
         ),
         child: SafeArea(
           right: false,
@@ -475,9 +490,11 @@ class _DesktopNavigation extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (var index = 0;
-                            index < destinations.length;
-                            index++) ...[
+                        for (
+                          var index = 0;
+                          index < destinations.length;
+                          index++
+                        ) ...[
                           if (index > 0) SizedBox(height: spacingBefore(index)),
                           _DesktopNavItem(
                             destination: destinations[index],
@@ -534,9 +551,9 @@ class _DesktopBrand extends StatelessWidget {
               Text(
                 'MyLifeGraph',
                 maxLines: 1,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: tokens.textPrimary,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
               ),
               const SizedBox(height: 2),
               Text(
@@ -587,13 +604,13 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
     final background = emphasized
         ? colors.primary
         : widget.isSelected
-            ? colors.primaryContainer
-            : Colors.transparent;
+        ? colors.primaryContainer
+        : Colors.transparent;
     final foreground = emphasized
         ? colors.onPrimary
         : widget.isSelected
-            ? colors.onPrimaryContainer
-            : colors.onSurfaceVariant;
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
     final interactionShadows = effects.interactionGlow(
       hovered: _hovered,
       pressed: _pressed,
@@ -637,8 +654,8 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
                 color: emphasized
                     ? colors.primary
                     : widget.isSelected
-                        ? colors.primaryContainer
-                        : Colors.transparent,
+                    ? colors.primaryContainer
+                    : Colors.transparent,
               ),
             ),
             child: InkWell(
@@ -665,9 +682,7 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
                                 ? widget.destination.desktopSelectedIcon
                                 : widget.destination.icon,
                             key: emphasized
-                                ? const ValueKey(
-                                    'main-shell-add-signal-icon',
-                                  )
+                                ? const ValueKey('main-shell-add-signal-icon')
                                 : null,
                             color: foreground,
                             size: 22,
@@ -696,9 +711,7 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
                                     'main-nav-label-$normalizedLabel',
                                   ),
                                   maxLines: 2,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
+                                  style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(color: foreground),
                                 ),
                         ),
@@ -779,10 +792,7 @@ class _NavigationSelectionSignal extends StatelessWidget {
           color: color,
           borderRadius: BorderRadius.circular(AppRadii.pill),
           boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.55),
-              blurRadius: 10,
-            ),
+            BoxShadow(color: color.withValues(alpha: 0.55), blurRadius: 10),
           ],
         ),
       ),
@@ -810,10 +820,12 @@ class _FloatingBottomNav extends StatelessWidget {
       (destination) => destination.emphasized,
     );
     assert(emphasizedIndex >= 0, 'The shell requires one emphasized action.');
-    final leadingDestinations =
-        destinations.take(emphasizedIndex).toList(growable: false);
-    final trailingDestinations =
-        destinations.skip(emphasizedIndex + 1).toList(growable: false);
+    final leadingDestinations = destinations
+        .take(emphasizedIndex)
+        .toList(growable: false);
+    final trailingDestinations = destinations
+        .skip(emphasizedIndex + 1)
+        .toList(growable: false);
 
     return SafeArea(
       top: false,
@@ -824,8 +836,8 @@ class _FloatingBottomNav extends StatelessWidget {
           final itemHeight = compact ? 52.0 : 56.0;
           int itemFlex(bool selected) => compact
               ? selected
-                  ? 4
-                  : 3
+                    ? 4
+                    : 3
               : 1;
           final selectedColor = colors.onPrimaryContainer;
           final idleColor = colors.onSurfaceVariant;
@@ -906,7 +918,9 @@ class _FloatingBottomNav extends StatelessWidget {
                           spacing: 8,
                           runSpacing: 4,
                           children: [
-                            for (final destination in destinations.where((item) => !item.emphasized))
+                            for (final destination in destinations.where(
+                              (item) => !item.emphasized,
+                            ))
                               _CompactNavLabel(
                                 destination: destination,
                                 isSelected: selectedDestination == destination,
@@ -989,12 +1003,13 @@ class _CompactNavLabelState extends State<_CompactNavLabel> {
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: widget.isSelected
-                          ? widget.selectedColor
-                          : widget.idleColor,
-                      fontWeight:
-                          widget.isSelected ? FontWeight.w800 : FontWeight.w600,
-                    ),
+                  color: widget.isSelected
+                      ? widget.selectedColor
+                      : widget.idleColor,
+                  fontWeight: widget.isSelected
+                      ? FontWeight.w800
+                      : FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -1016,9 +1031,7 @@ class _LocalDemoBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: colors.surfaceContainer,
-        border: Border(
-          bottom: BorderSide(color: colors.outlineVariant),
-        ),
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       alignment: Alignment.center,
       child: Row(
@@ -1032,9 +1045,9 @@ class _LocalDemoBanner extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             'Local demo',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
           ),
         ],
       ),
@@ -1110,10 +1123,18 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                     horizontal: widget.showLabel ? 2 : 0,
                   ),
                   decoration: BoxDecoration(
+                    gradient:
+                        widget.isSelected && AppLiquidGlass.violetOf(context)
+                        ? AppLiquidGlass.selection
+                        : null,
                     color: widget.isSelected
                         ? colors.primaryContainer
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderRadius: BorderRadius.circular(
+                      AppLiquidGlass.violetOf(context)
+                          ? AppRadii.pill
+                          : AppRadii.md,
+                    ),
                     boxShadow: effects.interactionGlow(
                       hovered: _hovered,
                       pressed: _pressed,
@@ -1133,8 +1154,9 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                               widget.isSelected
                                   ? widget.destination.mobileSelectedIcon
                                   : widget.destination.icon,
-                              color:
-                                  widget.isSelected ? selectedColor : idleColor,
+                              color: widget.isSelected
+                                  ? selectedColor
+                                  : idleColor,
                             ),
                           ),
                           if (widget.showLabel) ...[
@@ -1146,9 +1168,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                               label,
                               maxLines: 1,
                               textAlign: TextAlign.center,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
+                              style: Theme.of(context).textTheme.labelMedium
                                   ?.copyWith(
                                     color: widget.isSelected
                                         ? selectedColor
@@ -1208,7 +1228,8 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final primary = colors.primary;
+    final violet = AppLiquidGlass.violetOf(context);
+    final primary = violet ? AppLiquidGlass.controlTint : colors.primary;
     final tokens = context.visualTokens;
     final motion = context.motionTokens;
     final effects = context.themeEffects;
@@ -1279,18 +1300,18 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                     height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
+                      gradient: violet ? AppLiquidGlass.selection : null,
                       color: _isPressed
                           ? effects.quickActionPressedColor
                           : primary,
-                      border: Border.all(
-                        color: colors.surface,
-                        width: 2,
-                      ),
+                      border: Border.all(color: colors.surface, width: 2),
                     ),
                     child: Icon(
                       widget.destination.mobileSelectedIcon,
                       key: const ValueKey('main-shell-add-signal-icon'),
-                      color: colors.onPrimary,
+                      color: violet
+                          ? AppLiquidGlass.controlInk
+                          : colors.onPrimary,
                       size: 30,
                     ),
                   ),

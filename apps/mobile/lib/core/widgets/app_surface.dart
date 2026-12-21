@@ -57,6 +57,11 @@ class _AppSurfaceState extends State<AppSurface> {
     final effects = context.themeEffects;
     final surfaceMaterial = effects.surfaceMaterial;
     final glass = Theme.of(context).extension<AppLiquidGlass>();
+    final violet = glass?.legacy == false;
+    final capsule = widget.radius == AppRadii.pill;
+    final radius = violet && widget.radius == AppRadii.md
+        ? AppRadii.xl
+        : widget.radius;
     // Supporting content inside glass needs separation, not another glass rim.
     final quietInset =
         glass != null &&
@@ -115,14 +120,15 @@ class _AppSurfaceState extends State<AppSurface> {
         : effects.surfaceOutlineColor;
 
     final shadows = <BoxShadow>[
-      if (widget.variant == AppSurfaceVariant.raised)
+      if (!violet && widget.variant == AppSurfaceVariant.raised)
         BoxShadow(
           color: tokens.shadow,
           blurRadius: 24,
           spreadRadius: -16,
           offset: const Offset(0, 12),
         ),
-      if (widget.variant == AppSurfaceVariant.raised &&
+      if (!violet &&
+          widget.variant == AppSurfaceVariant.raised &&
           effects.raisedSurfaceGlowColor.a > 0)
         BoxShadow(
           color: effects.raisedSurfaceGlowColor,
@@ -156,8 +162,10 @@ class _AppSurfaceState extends State<AppSurface> {
       transformAlignment: Alignment.center,
       decoration: BoxDecoration(
         color: background,
-        gradient: quietInset ? null : glass?.surfaceGradient(background),
-        borderRadius: BorderRadius.circular(widget.radius),
+        gradient: quietInset
+            ? null
+            : glass?.surfaceGradient(background, navigation: capsule),
+        borderRadius: BorderRadius.circular(radius),
         border: hasSemanticBorder || (hasAmbientOutline && glass == null)
             ? Border.all(color: borderColor, width: _focused ? 2 : 1)
             : null,
@@ -201,7 +209,9 @@ class _AppSurfaceState extends State<AppSurface> {
                   key: const ValueKey('liquid-glass-surface-rim'),
                   decoration: ShapeDecoration(
                     shape: LiquidGlassBorder(
-                      borderRadius: BorderRadius.circular(widget.radius),
+                      glass: glass,
+                      controlEdge: capsule,
+                      borderRadius: BorderRadius.circular(radius),
                     ),
                   ),
                 ),
@@ -229,7 +239,7 @@ class _AppSurfaceState extends State<AppSurface> {
             onHighlightChanged: (value) {
               if (_pressed != value) setState(() => _pressed = value);
             },
-            borderRadius: BorderRadius.circular(widget.radius),
+            borderRadius: BorderRadius.circular(radius),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
                 return effects.surfacePressedOverlay;

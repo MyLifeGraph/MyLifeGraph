@@ -98,15 +98,15 @@ class _AppBackdropState extends State<AppBackdrop>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (Theme.of(context).extension<AppLiquidGlass>() != null)
-            const Positioned.fill(
+          if (Theme.of(context).extension<AppLiquidGlass>() case final glass?)
+            Positioned.fill(
               child: IgnorePointer(
                 child: ExcludeSemantics(
                   child: RepaintBoundary(
                     child: DecoratedBox(
-                      key: ValueKey('liquid-glass-backdrop'),
-                      decoration: BoxDecoration(gradient: AppLiquidGlass.backdrop),
-                      child: LiquidGlassLightAccents(),
+                      key: const ValueKey('liquid-glass-backdrop'),
+                      decoration: BoxDecoration(gradient: glass.base),
+                      child: const LiquidGlassLightAccents(),
                     ),
                   ),
                 ),

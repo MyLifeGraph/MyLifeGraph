@@ -1,11 +1,16 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_radii.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 
 /// Keep each editor section's scroll positions and focused controls alive while
 /// neighbouring pages slide. Settled offscreen sections are not hit-testable.
 class BlockingEditorSection extends StatefulWidget {
-  const BlockingEditorSection({required this.visible, required this.child, super.key});
+  const BlockingEditorSection({
+    required this.visible,
+    required this.child,
+    super.key,
+  });
   final bool visible;
   final Widget child;
   @override
@@ -41,6 +46,13 @@ class BlockingEditorTabs extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final theme = Theme.of(context);
+      final violet = AppLiquidGlass.violetOf(context);
+      final selectedInk = violet
+          ? AppLiquidGlass.controlInk
+          : theme.colorScheme.onPrimary;
+      final tabRadius = BorderRadius.circular(
+        violet ? AppRadii.pill : AppRadii.sm,
+      );
       final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -49,7 +61,9 @@ class BlockingEditorTabs extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: Border.all(color: theme.colorScheme.outlineVariant),
-              borderRadius: BorderRadius.circular(AppRadii.md),
+              borderRadius: BorderRadius.circular(
+                violet ? AppRadii.pill : AppRadii.md,
+              ),
             ),
             child: Padding(
               padding: const EdgeInsets.all(3),
@@ -62,12 +76,14 @@ class BlockingEditorTabs extends StatelessWidget {
                         button: true,
                         child: Material(
                           color: i == selected
-                              ? theme.colorScheme.primary
+                              ? violet
+                                    ? AppLiquidGlass.controlTint
+                                    : theme.colorScheme.primary
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(AppRadii.sm),
+                          borderRadius: tabRadius,
                           child: InkWell(
                             key: ValueKey('blocking-editor-tab-$i'),
-                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                            borderRadius: tabRadius,
                             onTap: onChanged == null
                                 ? null
                                 : () => onChanged!(i),
@@ -86,7 +102,7 @@ class BlockingEditorTabs extends StatelessWidget {
                                         icons![i],
                                         size: 20,
                                         color: i == selected
-                                            ? theme.colorScheme.onPrimary
+                                            ? selectedInk
                                             : theme
                                                   .colorScheme
                                                   .onSurfaceVariant,
@@ -99,7 +115,7 @@ class BlockingEditorTabs extends StatelessWidget {
                                       style: theme.textTheme.labelMedium
                                           ?.copyWith(
                                             color: i == selected
-                                                ? theme.colorScheme.onPrimary
+                                                ? selectedInk
                                                 : theme
                                                       .colorScheme
                                                       .onSurfaceVariant,
