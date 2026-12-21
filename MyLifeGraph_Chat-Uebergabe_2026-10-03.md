@@ -48,7 +48,7 @@ Das APK-Artefakt hatte 151.044.364 Bytes. APK- und SBOM-Prüfsummen wurden gegen
 **Direkte Einstiege:**
 
 - [Signierte APK herunterladen](https://github.com/MyLifeGraph/MyLifeGraph/releases/download/v0.1.0-pilot.1-rc.18/MyLifeGraph-v0.1.0-pilot.1-rc.18.apk)
-- [Produktive Web-App](https://my-life-graph-my-life-graph-s-projects.vercel.app/)
+- [Produktive Web-App](https://my-life-graph.vercel.app/)
 - [Separate Produktwebseite](https://mylifegraph-website.vercel.app/)
 - [VPS Health](https://mylifegraph.duckdns.org/v1/health)
 - [VPS Readiness](https://mylifegraph.duckdns.org/v1/ready)
