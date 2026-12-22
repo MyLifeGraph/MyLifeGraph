@@ -134,7 +134,8 @@ New Habits without minutes save as manual, unscheduled Habits; entering minutes
 keeps the existing planning preview. Settings Profile starts collapsed and keeps
 its expansion while scrolling. Morning Sleep start/Wake time use 15-minute quick
 adjustments without rounding imported values. The hosted operator Coach accepts
-the explicit `gpt-6.1-sol`/Standard provenance pair while retaining historical
+numbered `gpt-M.m-sol`/Standard provenance (including 6.1 and 6.2) with Fast off.
+The label uses the requested ID, and a reported ID must match. This preserves
 `gpt-5.5`/Fast replies and the unchanged local-development provider.
 
 The Blocking editor separates Rules / Apps / Websites with adjustment, app-grid

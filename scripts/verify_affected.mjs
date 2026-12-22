@@ -193,6 +193,11 @@ function main() {
     }
   } else {
     const gates = selectCiGates(result);
+    // Only skip mobile suites for a non-empty, strictly Markdown-only PR.
+    const docsOnly = result.paths.length > 0 && result.paths.every(
+      ({path}) => /^(?:README|AGENTS|docs\/[A-Za-z0-9_./-]+)\.md$/.test(path),
+    );
+    console.log(`mobile=${!docsOnly}`);
     console.log(`web=${gates.web}`);
     console.log(`db=${gates.db}`);
     console.log(`full_e2e=${gates.fullE2e}`);

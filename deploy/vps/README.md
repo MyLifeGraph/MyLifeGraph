@@ -97,8 +97,8 @@ The expected layout is:
   tmp/
 /run/mylifegraph-coach/executor.sock
 /opt/mylifegraph/codex/
-  current -> 0.153.4
-  0.153.4/bin/codex
+  current -> 0.179.0
+  0.179.0/bin/codex
 ```
 
 ## Small pilot without AWS or backup automation
@@ -169,19 +169,16 @@ stop conditions remain authoritative in
 
 ## Privileged bootstrap (`ops`)
 
-The current CLI pin is **0.161.0**, selected from the stable official release
-and bound to the archive checksum in `manifests/codex-cli.json`. Updating it
-also updates `LOCAL_CODEX_EXPECTED_VERSION` in the executor environment;
-keep the resolved UID/socket settings and the disabled provider flag intact.
-The CLI version remains pinned. Operator settings now select `gpt-6.1-sol` with
-Standard tier (explicit default service tier and Fast disabled); the local
-development adapter remains `gpt-5.5`/Fast. SQL/model metadata and API/executor
-compatibility must be verified before enabling this selection; there is no fallback.
-The 0.161.0 package also retains its exact vendor voice resource inventory;
-shipping these resources does not enable voice or additional Coach tools.
-The earlier 0.153.4 runtime returned `unavailable_model` for Sol on the pilot;
-a separate synthetic 0.161.0 turn succeeded on the same account. Update both
-the root-owned manifest/installer and executor expected version together.
+The candidate CLI pin is **0.179.0**. Its package includes the vendor exec
+server and voice resources. The installer checks the exact file list and digest.
+Keep the manifest, installer and executor expected version in sync.
+The operator target is `gpt-6.2-sol`, Medium reasoning, Standard tier, Fast off.
+Local development stays on 5.5/Fast. Before rollout, apply the Sol family
+migration, deploy compatible readers and API/executor code with the existing
+selection, and verify a bounded test turn with the candidate CLI and policy.
+Clients up to RC50 must update before receiving 6.2 provenance. Change
+`COACH_OPERATOR_MODEL` in both services together while the executor is drained.
+For later numbered Sol upgrades see [profile preparation](../../docs/local-dev.md#coach-sol-profile).
 Keep the preceding version and configuration for rollback and prove a real
 post-restart turn; a version-only probe is not model availability evidence.
 

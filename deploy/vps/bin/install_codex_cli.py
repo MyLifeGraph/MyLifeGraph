@@ -34,7 +34,7 @@ PACKAGE_FILES = {
     "codex-package.json": 0o444,
     "codex-path/rg": 0o555,
     "codex-resources/bwrap": 0o555,
-    "codex-resources/zsh/bin/zsh": 0o555,
+    "bin/codex-exec-server": 0o555,
     "codex-resources/voice/NOTICE.md": 0o444,
     "codex-resources/voice/bin/codex-voice-host": 0o555,
     "codex-resources/voice/lib/gstreamer-1.0/libgstapp.so": 0o555,
@@ -76,7 +76,6 @@ PACKAGE_FILES = {
 }
 PACKAGE_DIRS = {
     "bin", "codex-path", "codex-resources",
-    "codex-resources/zsh", "codex-resources/zsh/bin",
     "codex-resources/voice",
     "codex-resources/voice/bin",
     "codex-resources/voice/lib",
@@ -258,6 +257,7 @@ def _extract_package(
         "target": manifest["platform"],
         "variant": "codex",
         "entrypoint": "bin/codex",
+        "execServer": "bin/codex-exec-server",
         "resourcesDir": "codex-resources",
         "pathDir": "codex-path",
     }

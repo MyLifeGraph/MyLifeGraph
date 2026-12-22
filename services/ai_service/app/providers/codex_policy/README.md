@@ -1,3 +1,10 @@
+The 6.2 Sol catalog comes from the bundled metadata in OpenAI Codex
+[rust-v0.179.0](https://github.com/openai/codex/releases/tag/rust-v0.179.0).
+See [profile preparation](../../../../../docs/local-dev.md#coach-sol-profile).
+It disables shell, patch, search, experimental tools, Node REPL, tool mode
+and multi-agent mode. The server explicitly sets Medium over the bundled
+Low default. Profile hashes and effort live in `app/core/coach_models.py`.
+
 This is the complete `gpt-5.5` entry from OpenAI Codex `rust-v0.153.4`:
 https://github.com/openai/codex/blob/rust-v0.153.4/codex-rs/models-manager/models.json
 
@@ -7,7 +14,7 @@ and `supports_search_tool=false`; `experimental_supported_tools` remains empty.
 All reasoning, context, instruction and service-tier metadata is preserved.
 The provider verifies a pinned SHA256 before use. The hosted CLI version remains
 pinned independently by the VPS manifest/executor configuration.
-The offline acceptance targets CLI 0.153.4. Local development still permits an
+The original 5.5 offline acceptance targeted CLI 0.153.4. Local development still permits an
 empty expected-version setting; that is not verification of other CLI versions.
 
 An explicit catalog selects Codex's static model manager, so remote catalog

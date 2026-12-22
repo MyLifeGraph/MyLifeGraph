@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 
+from app.core.coach_models import LEGACY_FAST, SOL_PROFILES
 from app.core.config import Settings
 from app.analysis_image import analysis_image_revision
 from app.core.private_files import (
@@ -66,8 +67,6 @@ _TOOL_CATALOG_PATH = (
     Path(__file__).resolve().parent / "codex_policy" / "gpt-5.5-codex-0.153.4.json"
 )
 _TOOL_CATALOG_SHA256 = "fb47a342c2b76c1cb6816cf02b8ee07c1e3f49892b5c25cebea825a564286436"
-_STANDARD_TOOL_CATALOG_PATH = _TOOL_CATALOG_PATH.with_name("gpt-6.1-sol-codex-0.153.4.json")
-_STANDARD_TOOL_CATALOG_SHA256 = "4512bbf25faae9b092e8b68529777072e6cbf3547dc5b0713009770d0e8acfb0"
 _ANALYSIS_IMAGE_PATTERN = re.compile(
     r"[A-Za-z0-9][A-Za-z0-9._/:@-]{0,255}",
 )
@@ -720,10 +719,7 @@ class LocalCodexCoachProvider:
             workdir,
             "--model",
             self._configured_model(),
-            "-c",
-            'service_tier="default"' if self._configured_model() == "gpt-6.1-sol" else 'service_tier="fast"',
-            "-c",
-            "features.fast_mode=false" if self._configured_model() == "gpt-6.1-sol" else "features.fast_mode=true",
+            *_agent_tier_argv(self._configured_model()),
             "-c",
             f"{server}.command={json.dumps(sys.executable)}",
             "-c",
@@ -802,9 +798,8 @@ class LocalCodexCoachProvider:
         return argv
 
     def _allowed_model(self) -> bool:
-        return self._configured_model() == "gpt-5.5" or (
-            self._operator_executor and self._configured_model() == "gpt-6.1-sol"
-        )
+        model = self._configured_model()
+        return model == LEGACY_FAST or (self._operator_executor and model in SOL_PROFILES)
 
     def _configured_model(self) -> str | None:
         model = (
@@ -1008,11 +1003,25 @@ def _expected_analysis_revision() -> str | None:
         return None
 
 
+def _catalog_path(model: str | None) -> Path:
+    profile = SOL_PROFILES.get(model or "")
+    return _TOOL_CATALOG_PATH.with_name(profile.catalog) if profile else _TOOL_CATALOG_PATH
+
+
+def _agent_tier_argv(model: str | None) -> list[str]:
+    if model == LEGACY_FAST:
+        return ["-c", 'service_tier="fast"', "-c", "features.fast_mode=true"]
+    if not model or model not in SOL_PROFILES:
+        raise CoachProviderError("unavailable_model", "Unreviewed Coach profile.", retryable=False)
+    return ["-c", 'service_tier="default"', "-c", "features.fast_mode=false"]
+
+
 def _tool_catalog_valid(model: str | None = None) -> bool:
-    if model not in (None, "gpt-5.5", "gpt-6.1-sol"):
+    if model not in (None, LEGACY_FAST) and model not in SOL_PROFILES:
         return False
-    path = _STANDARD_TOOL_CATALOG_PATH if model == "gpt-6.1-sol" else _TOOL_CATALOG_PATH
-    digest = _STANDARD_TOOL_CATALOG_SHA256 if model == "gpt-6.1-sol" else _TOOL_CATALOG_SHA256
+    path = _catalog_path(model)
+    profile = SOL_PROFILES.get(model or "")
+    digest = profile.sha256 if profile else _TOOL_CATALOG_SHA256
     try:
         metadata = path.lstat()
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 131_072:
@@ -1032,7 +1041,9 @@ def _tool_policy_argv(model: str | None = None) -> list[str]:
             retryable=False,
         )
     return [
-        "-c", f"model_catalog_json={json.dumps(str(_STANDARD_TOOL_CATALOG_PATH if model == 'gpt-6.1-sol' else _TOOL_CATALOG_PATH))}",
+        "-c", f"model_catalog_json={json.dumps(str(_catalog_path(model)))}",
+        *(["-c", f'model_reasoning_effort="{SOL_PROFILES[model].reasoning}"']
+          if model in SOL_PROFILES else []),
         "-c", 'web_search="disabled"',
         "-c", "tools.update_plan.enabled=false",
         "-c", "tools.experimental_request_user_input.enabled=false",

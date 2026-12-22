@@ -1,8 +1,14 @@
 import '../../../core/contracts/strict_contract.dart';
 
+// The server selects reviewed models. Readers support subsequent numbered Sol releases.
+final _standardSol = RegExp(r'^gpt-[1-9][0-9]{0,2}\.[0-9]{1,3}-sol$');
+
 bool _validOperatorModelTier(String? model, String tier, bool fast) =>
     model == 'gpt-5.5' && tier == 'fast' && fast ||
-    model == 'gpt-6.1-sol' && tier == 'standard' && !fast;
+    model != null &&
+        _standardSol.hasMatch(model) &&
+        tier == 'standard' &&
+        !fast;
 
 const coachRequestContractVersion = 'coach-request-v4';
 const coachResponseContractVersion = 'coach-response-v4';

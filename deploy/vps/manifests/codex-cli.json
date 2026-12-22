@@ -1,12 +1,12 @@
 {
   "schema_version": "mylifegraph-codex-cli-v1",
-  "version": "0.161.0",
+  "version": "0.179.0",
   "platform": "x86_64-unknown-linux-musl",
   "asset_name": "codex-package-x86_64-unknown-linux-musl.tar.gz",
-  "asset_sha256": "04d8ab9dbcb9df0edf3c67dca5072a374babfdf762a9bc4ae649ae140b8e2cf0",
-  "source_url": "https://github.com/openai/codex/releases/download/rust-v0.161.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
-  "checksum_source_url": "https://github.com/openai/codex/releases/download/rust-v0.161.0/codex-package_SHA256SUMS",
-  "expected_version_output": "codex-cli 0.161.0",
+  "asset_sha256": "415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf",
+  "source_url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+  "checksum_source_url": "https://github.com/openai/codex/releases/download/rust-v0.179.0/codex-package_SHA256SUMS",
+  "expected_version_output": "codex-cli 0.179.0",
   "install_root": "/opt/mylifegraph/codex",
-  "verified_utc_date": "2026-10-08"
+  "verified_utc_date": "2026-12-22"
 }

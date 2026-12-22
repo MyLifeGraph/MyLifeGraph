@@ -342,7 +342,7 @@ class VpsArtifactTests(unittest.TestCase):
             "GEMINI_API_KEY",
         ]:
             self.assertNotIn(forbidden, executor)
-        self.assertIn("LOCAL_CODEX_EXPECTED_VERSION=0.161.0", executor)
+        self.assertIn("LOCAL_CODEX_EXPECTED_VERSION=0.179.0", executor)
         self.assertIn("unix:///run/user/<mylifegraph-coach-uid>/docker.sock", executor)
         self.assertNotIn("\nCOACH_ANALYSIS_IMAGE=", executor)
 
@@ -498,14 +498,14 @@ class VpsArtifactTests(unittest.TestCase):
 
     def test_codex_manifest_pins_the_reviewed_official_archive(self) -> None:
         manifest = json.loads((VPS_ROOT / "manifests/codex-cli.json").read_text())
-        self.assertEqual(manifest["version"], "0.161.0")
+        self.assertEqual(manifest["version"], "0.179.0")
         self.assertEqual(
             manifest["asset_sha256"],
-            "04d8ab9dbcb9df0edf3c67dca5072a374babfdf762a9bc4ae649ae140b8e2cf0",
+            "415bdd1152999b6d54c36986fb8f0b6fcf0ed6dfd1fdeab6f3137273cf1eb3cf",
         )
         self.assertTrue(
             manifest["source_url"].startswith(
-                "https://github.com/openai/codex/releases/download/rust-v0.161.0/"
+                "https://github.com/openai/codex/releases/download/rust-v0.179.0/"
             )
         )
 

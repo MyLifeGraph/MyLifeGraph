@@ -21,10 +21,11 @@ SPEC.loader.exec_module(INSTALLER)
 MANIFEST = json.loads((VPS / "manifests/codex-cli.json").read_text())
 METADATA = {
     "layoutVersion": 1,
-    "version": "0.161.0",
+    "version": "0.179.0",
     "target": "x86_64-unknown-linux-musl",
     "variant": "codex",
     "entrypoint": "bin/codex",
+    "execServer": "bin/codex-exec-server",
     "resourcesDir": "codex-resources",
     "pathDir": "codex-path",
 }
@@ -34,10 +35,8 @@ FILES = {
     "codex-package.json": json.dumps(METADATA).encode(),
     "codex-path/rg": b"search helper",
     "codex-resources/bwrap": b"sandbox helper",
-    "codex-resources/zsh/bin/zsh": b"shell helper",
+    "bin/codex-exec-server": b"exec helper",
 }
-DIRS = ["bin", "codex-path", "codex-resources", "codex-resources/zsh",
-        "codex-resources/zsh/bin"]
 FILES.update({name: b"vendor resource" for name in INSTALLER.PACKAGE_FILES if name not in FILES})
 DIRS = sorted(INSTALLER.PACKAGE_DIRS)
 

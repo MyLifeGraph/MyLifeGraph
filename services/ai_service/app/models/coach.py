@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.coach_models import valid_operator_tier
+
 
 COACH_REQUEST_CONTRACT_VERSION = "coach-request-v1"
 COACH_REQUEST_V2_CONTRACT_VERSION = "coach-request-v2"
@@ -561,11 +563,8 @@ class CoachAgentCapabilitiesResponse(BaseModel):
             if (
                 self.contract_version != COACH_CAPABILITIES_V5_CONTRACT_VERSION
                 or self.provider_mode != "operator_subscription_pilot"
-                or self.model_requested not in {"gpt-5.5", "gpt-6.1-sol"}
                 or self.model_source != "explicit"
-                or (self.service_tier, self.fast_mode) != (
-                    ("standard", False) if self.model_requested == "gpt-6.1-sol" else ("fast", True)
-                )
+                or not valid_operator_tier(self.model_requested, self.service_tier, self.fast_mode)
                 or self.tools != ["inspect_data", "query_data", "run_python"]
             ):
                 raise ValueError("operator Coach capability identity is invalid")
@@ -719,11 +718,8 @@ class CoachAgentProvenance(BaseModel):
         elif self.provider == "operator_codex_pilot":
             if (
                 self.provider_mode != "operator_subscription_pilot"
-                or (self.service_tier, self.fast_mode) != (
-                    ("standard", False) if self.model_requested == "gpt-6.1-sol" else ("fast", True)
-                )
+                or not valid_operator_tier(self.model_requested, self.service_tier, self.fast_mode)
                 or self.service_tier_status != "configured"
-                or self.model_requested not in {"gpt-5.5", "gpt-6.1-sol"}
                 or self.model_reported not in {None, self.model_requested}
                 or self.model_source != "explicit"
             ):

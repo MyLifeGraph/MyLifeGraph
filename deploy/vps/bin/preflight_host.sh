@@ -52,6 +52,14 @@ codex_manifest="$helper_dir/manifests/codex-cli.json"
 [[ -r /etc/os-release ]] || fail "OS release metadata is unavailable"
 [[ "$(config_value APP_ENV /etc/mylifegraph/api.env)" == "pilot" ]] ||
   fail "VPS api.env must use exact APP_ENV=pilot"
+# Some provider responses omit the model ID. Never attribute a turn to a
+# different API selection when the executor has been configured separately.
+if grep -Eiq '^OPERATOR_CODEX_PILOT_ENABLED=(true|1|yes|on)$' /etc/mylifegraph/api.env; then
+  api_model="$(config_value COACH_OPERATOR_MODEL /etc/mylifegraph/api.env)"
+  executor_model="$(config_value COACH_OPERATOR_MODEL /etc/mylifegraph/executor.env)"
+  [[ -n "$api_model" && "$api_model" == "$executor_model" ]] ||
+    fail "Coach API and executor must select the same operator model"
+fi
 python3 - /etc/mylifegraph/api.env <<'PY'
 import re
 import pwd

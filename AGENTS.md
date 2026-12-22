@@ -362,6 +362,12 @@ build approval. Use the same confirmed pair with the guarded transfer phases
 for separate preparation and promotion.
 Independent recovery, client, migration and host-maintenance gates still apply.
 
+The authorized `npm run release:ship` phases are documented in
+`docs/vps-pilot-release-plan.md` under Release identity. Only release tags
+automatically build signed APKs. Main test APKs are manual. The seven required
+checks stay in force. Main may verify identical PR test evidence per
+`docs/verification.md`. This does not replace live checks or authorize hosting.
+
 ### Authorization Before Updating Main
 
 An explicit instruction to publish the current task, including in the initial

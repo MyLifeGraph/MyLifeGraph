@@ -1,5 +1,23 @@
 # Local Development
 
+## Coach Sol profile
+
+On Linux, use the reviewed manifest version and a checksum-verified CLI.
+Run from the repository root with an empty candidate directory.
+
+```bash
+candidate=$(mktemp -d)
+python3 -IB deploy/vps/bin/prepare_coach_sol.py --cli /opt/mylifegraph/codex/current/bin/codex --model gpt-6.2-sol --effort medium --output-dir "$candidate"
+```
+
+The offline tool reads bundled metadata with an empty home and prints a
+registry entry. Review the generated JSON, place it in
+`services/ai_service/app/providers/codex_policy` and add the printed entry to
+`services/ai_service/app/core/coach_models.py`. Preserve previous profiles.
+Test the tool inventory, actual wire request and account before selecting the
+same ID in API and executor. See [VPS rollout](../deploy/vps/README.md).
+Generating a candidate never changes a live setting or calls the model.
+
 ## Standalone product website
 
 The optional static product site lives in `apps/website`; it is not part of the
@@ -1422,17 +1440,17 @@ cannot run positively without the protected keystore secrets. See
 `apps/mobile/android/RELEASE_SIGNING.md`. Installing a release also requires
 the remote Supabase redirect allowlist entry described above.
 
-The retained `staging-debug-apk.yml` workflow now prepares signed release-mode
-testing APKs automatically on protected `main`, using the same Pilot public
-defines and long-lived signing key. Both automatic and tagged workflows use
+The retained `staging-debug-apk.yml` workflow prepares signed release-mode
+testing APKs only on manual dispatch on protected `main`, using the same Pilot public
+defines and long-lived signing key. Both manual and tagged workflows use
 the full first-parent commit count for the shared Android update sequence.
-Only verified APK/checksum/public-identity files become automatic artifacts;
+Only verified APK/checksum/public-identity files become manual test artifacts;
 private signing material is removed in an always-run cleanup step.
 
 CI and both signed APK workflows install `platform-tools` explicitly, then the
 unchanged pinned SDK 36 platform/build tools; they do not request the obsolete
 `tools` package. Both signed workflows require the protected
-`FIREBASE_ANDROID_CONFIG_BASE64` public client configuration, so an automatic
+`FIREBASE_ANDROID_CONFIG_BASE64` public client configuration, so a manual
 Main build cannot silently omit Android push configuration.
 
 ## Supabase

@@ -1,5 +1,13 @@
 # Verification And Agent Automation
 
+For Sol upgrades, run the VPS installer and profile tests, the Coach provider
+and Flutter suites, plus `supabase/tests/coach_operator_sol61_standard_test.sql`.
+Reproduce the reviewed profile with the pinned CLI. Capture a synthetic request
+on loopback with empty credentials and verify the model, reasoning level, tier
+and tool inventory, including nested tools in Responses Lite. A real synthetic
+CLI turn checks account acceptance only. Verify a separate end-to-end turn
+after promotion before claiming the hosted Coach works.
+
 Coach V4 changes require mocked provider contract tests (including
 `store:false`, tool replay, invalid credentials/output, rate limits, timeout,
 no fallback, parallel key isolation, pre-stream admission, durable global
@@ -7445,7 +7453,7 @@ verified Web output and the newest other valid one. Safety tests cover
 unexpected files, redirects, hardlinks, concurrent locks, dry runs, age limits
 and idempotence. Only the normal cached local path performs maintenance.
 
-Manual verification/automatic APK workflows accept `no_cache=true`; repository
+Manual verification/on-demand APK workflows accept `no_cache=true`; repository
 variable `CI_NO_CACHE=true` covers all build workflows, including tag builds.
 This bypasses both restores and saves. Locally use
 `npm run verify:web -- --no-cache` (or `node scripts/web_build_cache.mjs --no-cache`);
@@ -7458,7 +7466,16 @@ hosted workflow:
 
 - `docs-visual` always runs the shared source gate, including documentation,
   visual, shell-safety, deployment, and source contract tests;
-- Flutter/Android and complete FastAPI suites run on pull requests;
+- Android and two Flutter shards run concurrently, with one required aggregate
+  that rejects failures or missing workers. Only strictly Markdown-only PRs
+  under docs or the two root guides omit mobile checks. FastAPI still runs.
+  Android retries one transient dependency download, never failed tests.
+- Manual Main runs default to full. Opt-in `reuse_pr` accepts a recent (under
+  six hours), successful, same-repository merged PR for the exact checked-out
+  tree. Mobile requires both shards, Android and the aggregate. Browser requires
+  both the worker and its aggregate. Missing, stale or ambiguous evidence runs
+  the corresponding suites again. No-cache runs bypass reuse. Source, backend,
+  database, web build, signing and deployment checks run independently;
 - path classification adds a web build for Flutter changes;
 - schema/database paths add a fresh local migration chain and pgTAP;
 - Auth, routing, schema, core/configuration, unknown, or cross-stack changes add

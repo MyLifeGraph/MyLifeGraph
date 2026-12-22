@@ -873,6 +873,18 @@ evidence.
 
 ### Release identity
 
+For an authorized release from a clean HTTPS feature checkout run
+`npm run release:ship -- pr TAG "Title"`, inspect the draft and required checks,
+then `npm run release:ship -- merge TAG PR_NUMBER`. The latter also resumes
+a merged PR at the protected tip, dispatches Main verification with exact
+PR evidence and starts the signed tag build. Keep the feature branch checked out.
+Verify the matching Vercel deployment, run the VPS plan and any required
+migration, preparation, promotion and smoke checks below. Only after acceptance
+run `npm run release:ship -- publish TAG PR_NUMBER PRIVATE_OUTPUT_PARENT`.
+This downloads the tagged Actions artifact, validates the four files and
+publishes and finalizes. After a published release retry only unfinished
+finalization or retention. Never move a tag or overwrite a published asset.
+
 After successful GitHub Release publication, every publishing/build host with
 registered local release copies must complete the
 [local retention finalizer](local-release-retention.md). Uploaded asset and

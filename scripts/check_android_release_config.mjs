@@ -238,7 +238,7 @@ export function checkAndroidReleaseConfig() {
   for (const [source, label] of [
     [ciWorkflow, 'CI workflow'],
     [workflow, 'release workflow'],
-    [stagingWorkflow, 'automatic signed APK workflow'],
+    [stagingWorkflow, 'on-demand signed APK workflow'],
   ]) {
     requireText(source, 'packages: platform-tools', label);
   }
@@ -251,7 +251,7 @@ export function checkAndroidReleaseConfig() {
   }
   requireText(
     stagingWorkflow,
-    'branches: [main]',
+    'workflow_dispatch:',
     'pilot debug APK workflow',
   );
   requireText(
@@ -276,10 +276,10 @@ export function checkAndroidReleaseConfig() {
     'git rev-list --first-parent --count HEAD',
     'APP_RELEASE_TAG: main-${{ github.sha }}', 'if: always()',
     'MyLifeGraph-Pilot-Signed-', 'SHA256SUMS',
-  ]) requireText(stagingWorkflow, value, 'automatic signed APK workflow');
+  ]) requireText(stagingWorkflow, value, 'on-demand signed APK workflow');
   if (stagingWorkflow.includes('flutter build apk --debug') ||
-      stagingWorkflow.includes('pull_request:')) {
-    throw new Error('Automatic signing must not build debug APKs or run on pull requests.');
+      /^  (?:push|pull_request(?:_target)?|schedule|workflow_run):/m.test(stagingWorkflow)) {
+    throw new Error('Test signing requires manual dispatch on main and a release build.');
   }
   requireText(workflow, 'git rev-list --first-parent --count HEAD', 'tagged version sequence');
   requireText(workflow, 'git rev-list --first-parent origin/main | grep -Fx "$GITHUB_SHA" > /dev/null', 'tagged main history guard');
