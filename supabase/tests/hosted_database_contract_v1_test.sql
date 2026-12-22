@@ -204,10 +204,10 @@ select is(
   ),
   jsonb_build_object(
     'contract_version', 'hosted-database-contract-v1',
-    'migration_head', '20261114163504_streak_push_reminders.sql',
-    'migration_count', 85,
+    'migration_head', '20261222015000_coach_sol_family.sql',
+    'migration_count', 86,
     'migration_identity_sha256',
-      '6115290ea09c2092ebb186c5771fe8c9f55cd2d3621363d9f0234962664ea307',
+      '535cf057f26dc7c108995bccb0e0f58d175c4f4c3eea9275f4709153750b1b60',
     'prefix_head', '20260820200000_account_deletion_replayer_role_guard_v2.sql',
     'prefix_count', 69,
     'prefix_identity_sha256',
@@ -228,7 +228,7 @@ select is(
   public.get_hosted_database_contract_v1(
     '20260820200000_account_deletion_replayer_role_guard_v2.sql'
   ) ->> 'migration_head',
-  '20261114163504_streak_push_reminders.sql',
+  '20261222015000_coach_sol_family.sql',
   'removing an intermediate migration does not disguise itself as a new head'
 );
 
@@ -236,7 +236,7 @@ select is(
   (public.get_hosted_database_contract_v1(
     '20260820200000_account_deletion_replayer_role_guard_v2.sql'
   ) ->> 'migration_count')::int,
-  84,
+  85,
   'the exact migration count detects a missing intermediate migration'
 );
 
@@ -244,7 +244,7 @@ select isnt(
   public.get_hosted_database_contract_v1(
     '20260820200000_account_deletion_replayer_role_guard_v2.sql'
   ) ->> 'migration_identity_sha256',
-  '6115290ea09c2092ebb186c5771fe8c9f55cd2d3621363d9f0234962664ea307',
+  '535cf057f26dc7c108995bccb0e0f58d175c4f4c3eea9275f4709153750b1b60',
   'the migration identity digest detects a missing intermediate migration'
 );
 
