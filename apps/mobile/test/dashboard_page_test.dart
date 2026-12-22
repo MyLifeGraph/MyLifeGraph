@@ -45,7 +45,12 @@ void main() {
     TodayOverviewSections section() => tester.widget(find.byType(TodayOverviewSections));
     expect(section().snapshot, same(old));
     expect(section().canExecute, isFalse);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is CircularProgressIndicator && widget.value == null,
+      ),
+      findsNothing,
+    );
     final fresh = _todaySnapshot();
     next.complete(fresh);
     await tester.pumpAndSettle();
@@ -643,7 +648,8 @@ void main() {
       await _expandSchedule(tester);
       expect(find.text('Task'), findsNWidgets(2));
       expect(find.text('Habit'), findsOneWidget);
-      expect(find.text('Fixed commitment'), findsNWidgets(2));
+      expect(find.text('Tutoring'), findsOneWidget);
+      expect(find.text('Fixed commitment'), findsOneWidget);
       expect(find.text('4/7 completed'), findsOneWidget);
       expect(find.text('Due task'), findsNWidgets(3));
     },

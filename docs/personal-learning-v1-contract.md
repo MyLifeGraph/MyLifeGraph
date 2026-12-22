@@ -635,3 +635,11 @@ Learning state. Disabling personal pattern analysis blocks broad Coach
 `Patterns`, while an explicit single-session `Focus` or fixed two-week `Review`
 request remains a separate deliberate Coach action. See
 `docs/phase-10-controlled-coach-plan.md`.
+
+## Optional observations in Flutter
+
+The client can render optional `watch_associations` separately in Overview
+and Top patterns when personal analysis is enabled and rows match the selected
+window. Invalid or missing observations render no card. The UI neither requests
+a new source nor changes policy, evidence, scoring or ranking. Server support
+is independent. The client never infers an observation from a missing result.

@@ -485,6 +485,71 @@ void main() {
     }
   }
 
+  testWidgets('glass check-in keeps saved day, streak help and actions on narrow displays',
+      (tester) async {
+    var morning = 0;
+    for (final width in [320.0, 390.0, 1360.0]) {
+      await _pump(
+        tester,
+        TodayOverviewSections(
+          snapshot: _snapshot(),
+          canExecute: true,
+          latestCheckIn: AsyncData(DashboardCheckIn(
+            entryDate: DateTime(2026, 7, 30),
+            mood: 7, energy: 6, sleepHours: 7.5, sleepQuality: 8, stress: 3,
+          )),
+          actions: TodayOverviewActions(
+            onAddEvening: () {},
+            onAddMorning: () => morning++,
+            onOpenPreparationPlan: (_) {},
+            onStartPreparationFocus: (_) {},
+          ),
+        ),
+        size: Size(width, 1200),
+        theme: AppTheme.liquidGlass,
+      );
+      expect(find.text('(Jul 30, 2026)'), findsOneWidget);
+      expect(find.text('3 days'), findsOneWidget);
+      final help = find.byTooltip('Show information about Check-in streak');
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('48 hours'), findsOneWidget);
+      expect(tester.getSize(find.textContaining('48 hours')).width, greaterThan(200));
+      await tester.tap(find.byTooltip('Hide information about Check-in streak'));
+      await tester.pumpAndSettle();
+      final schedule = find.text("Today's schedule");
+      await tester.ensureVisible(schedule);
+      await tester.pumpAndSettle();
+      final toggle = find.byTooltip("Show information about Today's schedule");
+      final bounds = tester.getRect(toggle);
+      expect(bounds.width, greaterThan(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
+      expect(
+        tester.getSemantics(schedule),
+        isSemantics(
+          isFocusable: true,
+          hasLongPressAction: true,
+          label: "Today's schedule",
+          hint: "Show information about Today's schedule",
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+      await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's scheduled time blocks, in order."), findsOneWidget);
+      await tester.tap(find.byTooltip("Hide information about Today's schedule"));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's scheduled time blocks, in order."), findsNothing);
+      await tester.tap(find.textContaining('Morning'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    expect(morning, 3);
+  });
+
   testWidgets('Today summary owns capture, progress, and agenda callbacks', (
     tester,
   ) async {

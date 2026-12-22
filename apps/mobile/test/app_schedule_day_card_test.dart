@@ -25,16 +25,10 @@ void main() {
         ),
       ],
     );
-    final decoration =
-        tester
-                .widget<Container>(
-                  find.byKey(const ValueKey('schedule-day-item-glass')),
-                )
-                .decoration
-            as BoxDecoration;
-    expect(decoration.color, isNull);
-    expect((decoration.border! as Border).left.width, 3);
-    expect((decoration.border! as Border).right.width, 0);
+    final accent = find.byType(ScheduleAccent);
+    expect(tester.getSize(accent).width, 3);
+    expect(tester.getRect(find.text('16:00')).right, lessThan(tester.getRect(accent).left));
+    expect(tester.getRect(accent).right, lessThan(tester.getRect(find.text('Recovery walk')).left));
     final material = tester.widget<Material>(
       find.byKey(const ValueKey('schedule-day-item-material-glass')),
     );

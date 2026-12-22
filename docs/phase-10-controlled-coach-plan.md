@@ -1060,8 +1060,14 @@ Inside Coach, the current surface contains:
 - a Cancel action only while a stream is active;
 - a Coach reply placeholder after the pending user message, with a spinner and
   short safe activity text; Cancel stays in the composer;
-- `Delete conversation` with the existing confirmation; and
-- an expandable `Data & analysis` section below each current answer.
+- `Delete conversation` beside the first turn's timestamp with the existing confirmation
+- an expandable `Details` control alongside uncertainty in Liquid Glass. It retains
+  the data and analysis section and the full uncertainty reason.
+
+A reply with a run of at least two consecutive lines starting with an
+explicit bold duration such as `**25 min**` can show them as paired duration
+and instruction rows. This is display-only. Other text stays in order and the
+stored reply, provider request and evidence are unchanged.
 
 The detail section labels the backend-owned `evidence` rows as
 `Snapshot source coverage`. It shows conservative source periods/counts,

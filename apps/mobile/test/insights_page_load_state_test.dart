@@ -41,6 +41,68 @@ class _ObservedReport extends CorrelationReport {
 }
 
 void main() {
+  test('optional watch data fails closed independently of the original report', () {
+    final original = _personalPatterns();
+    final parsed = _personalPatterns(watch: [
+      {'pair':'steps_mood','days':14,'count':15,'coefficient':0.99},
+      {'pair':'bad','days':14,'count':14,'coefficient':0.9},
+      {'pair':'rest_energy','days':14,'count':14,'coefficient':double.nan},
+    ]);
+    expect(parsed.watchAssociations, isEmpty);
+    expect(parsed.evidenceFingerprint, original.evidenceFingerprint);
+    expect(parsed.correlationPoints.length, original.correlationPoints.length);
+  });
+  for (final sparse in [true, false]) {
+    testWidgets('Watch observations are separate on Overview and Top patterns, sparse=$sparse', (tester) async {
+      final report = _ObservedReport(metrics: sparse ? [] : correlationMetrics);
+      await tester.pumpWidget(ProviderScope(overrides: [
+        _skillsetSelectionOverride(), _realSurfaceOverride(),
+        insightsProvider.overrideWith((_) async => const []),
+        correlationReportProvider.overrideWith((_) async => report),
+        personalPatternsProvider.overrideWith((_) async => _personalPatterns(watch: [
+          {'pair':'steps_mood','days':14,'count':14,'coefficient':0.75,'consistent':true},
+          {'pair':'rest_energy','days':14,'count':8,'coefficient':-0.65,'consistent':false},
+          {'pair':'steps_sleep','days':30,'count':20,'coefficient':0.25,'consistent':false},
+        ])),
+        sleepRecommendationProvider.overrideWith((_) async => _sleepRecommendation(SleepRecommendationStatus.ready)),
+      ],child: MaterialApp(theme: AppTheme.liquidGlass, home: const Scaffold(body: InsightsPage()))));
+      await tester.pumpAndSettle();
+      expect(find.text('Steps & mood'), findsOneWidget);
+      expect(find.textContaining('Consistent · 14 days'), findsOneWidget);
+      expect(find.textContaining('Exploratory · 8 days'), findsOneWidget);
+      expect(find.text('+0.75'), findsOneWidget);
+      expect(find.text('−0.65'), findsOneWidget);
+      expect(find.byIcon(AppIcons.footprints), findsOneWidget);
+      expect(find.byIcon(AppIcons.heartbeat), findsOneWidget);
+      final steps = find.byKey(const ValueKey('watch-bar-Steps & mood'));
+      final resting = find.byKey(const ValueKey('watch-bar-Resting heart rate & energy'));
+      expect(steps, findsNothing);
+      expect(resting, findsNothing);
+      expect(find.textContaining('next night'), findsNothing);
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Top patterns').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Top patterns').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Steps & mood'), findsOneWidget);
+      Iterable<double?> halves(Finder bar) => tester
+          .widgetList<FractionallySizedBox>(find.descendant(
+            of: bar, matching: find.byType(FractionallySizedBox),
+          ))
+          .map((box) => box.widthFactor);
+      expect(halves(steps), [0, .75]);
+      expect(halves(resting), [.65, 0]);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpAndSettle();
+      expect(find.text('−0.65'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final sparse in [true, false]) {
     testWidgets('personal cards skip the unused example ranking, sparse=$sparse', (
       tester,
@@ -593,7 +655,7 @@ void main() {
         expect(find.text('Your check-ins'), findsOneWidget);
         expect(find.text('Stable'), findsNothing);
         expect(
-          find.text('Early observations · 7 observed days'),
+          find.text('Median · 7 observed days'),
           findsNWidgets(2),
         );
       } else if (scenario == 'pattern-error') {
@@ -2959,7 +3021,8 @@ SleepRecommendation _sleepRecommendation(
   });
 }
 
-PersonalPatterns _personalPatterns() => PersonalPatterns.fromJson({
+PersonalPatterns _personalPatterns({List<Object>? watch}) => PersonalPatterns.fromJson({
+  if (watch != null) 'watch_associations': watch,
   'contract_version': 'personal-patterns-v1',
   'status': 'stable',
   'generated_at': '2026-07-26T12:00:00Z',

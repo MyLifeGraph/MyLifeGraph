@@ -10,8 +10,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/navigation/tab_preview.dart';
+import '../../../../core/theme/app_feature_palette.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
@@ -31,6 +32,7 @@ import '../widgets/period_comparison_card.dart';
 import '../../../../composition/skillset_providers.dart';
 import '../../domain/entities/skillset_observations.dart';
 
+part '../widgets/watch_patterns.dart';
 part '../widgets/insights_exploration_widgets.dart';
 part '../widgets/insights_summary_widgets.dart';
 
@@ -187,6 +189,7 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
       return _SparseInsightsHome(
         view: view,
         overview: overview,
+        watchCard: _watchCard(windowDays, showBars: true),
         showAdvanced: showAdvanced,
         onViewChanged: _selectView,
         advancedPane: pane,
@@ -261,7 +264,9 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
     // this build so a refresh or consent change cannot reuse old evidence.
     final patterns = widget.personalPatterns;
     final report = patterns.valueOrNull;
-    late final observations = report == null ? null : overviewObservations(report);
+    late final observations = report == null
+        ? null
+        : overviewObservations(report);
     // A sparse report refreshes all inputs together. A populated report
     // retries just the failed source and keeps the remaining cards in place.
     return Visibility(
@@ -272,22 +277,50 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showPersonalPatterns) ...[
-            _PersonalStudyPatternCard(
-              patterns: patterns,
-              fallback: () => observations?.study,
-              onRetry: sparse
-                  ? _refresh
-                  : () => ref.invalidate(personalPatternsProvider),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final panels = [
+                  _PersonalStudyPatternCard(
+                    patterns: patterns,
+                    fallback: () => observations?.study,
+                    onRetry: sparse
+                        ? _refresh
+                        : () => ref.invalidate(personalPatternsProvider),
+                  ),
+
+                  _SleepRecommendationCard(
+                    value: widget.sleepRecommendation,
+                    patterns: patterns,
+                    fallback: () => observations?.sleep,
+                    onRetry: sparse
+                        ? _refresh
+                        : () => ref.invalidate(sleepRecommendationProvider),
+                  ),
+                ];
+                if (constraints.maxWidth >= 820 &&
+                    MediaQuery.textScalerOf(context).scale(16) < 24) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: panels.first),
+                      SizedBox(width: spacing),
+                      Expanded(child: panels.last),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    panels.first,
+                    SizedBox(height: spacing),
+                    panels.last,
+                  ],
+                );
+              },
             ),
-            SizedBox(height: spacing),
-            _SleepRecommendationCard(
-              value: widget.sleepRecommendation,
-              patterns: patterns,
-              fallback: () => observations?.sleep,
-              onRetry: sparse
-                  ? _refresh
-                  : () => ref.invalidate(sleepRecommendationProvider),
-            ),
+            if (_watchCard(ref.watch(insightsWindowDaysProvider))
+                case final card?)
+              card,
           ] else
             _CoachingObservationCard(
               observation: const CoachingObservationBuilder().build(
@@ -363,6 +396,8 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
           isMobile: isMobile,
         ),
       },
+      if (pane == _AdvancedPane.topPatterns)
+        if (_watchCard(windowDays, showBars: true) case final card?) card,
     ];
   }
 
@@ -373,6 +408,23 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
         onChanged: (days) =>
             ref.read(insightsWindowDaysProvider.notifier).state = days,
       );
+
+  Widget? _watchCard(int days, {bool showBars = false}) {
+    final patterns = widget.personalPatterns.asData?.value;
+    if (!widget.showPersonalPatterns ||
+        patterns == null ||
+        patterns.status == PersonalPatternsStatus.disabled) {
+      return null;
+    }
+    final rows = patterns.watchAssociations
+        .where((item) => item.days == days)
+        .toList();
+    if (rows.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: _WatchPatterns(days: days, rows: rows, showBars: showBars),
+    );
+  }
 
   Widget _skillsetCard() => InsightsSkillsetCard(
     report:

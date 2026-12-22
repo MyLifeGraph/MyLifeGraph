@@ -3,6 +3,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'composition/planner_view_preferences.dart';
+import 'composition/skillset_providers.dart';
 import 'core/bootstrap/app_bootstrap.dart';
 import 'core/config/app_config.dart';
 import 'core/theme/app_theme_selection_provider.dart';
@@ -24,6 +26,9 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         appConfigProvider.overrideWithValue(config),
+        plannerOwnerProvider.overrideWith(
+          (ref) => ref.watch(skillsetPreferenceScopeProvider),
+        ),
         appThemeSelectionProvider.overrideWith(
           () => AppThemeSelectionController(startup: theme),
         ),

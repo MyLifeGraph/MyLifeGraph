@@ -176,11 +176,13 @@ class _MainShellState extends ConsumerState<MainShell> {
             return Scaffold(resizeToAvoidBottomInset: false, body: content);
           }
           final desktop = constraints.maxWidth >= 1100;
+          final inlineAdd = AppLiquidGlass.violetOf(context);
           if (desktop) {
             return Scaffold(
               body: Row(
                 children: [
                   _DesktopNavigation(
+                    isSettings: currentPath == AppRoutes.settings,
                     destinations: visibleDestinations,
                     selectedDestination: selectedDestination,
                     onDestinationSelected: (destination) =>
@@ -195,15 +197,17 @@ class _MainShellState extends ConsumerState<MainShell> {
           return Scaffold(
             extendBody: true,
             body: content,
-            floatingActionButton: ShellSwipeRegion(
-              key: const ValueKey('shell-plus-swipe'),
-              onSwipeUp: requestPlannerAdd,
-              child: _QuickActionButton(
-                destination: quickActionDestination,
-                isSelected: selectedDestination == quickActionDestination,
-                onTap: () => context.go(quickActionDestination.path),
-              ),
-            ),
+            floatingActionButton: inlineAdd
+                ? null
+                : ShellSwipeRegion(
+                    key: const ValueKey('shell-plus-swipe'),
+                    onSwipeUp: requestPlannerAdd,
+                    child: _QuickActionButton(
+                      destination: quickActionDestination,
+                      isSelected: selectedDestination == quickActionDestination,
+                      onTap: () => context.go(quickActionDestination.path),
+                    ),
+                  ),
             floatingActionButtonLocation:
                 FloatingActionButtonLocation.centerDocked,
             bottomNavigationBar: ShellSwipeRegion(
@@ -442,7 +446,9 @@ class _NavigationMaterial extends StatelessWidget {
 }
 
 class _DesktopNavigation extends StatelessWidget {
+  final bool isSettings;
   const _DesktopNavigation({
+    required this.isSettings,
     required this.destinations,
     required this.selectedDestination,
     required this.onDestinationSelected,
@@ -455,9 +461,16 @@ class _DesktopNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final violet = AppLiquidGlass.violetOf(context);
+    final items = violet
+        ? [
+            ...destinations.where((d) => !d.emphasized),
+            ...destinations.where((d) => d.emphasized),
+          ]
+        : destinations;
     double spacingBefore(int index) {
-      final destination = destinations[index];
-      final previous = destinations[index - 1];
+      final destination = items[index];
+      final previous = items[index - 1];
       return destination.emphasized || previous.emphasized
           ? AppSpacing.md
           : AppSpacing.xs;
@@ -490,31 +503,33 @@ class _DesktopNavigation extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (
-                          var index = 0;
-                          index < destinations.length;
-                          index++
-                        ) ...[
+                        for (var index = 0; index < items.length; index++) ...[
                           if (index > 0) SizedBox(height: spacingBefore(index)),
                           _DesktopNavItem(
-                            destination: destinations[index],
-                            isSelected:
-                                selectedDestination == destinations[index],
-                            onTap: () =>
-                                onDestinationSelected(destinations[index]),
+                            destination: items[index],
+                            isSelected: selectedDestination == items[index],
+                            onTap: () => onDestinationSelected(items[index]),
                           ),
                         ],
                       ],
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Text(
-                    'A clear next step, grounded in your day.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                if (violet)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                    ),
+                    onPressed: isSettings
+                        ? null
+                        : () => context.push(AppRoutes.settings),
+                    icon: const Icon(AppIcons.settingsOutlined),
+                    label: const Text('Settings'),
                   ),
-                ),
               ],
             ),
           ),
@@ -554,11 +569,6 @@ class _DesktopBrand extends StatelessWidget {
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(color: tokens.textPrimary),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Daily coach',
-                style: Theme.of(context).textTheme.labelSmall,
               ),
             ],
           ),
@@ -601,13 +611,18 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
     final controlKey = emphasized
         ? const ValueKey('main-shell-add-signal-control')
         : ValueKey('main-nav-${label.toLowerCase()}-control');
+    final violet = AppLiquidGlass.violetOf(context);
     final background = emphasized
-        ? colors.primary
+        ? violet
+              ? colors.primary.withValues(alpha: .12)
+              : colors.primary
         : widget.isSelected
         ? colors.primaryContainer
         : Colors.transparent;
     final foreground = emphasized
-        ? colors.onPrimary
+        ? violet
+              ? colors.primary
+              : colors.onPrimary
         : widget.isSelected
         ? colors.onPrimaryContainer
         : colors.onSurfaceVariant;
@@ -643,15 +658,20 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
           duration: context.motionTokens.selectionFor(context),
           curve: context.motionTokens.curve,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.md),
+            borderRadius: BorderRadius.circular(
+              violet ? AppRadii.lg : AppRadii.md,
+            ),
             boxShadow: shadows.isEmpty ? null : shadows,
           ),
           child: Material(
             color: background,
+            clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.md),
+              borderRadius: BorderRadius.circular(
+                violet ? AppRadii.lg : AppRadii.md,
+              ),
               side: BorderSide(
-                color: emphasized
+                color: emphasized && !violet
                     ? colors.primary
                     : widget.isSelected
                     ? colors.primaryContainer
@@ -664,7 +684,9 @@ class _DesktopNavItemState extends State<_DesktopNavItem> {
               onHover: (value) => setState(() => _hovered = value),
               onFocusChange: (value) => setState(() => _focused = value),
               onHighlightChanged: (value) => setState(() => _pressed = value),
-              borderRadius: BorderRadius.circular(AppRadii.md),
+              borderRadius: BorderRadius.circular(
+                violet ? AppRadii.lg : AppRadii.md,
+              ),
               child: Stack(
                 children: [
                   Padding(
@@ -834,24 +856,32 @@ class _FloatingBottomNav extends StatelessWidget {
           final scaledLabelSize = MediaQuery.textScalerOf(context).scale(12);
           final compact = constraints.maxWidth < 360 || scaledLabelSize > 16;
           final itemHeight = compact ? 52.0 : 56.0;
-          int itemFlex(bool selected) => compact
+          final inlineAdd = AppLiquidGlass.violetOf(context);
+          // Keep the gap centred even when compact labels move to a second row.
+          int itemFlex(bool selected) => compact && !inlineAdd
               ? selected
                     ? 4
                     : 3
               : 1;
           final selectedColor = colors.onPrimaryContainer;
           final idleColor = colors.onSurfaceVariant;
-
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              compact ? 8 : 12,
-              0,
-              compact ? 8 : 12,
-              8,
-            ),
+          final dockRadius = BorderRadius.circular(
+            inlineAdd && !compact ? 32 : AppRadii.xl,
+          );
+          // Reserve the entire raised button inside the hit-test region. The glass
+          // clips its own ink and blur, while the button overlaps its top edge.
+          final inset = !inlineAdd
+              ? (compact ? 8.0 : 12.0)
+              : compact
+              ? 12.0
+              : ((constraints.maxWidth - 320) * .16 + 18).clamp(18.0, 36.0);
+          const lift = 20.0;
+          const plusSize = _QuickActionButton.glassSize;
+          final bar = Padding(
+            padding: EdgeInsets.fromLTRB(inset, inlineAdd ? lift : 0, inset, 8),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadii.xl),
+                borderRadius: dockRadius,
                 border: effects.surfaceOutlineColor.a > 0
                     ? Border.all(color: effects.surfaceOutlineColor)
                     : null,
@@ -866,10 +896,14 @@ class _FloatingBottomNav extends StatelessWidget {
               ),
               child: _NavigationMaterial(
                 materialKey: const ValueKey('mobile-navigation-material'),
-                borderRadius: BorderRadius.circular(AppRadii.xl),
+                borderRadius: dockRadius,
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 0 : 10,
+                    horizontal: compact
+                        ? 0
+                        : inlineAdd
+                        ? 5
+                        : 10,
                     vertical: 7,
                   ),
                   child: Column(
@@ -888,10 +922,13 @@ class _FloatingBottomNav extends StatelessWidget {
                               height: itemHeight,
                               onTap: () => onDestinationSelected(destination),
                             ),
-                          Expanded(
-                            flex: compact ? 6 : 1,
-                            child: SizedBox(height: itemHeight),
-                          ),
+                          if (inlineAdd)
+                            SizedBox(width: plusSize + 8, height: itemHeight)
+                          else
+                            Expanded(
+                              flex: compact ? 6 : 1,
+                              child: SizedBox(height: itemHeight),
+                            ),
                           if (trailingDestinations.length == 1)
                             Expanded(
                               flex: itemFlex(false),
@@ -934,6 +971,34 @@ class _FloatingBottomNav extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+            ),
+          );
+          if (!inlineAdd) return bar;
+          return Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  bar,
+                  Positioned(
+                    top: 0,
+                    child: KeyedSubtree(
+                      key: const ValueKey('shell-plus-swipe'),
+                      child: _QuickActionButton(
+                        destination: destinations[emphasizedIndex],
+                        isSelected:
+                            destinations[emphasizedIndex] ==
+                            selectedDestination,
+                        onTap: () => onDestinationSelected(
+                          destinations[emphasizedIndex],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -1087,6 +1152,9 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
     final effects = context.themeEffects;
     final selectedColor = colors.onPrimaryContainer;
     final idleColor = colors.onSurfaceVariant;
+    final itemRadius = BorderRadius.circular(
+      AppLiquidGlass.violetOf(context) ? AppRadii.pill : AppRadii.md,
+    );
     final label = widget.destination.label;
     final normalizedLabel = label.toLowerCase().replaceAll(' ', '-');
 
@@ -1105,9 +1173,11 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
             excludeFromSemantics: true,
             child: Material(
               color: Colors.transparent,
+              borderRadius: itemRadius,
+              clipBehavior: Clip.antiAlias,
               child: InkWell(
                 key: ValueKey('main-nav-${label.toLowerCase()}-control'),
-                borderRadius: BorderRadius.circular(AppRadii.md),
+                borderRadius: itemRadius,
                 onTap: widget.onTap,
                 onHover: (value) => setState(() => _hovered = value),
                 onFocusChange: (value) => setState(() => _focused = value),
@@ -1130,11 +1200,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
                     color: widget.isSelected
                         ? colors.primaryContainer
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(
-                      AppLiquidGlass.violetOf(context)
-                          ? AppRadii.pill
-                          : AppRadii.md,
-                    ),
+                    borderRadius: itemRadius,
                     boxShadow: effects.interactionGlow(
                       hovered: _hovered,
                       pressed: _pressed,
@@ -1206,6 +1272,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
 }
 
 class _QuickActionButton extends StatefulWidget {
+  static const glassSize = 52.0;
   const _QuickActionButton({
     required this.destination,
     required this.isSelected,
@@ -1247,6 +1314,8 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
         child: ExcludeSemantics(
           child: Material(
             color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: violet ? Clip.antiAlias : Clip.none,
             child: InkResponse(
               key: const ValueKey('main-shell-add-signal-control'),
               onTap: widget.onTap,
@@ -1258,11 +1327,12 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                 }
               },
               customBorder: const CircleBorder(),
-              radius: 38,
+              containedInkWell: violet,
+              radius: violet ? _QuickActionButton.glassSize / 2 : 38,
               child: Container(
                 key: const ValueKey('main-shell-add-signal-glow'),
-                width: 76,
-                height: 76,
+                width: violet ? _QuickActionButton.glassSize : 76,
+                height: violet ? _QuickActionButton.glassSize : 76,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -1296,15 +1366,20 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                   child: AnimatedContainer(
                     duration: motion.selectionFor(context),
                     curve: motion.curve,
-                    width: 56,
-                    height: 56,
+                    width: violet ? _QuickActionButton.glassSize : 56,
+                    height: violet ? _QuickActionButton.glassSize : 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: violet ? AppLiquidGlass.selection : null,
                       color: _isPressed
                           ? effects.quickActionPressedColor
                           : primary,
-                      border: Border.all(color: colors.surface, width: 2),
+                      border: Border.all(
+                        color: violet
+                            ? tokens.textPrimary.withValues(alpha: .26)
+                            : colors.surface,
+                        width: violet ? 1 : 2,
+                      ),
                     ),
                     child: Icon(
                       widget.destination.mobileSelectedIcon,
@@ -1312,7 +1387,7 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                       color: violet
                           ? AppLiquidGlass.controlInk
                           : colors.onPrimary,
-                      size: 30,
+                      size: violet ? 24 : 30,
                     ),
                   ),
                 ),

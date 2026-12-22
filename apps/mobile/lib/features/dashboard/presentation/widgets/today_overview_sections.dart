@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
+import '../../../../core/widgets/app_schedule_day_card.dart';
 import '../../../../core/theme/app_category_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_motion_tokens.dart';
@@ -37,27 +39,50 @@ class TodayOverviewSections extends StatelessWidget {
     required this.canExecute,
     required this.actions,
     this.latestCheckIn,
+    this.activities,
     this.latestCheckInSource,
   });
 
   final DashboardSnapshot snapshot;
   final bool canExecute;
   final TodayOverviewActions actions;
+  final Widget? activities;
   final AsyncValue<DashboardCheckIn?>? latestCheckIn;
   final ProviderListenable<AsyncValue<DashboardCheckIn?>>? latestCheckInSource;
 
   @override
   Widget build(BuildContext context) {
+    final agenda = _TodayAgenda(
+      snapshot: snapshot,
+      canExecute: canExecute,
+      onOpenPreparationPlan: actions.onOpenPreparationPlan,
+      onStartPreparationFocus: actions.onStartPreparationFocus,
+    );
+    final progress = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TodayProgressCard(snapshot: snapshot),
+        if (activities != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          activities!,
+        ],
+      ],
+    );
+    final wide =
+        MediaQuery.sizeOf(context).width >= 1200 &&
+        MediaQuery.textScalerOf(context).scale(16) < 24;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CheckInStreakCard(
           snapshot: snapshot,
-          latest: switch (latestCheckInSource) {
+          latest: (streak) => switch (latestCheckInSource) {
             final source? => Consumer(
-              builder: (_, ref, _) => _LatestCheckInInset(value: ref.watch(source)),
+              builder: (_, ref, _) =>
+                  _LatestCheckInInset(streak: streak, value: ref.watch(source)),
             ),
             null => _LatestCheckInInset(
+              streak: streak,
               value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
             ),
           },
@@ -65,14 +90,20 @@ class TodayOverviewSections extends StatelessWidget {
           onAddEvening: actions.onAddEvening,
         ),
         const SizedBox(height: AppSpacing.md),
-        _TodayAgenda(
-          snapshot: snapshot,
-          canExecute: canExecute,
-          onOpenPreparationPlan: actions.onOpenPreparationPlan,
-          onStartPreparationFocus: actions.onStartPreparationFocus,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _TodayProgressCard(snapshot: snapshot),
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 13, child: agenda),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(flex: 10, child: progress),
+            ],
+          )
+        else ...[
+          agenda,
+          const SizedBox(height: AppSpacing.md),
+          progress,
+        ],
       ],
     );
   }
@@ -87,7 +118,7 @@ class _CheckInStreakCard extends StatelessWidget {
   });
 
   final DashboardSnapshot snapshot;
-  final Widget latest;
+  final Widget Function(Widget? streak) latest;
   final VoidCallback onAddMorning;
   final VoidCallback onAddEvening;
 
@@ -96,20 +127,48 @@ class _CheckInStreakCard extends StatelessWidget {
     final checkIns = snapshot.checkIns;
     final unavailable =
         snapshot.sourceStates?.checkIns.status == TodaySourceStatus.unavailable;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TodayInfoDisclosure(
-            topic: 'Check-in streak',
-            description:
-                'Both check-ins count as one day. Catch up within 48 hours after the day ends to keep your streak.',
-            headerBuilder: (context, infoButton) => Row(
+    final violet = AppLiquidGlass.violetOf(context);
+    final compact =
+        violet &&
+        (MediaQuery.sizeOf(context).width < 600 ||
+            MediaQuery.sizeOf(context).width >= 1200) &&
+        MediaQuery.textScalerOf(context).scale(16) <= 20;
+    final days = checkIns?.completedDaysStreak ?? 0;
+    final streak = TodayInfoDisclosure(
+      topic: 'Check-in streak',
+      description:
+          'Both check-ins count as one day. Catch up within 48 hours after the day ends to keep your streak.',
+      headerBuilder: (context, infoButton) => compact && !unavailable
+          ? latest(
+              AppInfoHeading(
+                interactive: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      AppIcons.localFireDepartmentOutlined,
+                      color: context.visualTokens.attention,
+                      size: 20,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Streak',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    Text(
+                      '$days ${days == 1 ? "day" : "days"}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Icon(
                   AppIcons.localFireDepartmentOutlined,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: context.visualTokens.attention,
                   size: 20,
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -118,7 +177,6 @@ class _CheckInStreakCard extends StatelessWidget {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final theme = Theme.of(context).textTheme;
-                        final days = checkIns?.completedDaysStreak ?? 0;
                         final label = Text(
                           constraints.maxWidth < 340
                               ? 'Streak'
@@ -178,7 +236,14 @@ class _CheckInStreakCard extends StatelessWidget {
                 infoButton,
               ],
             ),
-          ),
+    );
+    return AppCard(
+      padding: EdgeInsets.all(compact ? 12 : AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          streak,
+
           if (unavailable) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
@@ -187,9 +252,12 @@ class _CheckInStreakCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          latest,
-          const SizedBox(height: AppSpacing.md),
+          if (!compact || unavailable) const SizedBox(height: AppSpacing.sm),
+          if (!compact || unavailable) latest(null),
+          if (violet)
+            const Divider(height: 20)
+          else
+            const SizedBox(height: AppSpacing.md),
           LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 600;
@@ -232,68 +300,105 @@ class _CheckInStreakCard extends StatelessWidget {
 }
 
 class _LatestCheckInInset extends StatelessWidget {
-  const _LatestCheckInInset({required this.value});
+  const _LatestCheckInInset({required this.value, required this.streak});
+  final Widget? streak;
 
   final AsyncValue<DashboardCheckIn?> value;
 
   @override
   Widget build(BuildContext context) {
-    final checkIn = value.valueOrNull;
-    final content = value.when(
-      loading: () => const Text('Loading latest check-in…'),
-      error: (_, __) => const Text('Latest check-in unavailable.'),
-      data: (checkIn) => checkIn == null
-          ? const Text('No saved check-in yet.')
-          : _latestValues(context, checkIn),
-    );
-    if (value.isLoading || value.hasError || checkIn == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [const Text('Last check-in'), content],
-      );
-    }
-    return Column(
-      key: const ValueKey('beat-yesterday'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: AppSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
+    return value.when(
+      loading: () => _fallback(const Text('Loading latest check-in…')),
+      error: (_, __) => _fallback(const Text('Latest check-in unavailable.')),
+      data: (checkIn) {
+        if (checkIn == null) {
+          return _fallback(const Text('No saved check-in yet.'));
+        }
+        return Column(
+          key: const ValueKey('beat-yesterday'),
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Last check-in'),
-            Text(
-              '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            if (streak == null) ...[
+              _heading(context, checkIn),
+              const SizedBox(height: AppSpacing.sm),
+            ] else
+              Semantics(
+                label: 'Last check-in',
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: context.visualTokens.textSecondary,
+                    ),
+                  ),
+                ),
               ),
-            ),
+            _latestValues(context, checkIn),
           ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        content,
-      ],
+        );
+      },
     );
   }
 
+  Widget _heading(BuildContext context, DashboardCheckIn checkIn) {
+    final label = Wrap(
+      spacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('Last check-in'),
+        Text(
+          '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+    return label;
+  }
+
+  Widget _fallback(Widget message) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (streak != null) streak!,
+      const Text('Last check-in'),
+      message,
+    ],
+  );
+
   Widget _latestValues(BuildContext context, DashboardCheckIn checkIn) {
     final metrics = _beatYesterdayMetrics(checkIn);
-    if (metrics.isEmpty) return const Text('No core values saved.');
+    if (metrics.isEmpty) {
+      return Column(
+        children: [
+          if (streak != null) streak!,
+          const Text('No core values saved.'),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 600;
-        final tileWidth = (constraints.maxWidth - AppSpacing.xs) / 2;
+        final scale = MediaQuery.textScalerOf(context).scale(16);
+        final columns = constraints.maxWidth >= 760 && scale < 22
+            ? (streak == null ? 5 : 6)
+            : streak != null && constraints.maxWidth >= 255
+            ? 3
+            : scale > 25
+            ? 1
+            : 2;
+        final width =
+            (constraints.maxWidth - (columns - 1) * AppSpacing.xs) / columns;
         return Wrap(
           spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
+          runSpacing: AppSpacing.md,
           children: [
             for (final metric in metrics)
-              if (compact)
-                SizedBox(
-                  width: tileWidth,
-                  child: _BeatYesterdayMetric(metric: metric, expanded: true),
-                )
-              else
-                _BeatYesterdayMetric(metric: metric),
+              SizedBox(
+                width: width,
+                child: _BeatYesterdayMetric(metric: metric),
+              ),
+            if (streak != null) SizedBox(width: width, child: streak),
           ],
         );
       },
@@ -302,77 +407,43 @@ class _LatestCheckInInset extends StatelessWidget {
 }
 
 class _BeatYesterdayMetric extends StatelessWidget {
-  const _BeatYesterdayMetric({required this.metric, this.expanded = false});
+  const _BeatYesterdayMetric({required this.metric});
 
   final ({String label, String value}) metric;
-  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.visualTokens;
-    final (icon, color, surface) = switch (metric.label) {
-      'Mood' => (AppIcons.moodOutlined, tokens.brand, tokens.successSurface),
-      'Energy' => (AppIcons.boltOutlined, tokens.info, tokens.infoSurface),
-      'Sleep duration' => (
-        AppIcons.bedtimeOutlined,
-        tokens.dataViolet,
-        tokens.surfaceSubtle,
-      ),
-      'Sleep quality' => (
-        AppIcons.nightsStayOutlined,
-        tokens.success,
-        tokens.successSurface,
-      ),
-      'Stress' => (
-        AppIcons.warningAmberOutlined,
-        tokens.attention,
-        tokens.attentionSurface,
-      ),
-      _ => (AppIcons.infoOutline, tokens.textSecondary, tokens.surfaceSubtle),
+    final (icon, color) = switch (metric.label) {
+      'Mood' => (AppIcons.moodOutlined, tokens.success),
+      'Energy' => (AppIcons.boltOutlined, tokens.info),
+      'Sleep duration' => (AppIcons.bedtimeOutlined, tokens.dataViolet),
+      'Sleep quality' => (AppIcons.nightsStayOutlined, tokens.brand),
+      'Stress' => (AppIcons.warningAmberOutlined, tokens.attention),
+      _ => (AppIcons.infoOutline, tokens.textSecondary),
     };
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       label: '${metric.label}: ${metric.value}',
       child: ExcludeSemantics(
-        child: Container(
-          width: expanded ? double.infinity : null,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-          ),
-          child: Row(
-            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: AppSpacing.xs),
-              if (expanded)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        metric.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelMedium,
-                      ),
-                      Text(
-                        metric.value,
-                        maxLines: 1,
-                        style: textTheme.titleSmall,
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Text('${metric.label}  ${metric.value}'),
-            ],
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(height: 4),
+            Text(
+              metric.label,
+              textAlign: TextAlign.center,
+              style: textTheme.labelMedium?.copyWith(
+                color: tokens.textSecondary,
+              ),
+            ),
+            Text(
+              metric.value,
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium,
+            ),
+          ],
         ),
       ),
     );
@@ -386,6 +457,8 @@ List<({String label, String value})> _beatYesterdayMetrics(
     if (checkIn.mood != null) (label: 'Mood', value: '${checkIn.mood}/10'),
     if (checkIn.energy != null)
       (label: 'Energy', value: '${checkIn.energy}/10'),
+    if (checkIn.stress != null)
+      (label: 'Stress', value: '${checkIn.stress}/10'),
     if (checkIn.sleepHours != null)
       (
         label: 'Sleep duration',
@@ -393,8 +466,6 @@ List<({String label, String value})> _beatYesterdayMetrics(
       ),
     if (checkIn.sleepQuality != null)
       (label: 'Sleep quality', value: '${checkIn.sleepQuality}/10'),
-    if (checkIn.stress != null)
-      (label: 'Stress', value: '${checkIn.stress}/10'),
   ];
 }
 
@@ -433,6 +504,33 @@ class _CheckInButton extends StatelessWidget {
         saved ? tokens.successSurface : tokens.attentionSurface,
       ),
     );
+    if (AppLiquidGlass.violetOf(context)) {
+      return Semantics(
+        label: '$text. ${saved ? 'Saved' : 'Not saved'} today.',
+        button: true,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            backgroundColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+            ),
+            minimumSize: const Size(0, 44),
+          ),
+          onPressed: onPressed,
+          icon: Icon(
+            saved ? AppIcons.checkCircleOutline : icon,
+            color: statusColor,
+            size: 18,
+          ),
+          label: Text(
+            compact ? (compactLabel ?? label) : text,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       label: '$text. ${saved ? 'Saved' : 'Not saved'} today.',
@@ -496,67 +594,96 @@ class _TodayProgressCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = snapshot.progress;
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          TodayInfoDisclosure(
-            topic: 'Today\'s progress',
-            description:
-                'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
-            headerBuilder: (context, infoButton) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: AppInfoHeading(
-                      child: Text(
-                        'Today\'s progress',
-                        style: Theme.of(context).textTheme.titleLarge,
+          if (progress != null) ...[
+            SizedBox.square(
+              dimension: 64,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: progress.ratio),
+                duration: context.motionTokens.emphasisFor(context),
+                builder: (context, value, _) => Stack(
+                  alignment: Alignment.center,
+                  fit: StackFit.expand,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: CircularProgressIndicator(
+                        value: value,
+                        strokeCap: StrokeCap.round,
+                        strokeWidth: 5,
+                        color: context.visualTokens.success,
+                        backgroundColor: context.visualTokens.outlineSoft,
                       ),
                     ),
-                  ),
-                ),
-                infoButton,
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (progress == null) ...[
-            Text(
-              'Progress unavailable',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            const Text(
-              'At least one counted source could not be verified, so no partial total is shown.',
-            ),
-          ] else ...[
-            Semantics(
-              label:
-                  '${progress.completed} of ${progress.total} counted items completed today',
-              child: ExcludeSemantics(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: progress.ratio),
-                  duration: context.motionTokens.emphasisFor(context),
-                  builder: (context, value, _) => LinearProgressIndicator(
-                    value: value,
-                    minHeight: 12,
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                    color: context.visualTokens.success,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                  ),
+                    Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            '${progress.completed}/${progress.total}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '${progress.completed}/${progress.total} completed',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            const SizedBox(width: AppSpacing.md),
           ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TodayInfoDisclosure(
+                  topic: 'Today\'s progress',
+                  description:
+                      'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
+                  headerBuilder: (context, infoButton) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: AppLiquidGlass.violetOf(context)
+                                ? 0
+                                : AppSpacing.sm,
+                          ),
+                          child: AppInfoHeading(
+                            interactive: AppLiquidGlass.violetOf(context),
+                            child: Text(
+                              'Today\'s progress',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!AppLiquidGlass.violetOf(context)) infoButton,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (progress == null) ...[
+                  Text(
+                    'Progress unavailable',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'At least one counted source could not be verified, so no partial total is shown.',
+                  ),
+                ] else ...[
+                  Text(
+                    '${progress.completed}/${progress.total} completed',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -584,14 +711,11 @@ class _TodayAgendaState extends State<_TodayAgenda> {
   bool _showAll = false;
   bool _showCompleted = false;
 
-  Widget _item(TodayTimelineItem item) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: _AgendaItem(
-      item: item,
-      canExecute: widget.canExecute,
-      onOpenPreparationPlan: widget.onOpenPreparationPlan,
-      onStartPreparationFocus: widget.onStartPreparationFocus,
-    ),
+  Widget _item(TodayTimelineItem item) => _AgendaItem(
+    item: item,
+    canExecute: widget.canExecute,
+    onOpenPreparationPlan: widget.onOpenPreparationPlan,
+    onStartPreparationFocus: widget.onStartPreparationFocus,
   );
 
   @override
@@ -617,7 +741,20 @@ class _TodayAgendaState extends State<_TodayAgenda> {
         DashboardSectionTitle(
           title: 'Today\'s schedule',
           subtitle: 'Today\'s scheduled time blocks, in order.',
-          icon: AppIcons.schedule,
+          tapForInfo: AppLiquidGlass.violetOf(context),
+          icon: AppLiquidGlass.violetOf(context) ? null : AppIcons.schedule,
+          compactTrailing: true,
+          trailing: widget.canExecute && AppLiquidGlass.violetOf(context)
+              ? TextButton.icon(
+                  onPressed: () => context.push(AppRoutes.planner),
+                  label: const Text('Planner'),
+                  icon: const Icon(AppIcons.openInNew, size: 16),
+                  iconAlignment: IconAlignment.end,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                )
+              : null,
         ),
         if (sourceErrors.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -627,30 +764,48 @@ class _TodayAgendaState extends State<_TodayAgenda> {
             color: Theme.of(context).colorScheme.error,
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         if (snapshot.timeline.isEmpty)
           const DashboardEmptySectionCard(
             icon: AppIcons.calendarTodayOutlined,
             message: 'Nothing timed on the calendar today.',
           )
-        else ...[
-          ...(_showAll ? active : active.take(3)).map(_item),
-          if (active.length > 3)
-            TextButton.icon(
-              onPressed: () => setState(() => _showAll = !_showAll),
-              icon: Icon(_showAll ? AppIcons.expandLess : AppIcons.expandMore),
-              label: Text(
-                _showAll ? 'Show less' : 'Show all (${active.length})',
-              ),
+        else
+          AppCard(
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpacing.xs,
+              horizontal: AppSpacing.sm,
             ),
-          if (completed.isNotEmpty)
-            DashboardInlineExpansionCard(
-              title: 'Completed (${completed.length})',
-              expanded: _showCompleted,
-              onToggle: () => setState(() => _showCompleted = !_showCompleted),
-              child: Column(children: completed.map(_item).toList()),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final item in _showAll ? active : active.take(3)) ...[
+                  if (item != active.first)
+                    const Divider(height: 1, indent: 8, endIndent: 8),
+                  _item(item),
+                ],
+                if (active.length > 3)
+                  TextButton.icon(
+                    iconAlignment: IconAlignment.end,
+                    onPressed: () => setState(() => _showAll = !_showAll),
+                    icon: Icon(
+                      _showAll ? AppIcons.expandLess : AppIcons.expandMore,
+                    ),
+                    label: Text(
+                      _showAll ? 'Show less' : 'Show all (${active.length})',
+                    ),
+                  ),
+                if (completed.isNotEmpty)
+                  DashboardInlineExpansionCard(
+                    title: 'Completed (${completed.length})',
+                    expanded: _showCompleted,
+                    onToggle: () =>
+                        setState(() => _showCompleted = !_showCompleted),
+                    child: Column(children: completed.map(_item).toList()),
+                  ),
+              ],
             ),
-        ],
+          ),
       ],
     );
   }
@@ -671,8 +826,16 @@ class _AgendaItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appearance = _agendaAppearance(context, item.kind);
-    final detail = _agendaDetail(item);
+    final category = _agendaCategory(item.kind);
+    final appearance = category.visual(context);
+    final detail =
+        AppLiquidGlass.violetOf(context) &&
+            item.kind == TodayTimelineKind.preparation &&
+            item.state == 'partial' &&
+            item.creditedTrackedMinutes != null &&
+            item.plannedMinutes != null
+        ? '${item.creditedTrackedMinutes}/${item.plannedMinutes} min'
+        : _agendaDetail(item);
     final rowAction = _rowAction(context);
     final isPast = const {'completed', 'ended', 'done'}.contains(item.state);
     return Semantics(
@@ -683,75 +846,65 @@ class _AgendaItem extends StatelessWidget {
       child: Opacity(
         opacity: isPast ? 0.62 : 1,
         child: Material(
-          color: appearance.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            side: BorderSide(
-              color: appearance.foreground.withValues(alpha: .3),
-            ),
-          ),
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: rowAction,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 64,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _agendaTime(item),
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(color: appearance.foreground),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Icon(
-                          appearance.icon,
-                          color: appearance.foreground,
-                          size: 21,
-                        ),
-                      ],
-                    ),
-                  ),
+                  ScheduleTimeLabel(_agendaTime(item)),
+                  const SizedBox(width: 12),
+                  ScheduleAccent(category),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          appearance.label,
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: appearance.foreground,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          item.title,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          item.title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: appearance.foreground),
+                        DefaultTextStyle(
+                          style: Theme.of(context).textTheme.bodySmall!
+                              .copyWith(
+                                color: context.visualTokens.textSecondary,
+                              ),
+                          child: Wrap(
+                            spacing: 4,
+                            children: [
+                              Text(appearance.label),
+                              if (detail != null) ...[
+                                const Text('·'),
+                                Text(detail),
+                              ],
+                            ],
+                          ),
                         ),
-                        if (detail != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            detail,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: appearance.foreground),
+                        if (item.kind == TodayTimelineKind.preparation &&
+                            item.plannedMinutes != null &&
+                            item.plannedMinutes! > 0 &&
+                            item.creditedTrackedMinutes != null) ...[
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            borderRadius: BorderRadius.circular(AppRadii.sm),
+                            minHeight: 3,
+                            color: context.visualTokens.dataViolet,
+                            backgroundColor: context.visualTokens.outlineSoft,
+                            value:
+                                (item.creditedTrackedMinutes! /
+                                        item.plannedMinutes!)
+                                    .clamp(0, 1),
                           ),
                         ],
-                        if (item.location != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
+                        if (item.location != null)
                           Text(
                             item.location!,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: appearance.foreground),
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
-                        ],
                         if (canExecute &&
                             item.kind == TodayTimelineKind.habitSlot &&
                             item.habitId != null) ...[
@@ -766,6 +919,18 @@ class _AgendaItem extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (item.kind != TodayTimelineKind.focusSession &&
+                      !(item.kind == TodayTimelineKind.preparation &&
+                          item.planId != null) &&
+                      !(canExecute && item.kind == TodayTimelineKind.taskBlock))
+                    Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        appearance.icon,
+                        color: context.visualTokens.textSecondary,
+                        size: 18,
+                      ),
+                    ),
                   if (item.kind == TodayTimelineKind.focusSession)
                     IconButton(
                       tooltip: item.state == 'active'
@@ -777,7 +942,12 @@ class _AgendaItem extends StatelessWidget {
                   if ((item.kind == TodayTimelineKind.preparation &&
                           item.planId != null) ||
                       (canExecute && item.kind == TodayTimelineKind.taskBlock))
-                    Row(
+                    Flex(
+                      direction:
+                          MediaQuery.sizeOf(context).width >= 380 &&
+                              MediaQuery.textScalerOf(context).scale(16) < 21
+                          ? Axis.horizontal
+                          : Axis.vertical,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (item.kind == TodayTimelineKind.preparation &&
@@ -907,24 +1077,18 @@ String? _agendaDetail(TodayTimelineItem item) => switch (item.kind) {
   ].join(' · '),
   TodayTimelineKind.taskBlock => '${item.plannedMinutes} min reserved',
   TodayTimelineKind.habitSlot => '${item.plannedMinutes} min reserved',
-  TodayTimelineKind.manualCommitment => 'Fixed commitment',
+  TodayTimelineKind.manualCommitment => null,
 };
 
-AppCategoryVisual _agendaAppearance(
-  BuildContext context,
-  TodayTimelineKind kind,
-) {
-  final category = switch (kind) {
-    TodayTimelineKind.setupCommitment => AppCategory.setup,
-    TodayTimelineKind.preparation => AppCategory.preparation,
-    TodayTimelineKind.calendarEvent => AppCategory.calendar,
-    TodayTimelineKind.focusSession => AppCategory.focus,
-    TodayTimelineKind.taskBlock => AppCategory.task,
-    TodayTimelineKind.habitSlot => AppCategory.habit,
-    TodayTimelineKind.manualCommitment => AppCategory.fixedCommitment,
-  };
-  return category.visual(context);
-}
+AppCategory _agendaCategory(TodayTimelineKind kind) => switch (kind) {
+  TodayTimelineKind.setupCommitment => AppCategory.setup,
+  TodayTimelineKind.preparation => AppCategory.preparation,
+  TodayTimelineKind.calendarEvent => AppCategory.calendar,
+  TodayTimelineKind.focusSession => AppCategory.focus,
+  TodayTimelineKind.taskBlock => AppCategory.task,
+  TodayTimelineKind.habitSlot => AppCategory.habit,
+  TodayTimelineKind.manualCommitment => AppCategory.fixedCommitment,
+};
 
 String _preparationStateLabel(String state) => switch (state) {
   'upcoming' => 'Upcoming',

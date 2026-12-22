@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../quick_action/domain/habit_v1.dart';
 import '../../application/today_command_controller.dart';
@@ -93,11 +94,30 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
         ? snapshot.todayTasks
         : history!.active;
 
+    final glass = AppLiquidGlass.violetOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _TodayTasksSection(
           tasks: selectedTasks,
+          allTasks: glass
+              ? TextButton.icon(
+                  key: const ValueKey('dashboard-expansion-control-All tasks'),
+                  onPressed: actions.onToggleAll,
+                  label: const Text('All tasks'),
+                  iconAlignment: IconAlignment.end,
+                  icon: Icon(
+                    visibility.showAll
+                        ? AppIcons.expandLess
+                        : AppIcons.expandMore,
+                    size: 16,
+                  ),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                )
+              : null,
           sourceState: snapshot.sourceStates?.tasks,
           canExecute: canExecute,
           updatingTaskIds: commands.updatingTaskIds,
@@ -108,23 +128,48 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
           onRestore: actions.onRestore,
           onStartFocus: actions.onStartFocus,
         ),
-        const SizedBox(height: AppSpacing.md),
-        DashboardInlineExpansionCard(
-          key: const ValueKey('today-all-tasks'),
-          title: 'All tasks',
-          trailing: canExecute
-              ? IconButton(
-                  onPressed: actions.onOpenPlanner,
-                  tooltip: 'Open Planner',
-                  icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
-                )
-              : null,
-          expanded: visibility.showAll,
-          onToggle: actions.onToggleAll,
-          child: visibility.showAll
-              ? _buildHistory(history!)
-              : const SizedBox.shrink(),
-        ),
+        if (glass) ...[
+          if (visibility.showAll)
+            Padding(
+              key: const ValueKey('today-all-tasks'),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Column(
+                children: [
+                  if (canExecute)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: actions.onOpenPlanner,
+                        icon: const Icon(
+                          AppIcons.calendarMonthOutlined,
+                          size: 18,
+                        ),
+                        label: const Text('Open Planner'),
+                      ),
+                    ),
+                  _buildHistory(history!),
+                ],
+              ),
+            ),
+        ] else ...[
+          const SizedBox(height: AppSpacing.md),
+          DashboardInlineExpansionCard(
+            key: const ValueKey('today-all-tasks'),
+            title: 'All tasks',
+            trailing: canExecute
+                ? IconButton(
+                    onPressed: actions.onOpenPlanner,
+                    tooltip: 'Open Planner',
+                    icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
+                  )
+                : null,
+            expanded: visibility.showAll,
+            onToggle: actions.onToggleAll,
+            child: visibility.showAll
+                ? _buildHistory(history!)
+                : const SizedBox.shrink(),
+          ),
+        ],
       ],
     );
   }
@@ -216,16 +261,21 @@ class TodayHabitSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final habits = snapshot.todayHabits;
     final sourceState = snapshot.sourceStates?.habits;
+    final glass = AppLiquidGlass.violetOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DashboardSectionTitle(
-          title: 'Habits for today',
-          caption: 'Repeating habits due today',
-          subtitle: 'Repeating activities for today.',
-          icon: AppIcons.repeat,
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: glass ? AppSpacing.md : 0),
+          child: DashboardSectionTitle(
+            title: 'Habits for today',
+            caption: glass ? null : 'Repeating habits due today',
+            subtitle: 'Repeating activities for today.',
+            icon: glass ? null : AppIcons.repeat,
+            tapForInfo: glass,
+          ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        if (!glass) const SizedBox(height: AppSpacing.md),
         if (sourceState?.status == TodaySourceStatus.unavailable)
           DashboardSectionErrorCard(
             title: 'Habits unavailable',
@@ -237,21 +287,21 @@ class TodayHabitSection extends StatelessWidget {
             message: 'No repeating habits due today.',
           )
         else
-          ...habits.map(
-            (habit) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _HabitCard(
-                habit: habit,
-                updating: commands.updatingHabitIds.contains(habit.id),
-                outcomeOverride:
-                    commands.habitOutcomeOverrides.containsKey(habit.id)
-                    ? commands.habitOutcomeOverrides[habit.id]
-                    : habit.outcome,
-                canExecute: canExecute,
-                onSetOutcome: actions.onSetOutcome,
-                onUndo: actions.onUndo,
-              ),
-            ),
+          _ActivityList(
+            children: [
+              for (final habit in habits)
+                _HabitCard(
+                  habit: habit,
+                  updating: commands.updatingHabitIds.contains(habit.id),
+                  outcomeOverride:
+                      commands.habitOutcomeOverrides.containsKey(habit.id)
+                      ? commands.habitOutcomeOverrides[habit.id]
+                      : habit.outcome,
+                  canExecute: canExecute,
+                  onSetOutcome: actions.onSetOutcome,
+                  onUndo: actions.onUndo,
+                ),
+            ],
           ),
       ],
     );
@@ -261,6 +311,7 @@ class TodayHabitSection extends StatelessWidget {
 class _TodayTasksSection extends StatelessWidget {
   const _TodayTasksSection({
     required this.tasks,
+    this.allTasks,
     required this.sourceState,
     required this.canExecute,
     required this.updatingTaskIds,
@@ -272,6 +323,7 @@ class _TodayTasksSection extends StatelessWidget {
     required this.onStartFocus,
   });
 
+  final Widget? allTasks;
   final List<PlanItem> tasks;
   final TodaySourceState? sourceState;
   final bool canExecute;
@@ -288,20 +340,31 @@ class _TodayTasksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DashboardSectionTitle(
-          title: 'Today & overdue',
-          subtitle: 'Due, overdue, in progress or completed today.',
-          icon: AppIcons.taskAltOutlined,
-          compactTrailing: true,
-          trailing: canExecute
-              ? IconButton(
-                  onPressed: onAdd,
-                  tooltip: 'Open Planner',
-                  icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
-                )
-              : null,
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: allTasks == null ? 0 : AppSpacing.md,
+          ),
+          child: DashboardSectionTitle(
+            title: 'Today & overdue',
+            subtitle: 'Due, overdue, in progress or completed today.',
+            icon: allTasks == null ? AppIcons.taskAltOutlined : null,
+            compactTrailing: true,
+            tapForInfo: allTasks != null,
+            trailing:
+                allTasks ??
+                (canExecute
+                    ? IconButton(
+                        onPressed: onAdd,
+                        tooltip: 'Open Planner',
+                        icon: const Icon(
+                          AppIcons.calendarMonthOutlined,
+                          size: 18,
+                        ),
+                      )
+                    : null),
+          ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        if (allTasks == null) const SizedBox(height: AppSpacing.md),
         if (sourceState?.status == TodaySourceStatus.unavailable)
           DashboardSectionErrorCard(
             title: 'Tasks unavailable',
@@ -313,28 +376,28 @@ class _TodayTasksSection extends StatelessWidget {
             message: 'No planner tasks due today.',
           )
         else
-          ...tasks.map(
-            (task) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _TaskCard(
-                task: task,
-                isUpdating: updatingTaskIds.contains(task.id),
-                isCompleted:
-                    completedTaskIds.contains(task.id) ||
-                    (task.status == 'done' &&
-                        !restoredTaskIds.contains(task.id)),
-                compact: true,
-                onComplete: canExecute && task.status != 'done'
-                    ? () => onComplete(task)
-                    : null,
-                onRestore: canExecute && task.status == 'done'
-                    ? () => onRestore(task)
-                    : null,
-                onStartFocus: canExecute && task.status != 'done'
-                    ? () => onStartFocus(task)
-                    : null,
-              ),
-            ),
+          _ActivityList(
+            children: [
+              for (final task in tasks)
+                _TaskCard(
+                  task: task,
+                  isUpdating: updatingTaskIds.contains(task.id),
+                  isCompleted:
+                      completedTaskIds.contains(task.id) ||
+                      (task.status == 'done' &&
+                          !restoredTaskIds.contains(task.id)),
+                  compact: true,
+                  onComplete: canExecute && task.status != 'done'
+                      ? () => onComplete(task)
+                      : null,
+                  onRestore: canExecute && task.status == 'done'
+                      ? () => onRestore(task)
+                      : null,
+                  onStartFocus: canExecute && task.status != 'done'
+                      ? () => onStartFocus(task)
+                      : null,
+                ),
+            ],
           ),
       ],
     );
@@ -444,6 +507,29 @@ class _TasksSection extends StatelessWidget {
   }
 }
 
+class _ActivityList extends StatelessWidget {
+  const _ActivityList({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final rows = Column(
+      children: [
+        for (final child in children) ...[
+          if (child != children.first)
+            const Divider(height: 1, indent: 56, endIndent: AppSpacing.md),
+          child,
+        ],
+      ],
+    );
+    return AppLiquidGlass.violetOf(context)
+        ? rows
+        : AppCard(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: rows,
+          );
+  }
+}
+
 class _HabitCard extends StatelessWidget {
   const _HabitCard({
     required this.habit,
@@ -466,7 +552,7 @@ class _HabitCard extends StatelessWidget {
     final completed = outcomeOverride == 'completed';
     final tokens = context.visualTokens;
     final open = outcomeOverride == null;
-    return AppCard(
+    return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
         vertical: AppSpacing.xs,
@@ -503,17 +589,22 @@ class _HabitCard extends StatelessWidget {
               children: [
                 Text(
                   habit.title,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    decoration: completed ? TextDecoration.lineThrough : null,
+                  ),
                 ),
-                Text(
-                  [
-                    habit.cadenceLabel,
-                    if (habit.cadence == 'weekly_target')
-                      '${habit.weeklyCompleted}/${habit.weeklyTarget} this week',
-                    if (habit.setupManaged) 'Managed in Setup',
-                  ].join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                if (!AppLiquidGlass.violetOf(context) ||
+                    habit.cadence == 'weekly_target' ||
+                    habit.setupManaged)
+                  Text(
+                    [
+                      habit.cadenceLabel,
+                      if (habit.cadence == 'weekly_target')
+                        '${habit.weeklyCompleted}/${habit.weeklyTarget} this week',
+                      if (habit.setupManaged) 'Managed in Setup',
+                    ].join(' · '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
               ],
             ),
           ),
@@ -577,13 +668,11 @@ class _TaskCard extends StatelessWidget {
           ? Theme.of(context).colorScheme.primary
           : Theme.of(context).colorScheme.onSurfaceVariant,
     );
-    return AppCard(
-      padding: compact
-          ? const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            )
-          : const EdgeInsets.all(AppSpacing.md),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       child: Row(
         children: [
           if (compact &&
@@ -687,6 +776,12 @@ class _TaskCard extends StatelessWidget {
         ],
       ),
     );
+    return compact
+        ? row
+        : AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: row,
+          );
   }
 }
 

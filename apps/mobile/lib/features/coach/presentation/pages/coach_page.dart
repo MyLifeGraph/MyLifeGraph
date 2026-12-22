@@ -1,3 +1,4 @@
+import '../../../../core/constants/app_radii.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
@@ -5,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/constants/app_radii.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/navigation/root_tab_pager.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_motion_tokens.dart';
@@ -239,6 +241,9 @@ class _CoachPageState extends ConsumerState<CoachPage> {
       title: 'Coach',
       compactHeader: true,
       actions: [_headerActions(state)],
+      viewportBottomPadding: AppLiquidGlass.violetOf(context)
+          ? AppSpacing.xs
+          : null,
       viewportBody: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -252,19 +257,20 @@ class _CoachPageState extends ConsumerState<CoachPage> {
             const SizedBox(height: AppSpacing.md),
           ],
           Expanded(
-            child: DecoratedBox(
-              key: const Key('app-page-body-outline'),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-                borderRadius: BorderRadius.circular(AppRadii.md),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: LayoutBuilder(
-                  builder: (context, constraints) =>
-                      _buildConversation(context, constraints, state, history),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 840),
+                key: const Key('app-page-body-outline'),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => _buildConversation(
+                      context,
+                      constraints,
+                      state,
+                      history,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -396,12 +402,14 @@ class _CoachPageState extends ConsumerState<CoachPage> {
       children: [
         Expanded(child: _withScrollToLatest(refreshable)),
         Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            0,
-            AppSpacing.sm,
-            AppSpacing.sm,
-          ),
+          padding: AppLiquidGlass.violetOf(context)
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(
+                  AppSpacing.sm,
+                  0,
+                  AppSpacing.sm,
+                  AppSpacing.sm,
+                ),
           child: composer,
         ),
       ],
@@ -859,6 +867,19 @@ class _ComposerCardState extends State<_ComposerCard> {
                     else
                       IconButton.filled(
                         key: const Key('coach-send-button'),
+                        style: AppLiquidGlass.violetOf(context)
+                            ? IconButton.styleFrom(
+                                backgroundColor: AppLiquidGlass.controlTint,
+                                foregroundColor:
+                                    context.visualTokens.textPrimary,
+                                disabledBackgroundColor: AppLiquidGlass
+                                    .controlTint
+                                    .withValues(alpha: .64),
+                                disabledForegroundColor:
+                                    context.visualTokens.textSecondary,
+                                shape: const CircleBorder(),
+                              )
+                            : null,
                         tooltip: actions.canRetryExact
                             ? 'Retry unchanged'
                             : 'Send',
@@ -1017,21 +1038,6 @@ class _ChatTimeline extends StatelessWidget {
       key: const Key('coach-chat-timeline'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (turns.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              key: const Key('coach-delete-conversation'),
-              onPressed: state.isBusy ? null : onDelete,
-              icon: state.isDeletingHistory
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(AppIcons.deleteOutline),
-              label: const Text('Delete conversation'),
-            ),
-          ),
         if (state.historyError != null)
           _ErrorText(coachErrorMessage(state.historyError)),
         if (state.historyActionError != null)
@@ -1063,7 +1069,7 @@ class _ChatTimeline extends StatelessWidget {
             ),
           ),
         ],
-        for (final turn in turns)
+        for (final (index, turn) in turns.indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             child: Semantics(
@@ -1073,6 +1079,21 @@ class _ChatTimeline extends StatelessWidget {
               container: true,
               liveRegion: turn.requestId == state.latestResponse?.requestId,
               child: _ConversationTurnCard(
+                deleteButton: index == 0
+                    ? IconButton(
+                        tooltip: 'Delete conversation',
+                        key: const Key('coach-delete-conversation'),
+                        onPressed: state.isBusy ? null : onDelete,
+                        icon: state.isDeletingHistory
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(AppIcons.deleteOutline),
+                      )
+                    : null,
                 title: DateFormat(
                   'MMM d, HH:mm',
                 ).format(turn.createdAt.toLocal()),
@@ -1123,28 +1144,50 @@ class _ChatTimeline extends StatelessWidget {
 }
 
 class _UserMessage extends StatelessWidget {
-  const _UserMessage({required this.message, this.timestamp});
+  const _UserMessage({required this.message});
   final String message;
-  final String? timestamp;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerRight,
-    child: FractionallySizedBox(
-      widthFactor: 0.9,
-      child: AppSurface(
-        variant: AppSurfaceVariant.raised,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('You', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(message),
-            if (timestamp != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text(timestamp!, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Align(
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: constraints.maxWidth * .9),
+        child: Semantics(
+          label: 'You',
+          child: AppLiquidGlass.violetOf(context)
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppLiquidGlass.controlTint.withValues(alpha: .5),
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(AppRadii.xl),
+                      topRight: Radius.circular(AppRadii.xl),
+                      bottomLeft: Radius.circular(AppRadii.xl),
+                      bottomRight: Radius.circular(AppRadii.sm),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      message,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ),
+                )
+              : AppSurface(
+                  variant: AppSurfaceVariant.accent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 12,
+                  ),
+                  child: Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
         ),
       ),
     ),
@@ -1156,9 +1199,10 @@ class _ConversationTurnCard extends StatelessWidget {
     required this.title,
     required this.message,
     required this.response,
+    required this.deleteButton,
     this.readMarkerKey,
   });
-
+  final Widget? deleteButton;
   final String title;
   final String message;
   final CoachResponse response;
@@ -1169,17 +1213,38 @@ class _ConversationTurnCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _UserMessage(message: message, timestamp: title),
+        Row(
+          children: [
+            const SizedBox(width: 48),
+            Expanded(
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.visualTokens.textSecondary,
+                ),
+              ),
+            ),
+            SizedBox(width: 48, child: deleteButton),
+          ],
+        ),
+        if (deleteButton == null) const SizedBox(height: AppSpacing.sm),
+        _UserMessage(message: message),
         const SizedBox(height: AppSpacing.md),
-        AppCard(
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.sm,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Coach', style: Theme.of(context).textTheme.labelLarge),
-              const SizedBox(height: AppSpacing.xs),
-              Text(response.reply),
+              Semantics(label: 'Coach', child: _CoachReply(response.reply)),
               const SizedBox(height: AppSpacing.md),
-              CoachUncertaintyView(uncertainty: response.uncertainty),
+              if (AppLiquidGlass.violetOf(context))
+                _AnalysisDetails(response: response, inline: true)
+              else
+                CoachUncertaintyView(uncertainty: response.uncertainty),
               if (readMarkerKey != null)
                 ExcludeSemantics(
                   child: SizedBox(
@@ -1188,8 +1253,10 @@ class _ConversationTurnCard extends StatelessWidget {
                     width: double.infinity,
                   ),
                 ),
-              const SizedBox(height: AppSpacing.sm),
-              _AnalysisDetails(response: response),
+              if (!AppLiquidGlass.violetOf(context)) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _AnalysisDetails(response: response),
+              ],
             ],
           ),
         ),
@@ -1198,8 +1265,89 @@ class _ConversationTurnCard extends StatelessWidget {
   }
 }
 
+/// Only group consecutive, explicitly marked duration rows. All other
+/// replies keep their original wording, line breaks and order.
+class _CoachReply extends StatelessWidget {
+  const _CoachReply(this.reply);
+  final String reply;
+  static final _duration = RegExp(r'^\*\*(\d{1,4} min)\*\*[ \t]+(.+)$');
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.5);
+    final lines = reply.split('\n');
+    final first = lines.indexWhere(_duration.hasMatch);
+    int end = first;
+    if (first >= 0) {
+      while (end < lines.length && _duration.hasMatch(lines[end])) {
+        end++;
+      }
+    }
+    if (end - first < 2) return Text(reply, style: style);
+    final before = lines.take(first).join('\n').trimRight();
+    final after = lines.skip(end).join('\n').trimLeft();
+    final tokens = context.visualTokens;
+    final palette = [tokens.brand, tokens.success, tokens.dataViolet];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (before.isNotEmpty) ...[
+          Text(before, style: style),
+          const SizedBox(height: 12),
+        ],
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            children: [
+              for (int index = first; index < end; index++)
+                Builder(
+                  builder: (context) {
+                    final row = _duration.firstMatch(lines[index])!;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: MediaQuery.textScalerOf(
+                              context,
+                            ).scale(70).clamp(72, 104),
+                            child: Text(
+                              row[1]!,
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    color:
+                                        palette[(index - first) %
+                                            palette.length],
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(row[2]!)),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+        if (after.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(after, style: style),
+        ],
+      ],
+    );
+  }
+}
+
 class _AnalysisDetails extends StatelessWidget {
-  const _AnalysisDetails({required this.response});
+  const _AnalysisDetails({required this.response, this.inline = false});
+  final bool inline;
 
   final CoachResponse response;
 
@@ -1207,11 +1355,30 @@ class _AnalysisDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final provenance = response.provenance;
     final legacy = response.usesLegacySelectedContext;
-    return ExpansionTile(
+    final details = ExpansionTile(
       key: ValueKey('coach-analysis-${response.requestId}'),
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      title: const Text('Data and analysis details'),
+      title: inline
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                CoachUncertaintyView(
+                  uncertainty: response.uncertainty,
+                  labelOnly: true,
+                ),
+                Text(
+                  'Details',
+                  semanticsLabel: 'Data and analysis details',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: context.visualTokens.brand,
+                  ),
+                ),
+              ],
+            )
+          : const Text('Data and analysis details'),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -1315,6 +1482,19 @@ class _AnalysisDetails extends StatelessWidget {
             'Prompt: ${provenance.promptVersion}\n'
             'Context: ${provenance.contextVersion}\n'
             'Answered: ${DateFormat('MMM d, HH:mm').format(provenance.generatedAt.toLocal())}',
+          ),
+        ),
+      ],
+    );
+    if (!inline) return details;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        details,
+        Text(
+          response.uncertainty.reason,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.visualTokens.textSecondary,
           ),
         ),
       ],

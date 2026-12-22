@@ -17,6 +17,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_theme_selection_provider.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -39,16 +40,12 @@ class _SettingsGroup extends StatelessWidget {
     container: true,
     label: label,
     child: AppCard(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.all(AppSpacing.xs),
       child: Column(
         children: [
           for (var index = 0; index < children.length; index++) ...[
             if (index > 0)
-              const Divider(
-                height: 1,
-                indent: AppSpacing.md,
-                endIndent: AppSpacing.md,
-              ),
+              const Divider(height: 1, indent: 56, endIndent: AppSpacing.md),
             children[index],
           ],
         ],
@@ -97,297 +94,334 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ? 'Device local (${DateTime.now().timeZoneName})'
         : profile?.timezone;
 
+    final glassName =
+        AppLiquidGlass.violetOf(context) &&
+        profile?.name.trim().isNotEmpty == true;
+    final primary = <Widget>[
+      AppCard(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: const ValueKey('settings-profile-expansion'),
+          initiallyExpanded: _profileExpanded,
+          onExpansionChanged: (expanded) =>
+              setState(() => _profileExpanded = expanded),
+          leading: const Icon(AppIcons.personOutlineRounded),
+          title: Text(glassName ? profile!.name : 'Profile'),
+          subtitle: glassName
+              ? const Text('Profile')
+              : profile?.name == null
+              ? null
+              : Text(profile!.name),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          childrenPadding: const EdgeInsets.all(AppSpacing.md),
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ProfileValue(label: 'Name', value: profile?.name),
+                _ProfileValue(label: 'Email', value: profile?.email),
+                _ProfileValue(label: 'Timezone', value: profileTimezone),
+                _ProfileValue(
+                  label: 'Account',
+                  value: session == null
+                      ? null
+                      : session.isGuestSession
+                      ? 'Local guest'
+                      : 'Synced account',
+                  isLast: true,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: syncedAccount && !_isSavingTimezone
+                        ? _chooseTimezone
+                        : null,
+                    icon: _isSavingTimezone
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(AppIcons.publicOutlined),
+                    label: Text(
+                      syncedAccount
+                          ? 'Change timezone'
+                          : 'Local dates follow this device',
+                    ),
+                  ),
+                ),
+                if (!syncedAccount) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    capabilities.isLocalDemo
+                        ? 'Guest/demo capture dates use this device clock; no account timezone is stored.'
+                        : 'Timezone changes are available only for a synced account.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+      _SettingsGroup(
+        label: 'Planning and learning',
+        children: [
+          ListTile(
+            leading: const Icon(AppIcons.tuneOutlined),
+            title: const Text('Setup and commitments'),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => context.push('${AppRoutes.onboarding}?edit=1'),
+          ),
+          if (syncedAccount && androidFocusProtection)
+            ListTile(
+              key: const ValueKey('focus-protection-setting-entry'),
+              leading: const Icon(AppIcons.lockOutline),
+              title: const Text('App blocking'),
+              trailing: const Icon(AppIcons.chevronRight),
+              onTap: () => context.push(AppRoutes.focusProtection),
+            ),
+          ListTile(
+            key: const ValueKey('personal-learning-setting-entry'),
+            enabled: syncedAccount,
+            leading: const Icon(AppIcons.psychologyAltOutlined),
+            title: const Text('Personal learning'),
+            trailing: Icon(
+              syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
+            ),
+            onTap: syncedAccount
+                ? () => context.push(AppRoutes.personalLearning)
+                : null,
+          ),
+          const PreparationBudgetControl(compact: false),
+        ],
+      ),
+      if (syncedAccount) const HealthConnectSettingsEntry(),
+      if (syncedAccount) const PushSettingsEntry(),
+      _SettingsGroup(
+        label: 'Tools and connections',
+        children: [
+          ListTile(
+            enabled: syncedAccount,
+            leading: const Icon(AppIcons.notificationsActiveOutlined),
+            title: const Text('In-app reminders'),
+            subtitle: syncedAccount
+                ? const Text('Banners while the app is open')
+                : null,
+            trailing: Icon(
+              syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
+            ),
+            onTap: syncedAccount
+                ? () => context.push(AppRoutes.notificationSettings)
+                : null,
+          ),
+          ListTile(
+            leading: const Icon(AppIcons.calendarMonthOutlined),
+            title: const Text('Calendar import (optional)'),
+            subtitle: const Text('Read-only .ics file · local copy'),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => context.push(AppRoutes.calendarIntegration),
+          ),
+          ListTile(
+            key: const ValueKey('product-website-setting-entry'),
+            leading: const Icon(AppIcons.publicOutlined),
+            title: const Text('Website'),
+            trailing: const Icon(AppIcons.openInNew),
+            onTap: _openWebsite,
+          ),
+        ],
+      ),
+      if (!syncedAccount)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: Text('Locked options need a synced account.'),
+        ),
+    ];
+    final account = <Widget>[
+      _SettingsGroup(
+        label: 'Appearance and feedback',
+        children: [
+          ListTile(
+            key: const ValueKey('appearance-setting-entry'),
+            leading: Icon(_appearanceIcon(themeSelection)),
+            title: const Text('Appearance'),
+            subtitle: Text(_appearanceLabel(themeSelection)),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: _chooseAppearance,
+          ),
+          SwitchListTile.adaptive(
+            key: const ValueKey('haptic-feedback-setting'),
+            title: const Text('Haptic feedback'),
+            subtitle: Text(
+              haptics.hasError
+                  ? 'Could not load setting'
+                  : 'Subtle taps · This device',
+            ),
+            value: haptics.valueOrNull ?? true,
+            onChanged: _isSavingHaptics || !haptics.hasValue
+                ? null
+                : (enabled) async {
+                    setState(() => _isSavingHaptics = true);
+                    final controller = ref.read(appHapticsProvider.notifier);
+                    final saved = await controller.select(enabled);
+                    if (!mounted || !context.mounted) return;
+                    setState(() => _isSavingHaptics = false);
+                    if (!saved) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not save setting. Try again.'),
+                        ),
+                      );
+                    } else if (enabled) {
+                      controller.selection();
+                    }
+                  },
+          ),
+        ],
+      ),
+      const AppUpdatesEntry(),
+      if (config?.isHostedEnvironment == true)
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('pilot-privacy-notice-setting-entry'),
+            leading: const Icon(AppIcons.lockOutline),
+            title: const Text('Pilot privacy notice'),
+            subtitle: const Text(
+              'Review adult participation, data processing, export, and deletion information.',
+            ),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => context.push(AppRoutes.pilotPrivacyNotice),
+          ),
+        ),
+      if (config?.isHostedEnvironment == true &&
+          config?.requiresPilotParticipation == false &&
+          syncedAccount &&
+          profile?.hasCurrentPilotParticipation == false)
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('pilot-participation-setting-entry'),
+            leading: const Icon(AppIcons.check),
+            title: const Text('Pilot confirmation (optional)'),
+            subtitle: const Text(
+              'Review the notice and confirm you are 18 or older.',
+            ),
+            trailing: const Icon(AppIcons.chevronRight),
+            onTap: () => context.push(AppRoutes.pilotParticipation),
+          ),
+        ),
+      if (config != null)
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('build-identity-setting'),
+            leading: const Icon(AppIcons.infoOutline),
+            title: const Text('Build identity'),
+            subtitle: Text(
+              '${config.environment} · '
+              '${config.appReleaseTag.isEmpty ? 'development' : config.appReleaseTag} · '
+              '${config.appBuildSha.isEmpty
+                  ? 'development'
+                  : config.appBuildSha.length <= 12
+                  ? config.appBuildSha
+                  : config.appBuildSha.substring(0, 12)}',
+            ),
+          ),
+        ),
+      _SettingsGroup(
+        label: 'Account and appearance',
+        children: [
+          ListTile(
+            enabled: syncedAccount && !_isExporting && !_isDeleting,
+            leading: _isExporting
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(AppIcons.downloadOutlined),
+            title: const Text('Export data'),
+            subtitle: syncedAccount
+                ? const Text('Save or share a JSON copy')
+                : null,
+            trailing: Icon(
+              syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
+            ),
+            onTap: syncedAccount && !_isExporting && !_isDeleting
+                ? _exportData
+                : null,
+          ),
+          ListTile(
+            enabled: syncedAccount && !_isDeleting && !_isExporting,
+            leading: _isDeleting
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    AppIcons.deleteForeverOutlined,
+                    color: syncedAccount
+                        ? Theme.of(context).colorScheme.error
+                        : null,
+                  ),
+            title: const Text('Delete account'),
+            subtitle: syncedAccount
+                ? const Text('Permanent · requires a sign-in within 15 minutes')
+                : null,
+            trailing: Icon(
+              syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
+            ),
+            onTap: syncedAccount && !_isDeleting && !_isExporting
+                ? _confirmDeleteAccount
+                : null,
+          ),
+        ],
+      ),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: _isSigningOut ? null : _signOut,
+          icon: _isSigningOut
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.logoutOutlined),
+          label: const Text('Sign out'),
+        ),
+      ),
+    ];
+    final wide =
+        MediaQuery.sizeOf(context).width >= 1100 &&
+        MediaQuery.textScalerOf(context).scale(16) < 24;
+    Widget stack(List<Widget> items) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final child in items) ...[
+          if (child != items.first) const SizedBox(height: AppSpacing.md),
+          child,
+        ],
+      ],
+    );
     return AppPage(
       title: 'Settings',
       compactHeader: true,
       actions: const [AppHeaderActions(settingsSelected: true)],
       children: [
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: ExpansionTile(
-            key: const ValueKey('settings-profile-expansion'),
-            initiallyExpanded: _profileExpanded,
-            onExpansionChanged: (expanded) =>
-                setState(() => _profileExpanded = expanded),
-            leading: const Icon(AppIcons.personOutlineRounded),
-            title: const Text('Profile'),
-            subtitle: profile?.name == null ? null : Text(profile!.name),
-            shape: const Border(),
-            collapsedShape: const Border(),
-            childrenPadding: const EdgeInsets.all(AppSpacing.md),
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ProfileValue(label: 'Name', value: profile?.name),
-                  _ProfileValue(label: 'Email', value: profile?.email),
-                  _ProfileValue(label: 'Timezone', value: profileTimezone),
-                  _ProfileValue(
-                    label: 'Account',
-                    value: session == null
-                        ? null
-                        : session.isGuestSession
-                        ? 'Local guest'
-                        : 'Synced account',
-                    isLast: true,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: syncedAccount && !_isSavingTimezone
-                          ? _chooseTimezone
-                          : null,
-                      icon: _isSavingTimezone
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(AppIcons.publicOutlined),
-                      label: Text(
-                        syncedAccount
-                            ? 'Change timezone'
-                            : 'Local dates follow this device',
-                      ),
-                    ),
-                  ),
-                  if (!syncedAccount) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      capabilities.isLocalDemo
-                          ? 'Guest/demo capture dates use this device clock; no account timezone is stored.'
-                          : 'Timezone changes are available only for a synced account.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
+              Expanded(child: stack(primary)),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(child: stack(account)),
             ],
-          ),
-        ),
-        _SettingsGroup(
-          label: 'Planning and learning',
-          children: [
-            ListTile(
-              leading: const Icon(AppIcons.tuneOutlined),
-              title: const Text('Setup and commitments'),
-              trailing: const Icon(AppIcons.chevronRight),
-              onTap: () => context.push('${AppRoutes.onboarding}?edit=1'),
-            ),
-            if (syncedAccount && androidFocusProtection)
-              ListTile(
-                key: const ValueKey('focus-protection-setting-entry'),
-                leading: const Icon(AppIcons.lockOutline),
-                title: const Text('App blocking'),
-                trailing: const Icon(AppIcons.chevronRight),
-                onTap: () => context.push(AppRoutes.focusProtection),
-              ),
-            ListTile(
-              key: const ValueKey('personal-learning-setting-entry'),
-              enabled: syncedAccount,
-              leading: const Icon(AppIcons.psychologyAltOutlined),
-              title: const Text('Personal learning'),
-              trailing: Icon(
-                syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
-              ),
-              onTap: syncedAccount
-                  ? () => context.push(AppRoutes.personalLearning)
-                  : null,
-            ),
-            const PreparationBudgetControl(compact: false),
-          ],
-        ),
-        if (syncedAccount) const HealthConnectSettingsEntry(),
-        if (syncedAccount) const PushSettingsEntry(),
-        _SettingsGroup(
-          label: 'Tools and connections',
-          children: [
-            ListTile(
-              enabled: syncedAccount,
-              leading: const Icon(AppIcons.notificationsActiveOutlined),
-              title: const Text('In-app reminders'),
-              subtitle: syncedAccount
-                  ? const Text('Banners while the app is open')
-                  : null,
-              trailing: Icon(
-                syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
-              ),
-              onTap: syncedAccount
-                  ? () => context.push(AppRoutes.notificationSettings)
-                  : null,
-            ),
-            ListTile(
-              leading: const Icon(AppIcons.calendarMonthOutlined),
-              title: const Text('Calendar import (optional)'),
-              subtitle: const Text('Read-only .ics file · local copy'),
-              trailing: const Icon(AppIcons.chevronRight),
-              onTap: () => context.push(AppRoutes.calendarIntegration),
-            ),
-            ListTile(
-              key: const ValueKey('product-website-setting-entry'),
-              leading: const Icon(AppIcons.publicOutlined),
-              title: const Text('Website'),
-              trailing: const Icon(AppIcons.openInNew),
-              onTap: _openWebsite,
-            ),
-          ],
-        ),
-        if (!syncedAccount)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text('Locked options need a synced account.'),
-          ),
-        const AppUpdatesEntry(),
-        if (config?.isHostedEnvironment == true)
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              key: const ValueKey('pilot-privacy-notice-setting-entry'),
-              leading: const Icon(AppIcons.lockOutline),
-              title: const Text('Pilot privacy notice'),
-              subtitle: const Text(
-                'Review adult participation, data processing, export, and deletion information.',
-              ),
-              trailing: const Icon(AppIcons.chevronRight),
-              onTap: () => context.push(AppRoutes.pilotPrivacyNotice),
-            ),
-          ),
-        if (config?.isHostedEnvironment == true &&
-            config?.requiresPilotParticipation == false &&
-            syncedAccount &&
-            profile?.hasCurrentPilotParticipation == false)
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              key: const ValueKey('pilot-participation-setting-entry'),
-              leading: const Icon(AppIcons.check),
-              title: const Text('Pilot confirmation (optional)'),
-              subtitle: const Text(
-                'Review the notice and confirm you are 18 or older.',
-              ),
-              trailing: const Icon(AppIcons.chevronRight),
-              onTap: () => context.push(AppRoutes.pilotParticipation),
-            ),
-          ),
-        _SettingsGroup(
-          label: 'Account and appearance',
-          children: [
-            ListTile(
-              key: const ValueKey('appearance-setting-entry'),
-              leading: Icon(_appearanceIcon(themeSelection)),
-              title: const Text('Appearance'),
-              subtitle: Text(_appearanceLabel(themeSelection)),
-              trailing: const Icon(AppIcons.chevronRight),
-              onTap: _chooseAppearance,
-            ),
-            ListTile(
-              enabled: syncedAccount && !_isExporting && !_isDeleting,
-              leading: _isExporting
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(AppIcons.downloadOutlined),
-              title: const Text('Export data'),
-              subtitle: syncedAccount
-                  ? const Text('Save or share a JSON copy')
-                  : null,
-              trailing: Icon(
-                syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
-              ),
-              onTap: syncedAccount && !_isExporting && !_isDeleting
-                  ? _exportData
-                  : null,
-            ),
-            ListTile(
-              enabled: syncedAccount && !_isDeleting && !_isExporting,
-              leading: _isDeleting
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      AppIcons.deleteForeverOutlined,
-                      color: syncedAccount
-                          ? Theme.of(context).colorScheme.error
-                          : null,
-                    ),
-              title: const Text('Delete account'),
-              subtitle: syncedAccount
-                  ? const Text(
-                      'Permanent · requires a sign-in within 15 minutes',
-                    )
-                  : null,
-              trailing: Icon(
-                syncedAccount ? AppIcons.chevronRight : AppIcons.lockOutline,
-              ),
-              onTap: syncedAccount && !_isDeleting && !_isExporting
-                  ? _confirmDeleteAccount
-                  : null,
-            ),
-            SwitchListTile.adaptive(
-              key: const ValueKey('haptic-feedback-setting'),
-              title: const Text('Haptic feedback'),
-              subtitle: Text(
-                haptics.hasError
-                    ? 'Could not load setting'
-                    : 'Subtle taps · This device',
-              ),
-              value: haptics.valueOrNull ?? true,
-              onChanged: _isSavingHaptics || !haptics.hasValue
-                  ? null
-                  : (enabled) async {
-                      setState(() => _isSavingHaptics = true);
-                      final controller = ref.read(appHapticsProvider.notifier);
-                      final saved = await controller.select(enabled);
-                      if (!mounted || !context.mounted) return;
-                      setState(() => _isSavingHaptics = false);
-                      if (!saved) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Could not save setting. Try again.'),
-                          ),
-                        );
-                      } else if (enabled) {
-                        controller.selection();
-                      }
-                    },
-            ),
-          ],
-        ),
-        if (config != null)
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              key: const ValueKey('build-identity-setting'),
-              leading: const Icon(AppIcons.infoOutline),
-              title: const Text('Build identity'),
-              subtitle: Text(
-                '${config.environment} · '
-                '${config.appReleaseTag.isEmpty ? 'development' : config.appReleaseTag} · '
-                '${config.appBuildSha.isEmpty
-                    ? 'development'
-                    : config.appBuildSha.length <= 12
-                    ? config.appBuildSha
-                    : config.appBuildSha.substring(0, 12)}',
-              ),
-            ),
-          ),
-        AppCard(
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSigningOut ? null : _signOut,
-              icon: _isSigningOut
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(AppIcons.logoutOutlined),
-              label: const Text('Sign out'),
-            ),
-          ),
-        ),
+          )
+        else ...[
+          ...primary,
+          ...account,
+        ],
       ],
     );
   }

@@ -408,7 +408,7 @@ above the Morning/Evening buttons.
 Today Task/Habit outcomes respond immediately with a small Saving indicator;
 unconfirmed failure restores the prior display, but a saved write survives a
 failed reload. Conflicting actions remain locked until reconciliation finishes.
-The count sits right-aligned with extra separation from Info. In all themes, header
+The compact Liquid Glass layout groups the streak count with the last saved metrics. In all themes, header
 actions share a floating capsule with the theme's own colors. In Liquid Glass, timeline category colors are confined
 to their side accents so translucent cards remain readable over the backdrop.
 The action island starts as a 48px menu circle. Its existing actions reveal
@@ -513,8 +513,9 @@ The updated API and additive 3.7 allowlist migration are required before using
 3.7; older apps cannot parse its history. Ultra Quick extraction is unchanged.
 
 Mobile/tablet Planner separates `This week` and `Planning` without changing scheduling.
-Desktop restores the pre-split `593ea22` layout: calendar and Add new/preferences
-left, summaries right (29%, clamped 280–360px), with no two-view toggle. The
+Desktop shows the calendar and summaries together. Liquid Glass places
+`Add` and calendar preferences above the summaries on the right. Other themes
+keep creation and preferences below the calendar. The
 existing 1280px and enlarged-text fallback thresholds remain unchanged.
 On phones below 600px the Planning Add button fills the content width.
 Calendar import sits in the loaded page header, beside Refresh when visible.
@@ -1358,9 +1359,8 @@ Planner supports Days/List at every width, retains the selected day across
 mode switches and places the agenda first at every width. Desktop keeps its
 main/right-summary columns in Planning. The calendar Plus and Planning Add
 open the existing five actions; calendar preferences
-and all warnings/previews remain reachable. Mobile uses weekday underlines and
-broad icon-led cards; tablet/enlarged text stacks sections. Sidebar, mobile
-navigation and FAB are unchanged. The mobile Add new sheet scrolls at constrained
+and all warnings/previews remain reachable. Weekday chips include the date and scroll
+when space is limited. The list shares the agenda's time and category cues. The mobile Add new sheet scrolls at constrained
 heights or enlarged text, keeping all five actions reachable without shrinking them.
 The Fixed commitment dialog also scrolls its title at constrained heights and
 fits its recurrence/weekday dropdowns to the available width without changing
@@ -1673,6 +1673,18 @@ setup and recovery boundaries live in `android/RELEASE_SIGNING.md`; repository
 source is not positive signing or installed-device evidence.
 
 ## Visual presentation
+
+Liquid Glass uses a compact mobile dock with the raised centre button fully
+tappable. A tap opens Quick actions. An upward touch swipe on the Planner dock
+opens Add new. Desktop keeps Quick actions and Settings in the sidebar.
+Today groups recent check-in values, agenda items and progress. Insights
+pairs compatible observations while retaining details and Watch Patterns.
+Settings adapts its groups to the available width. The Coach composer keeps
+the provider, remaining allowance, language controls and dictation where
+available. Conversation deletion still requires confirmation. Tap the compact streak tile
+or an activity heading in Liquid Glass for help. Planner remembers Days/List
+on the device per profile. Its initial view is Days. Optional watch observations
+are shown separately only when supplied in the personal pattern response.
 
 Inbox places the saved date before its original message, marking older items
 `Earlier` without changing lifecycle or implying expiry. Planner groups matching
