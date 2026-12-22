@@ -4,8 +4,35 @@ import test from 'node:test';
 import {
   classifyAffectedPaths,
   classifyPath,
+  guidesOnly,
+  mobileGates,
   selectCiGates,
 } from './verify_affected.mjs';
+
+test('only explicit guides skip both suites, including both sides of moves', () => {
+  const docs = ['AGENTS.md', 'docs/help/guide.md', 'apps/mobile/README.md'];
+  assert.equal(guidesOnly(docs), true);
+  assert.deepEqual(mobileGates(classifyAffectedPaths(docs)), {mobile:false, android:false});
+  assert.equal(guidesOnly([]), false);
+  for (const path of ['README.md.js', 'docs/current-contracts.json', 'docs/../other.md',
+    'apps/mobile/assets/theme/README.md', 'services/ai_service/app/providers/codex_policy/README.md',
+    'apps/mobile/lib/main.dart', ' README.md']) {
+    assert.equal(guidesOnly([...docs, path]), false, path);
+    assert.deepEqual(mobileGates(classifyAffectedPaths([...docs, path])), {mobile:true, android:true});
+  }
+});
+
+test('only isolated Dart views defer Android until Main', () => {
+  const view = 'apps/mobile/lib/features/planner/presentation/planner_page.dart';
+  const gates = (...paths) => mobileGates(classifyAffectedPaths(paths));
+  assert.deepEqual(gates(view, 'README.md'), {mobile:true, android:false});
+  for (const path of ['apps/mobile/lib/features/auth/presentation/login.dart',
+    'apps/mobile/lib/features/planner/domain/plan.dart', 'apps/mobile/android/app/build.gradle.kts',
+    'apps/mobile/pubspec.yaml', 'supabase/migrations/test.sql', 'services/ai_service/app/main.py']) {
+    assert.deepEqual(gates(view, path), {mobile:true, android:true}, path);
+  }
+  assert.deepEqual(gates(), {mobile:true, android:true});
+});
 
 test('classifies ordinary docs, backend, and Flutter changes narrowly', () => {
   assert.equal(classifyPath('docs/verification.md').category, 'docs');

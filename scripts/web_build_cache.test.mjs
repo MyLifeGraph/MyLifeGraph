@@ -73,11 +73,21 @@ test('dependency caches exclude build products and secrets; signing stays fresh'
     assert.match(workflow, /pub-cache: false/);
     assert.match(workflow, /CI_NO_CACHE/);
     assert.match(workflow, /pub get --enforce-lockfile/);
+    const gradleKey = workflow.split('\n').find(line => line.includes('key: ') && line.includes('android-v1-'));
+    assert.match(gradleKey, /android\/\*\*\/\*\.gradle\*/);
+    assert.doesNotMatch(gradleKey, /android\/\*\*'|\.github\/workflows/);
+    if (file === 'pilot-release-apk.yml') {
+      assert.equal(workflow.match(/uses: actions\/cache\/restore@/g)?.length, 2);
+      assert.doesNotMatch(workflow, /uses: actions\/cache(?:\/save)?@/);
+    }
     if (file !== 'ci.yml') {
       assert.match(workflow, /flutter build apk --release --no-pub/);
       assert.match(workflow, /apksigner verify --print-certs/);
       assert.doesNotMatch(workflow, /web_build_cache|restore-keys|cache-hit/);
     } else {
+      assert.doesNotMatch(workflow, /verify-web-v1-/);
+      assert.match(workflow, /if: github\.ref == 'refs\/heads\/main' && .*gradle-downloads\.outputs\.cache-hit.*\s+uses: actions\/cache\/save@/);
+      assert.match(workflow, /id: gradle-downloads\s+if: .+\s+uses: actions\/cache\/restore@/);
       assert.match(workflow, /flutter test --no-pub/);
       assert.match(workflow, /python -m pytest/);
       assert.match(workflow, /npm run e2e:web:full/);

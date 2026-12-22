@@ -46,9 +46,9 @@ cleanup() {
 trap cleanup EXIT
 
 {
-  git diff --name-only --diff-filter=ACMRD "${BASE_REF}...HEAD"
-  git diff --name-only --diff-filter=ACMRD
-  git diff --cached --name-only --diff-filter=ACMRD
+  git diff --no-renames --name-only "${BASE_REF}...HEAD"
+  git diff --no-renames --name-only
+  git diff --cached --no-renames --name-only
   git ls-files --others --exclude-standard
 } | sed '/^$/d' | sort -u >"$changed_paths_file"
 

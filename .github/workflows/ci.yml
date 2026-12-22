@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       mobile: ${{ steps.classify.outputs.mobile }}
+      android: ${{ steps.classify.outputs.android }}
       reuse_browser: ${{ steps.classify.outputs.reuse_browser }}
       web: ${{ steps.classify.outputs.web }}
       db: ${{ steps.classify.outputs.db }}
@@ -58,6 +59,7 @@ jobs:
 
       - name: Classify affected paths
         id: classify
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REUSE: ${{ inputs.reuse_pr == true && github.ref == 'refs/heads/main' }}
@@ -73,20 +75,21 @@ jobs:
             if [[ "$REUSE" == true && "$CI_NO_CACHE" != true ]]; then
               node scripts/release_evidence.mjs >> "$GITHUB_OUTPUT"
             else
-              echo "mobile=true" >> "$GITHUB_OUTPUT"
+              printf 'mobile=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
             fi
             exit 0
           fi
           if [[ "$EVENT_NAME" == "schedule" ]]; then
             {
               echo "mobile=true"
+              echo "android=true"
               echo "web=false"
               echo "db=false"
               echo "full_e2e=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --no-renames --name-only --diff-filter=ACMRD "$PR_BASE_SHA...HEAD" \
+          git diff --no-renames --name-only "$PR_BASE_SHA...HEAD" \
             | sed '/^$/d' \
             | sort -u \
             | node scripts/verify_affected.mjs --ci \
@@ -121,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3, analyze]
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@v2
@@ -146,18 +149,19 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Analyze Flutter
-        if: matrix.shard == 0
+        if: matrix.shard == 'analyze'
         working-directory: apps/mobile
         run: flutter analyze --no-pub
 
       - name: Run Flutter shard
+        if: matrix.shard != 'analyze'
         working-directory: apps/mobile
-        run: flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.shard }}
+        run: flutter test --no-pub --total-shards=4 --shard-index=${{ matrix.shard }}
 
   android:
     name: android
     needs: changes
-    if: needs.changes.outputs.mobile == 'true'
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -168,14 +172,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache Android dependency downloads only
+      - name: Restore Android dependency downloads
+        id: gradle-downloads
         if: env.CI_NO_CACHE != 'true'
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: verify-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.java.outputs.version }}-sdk36-build36.0.0-flutter3.44.0-${{ hashFiles('apps/mobile/android/**', 'apps/mobile/pubspec.*', '.github/workflows/ci.yml') }}
+          key: verify-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.java.outputs.version }}-sdk36-build36.0.0-flutter3.44.0-${{ hashFiles('apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/**', 'apps/mobile/android/gradlew*', 'apps/mobile/pubspec.*') }}
 
       - uses: android-actions/setup-android@v3
         with:
@@ -207,7 +212,16 @@ jobs:
 
       - name: Run Android JVM tests and lint
         working-directory: apps/mobile/android
-        run: bash ../../../scripts/gradle_ci.sh ./gradlew testDebugUnitTest lintDebug
+        run: bash ../../../scripts/gradle_ci.sh ./gradlew --parallel testDebugUnitTest lintDebug
+
+      - name: Save shared downloads only after successful Main checks
+        if: github.ref == 'refs/heads/main' && env.CI_NO_CACHE != 'true' && steps.gradle-downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-downloads.outputs.cache-primary-key }}
 
   flutter:
     name: Flutter and Android verification
@@ -219,14 +233,19 @@ jobs:
         env:
           CLASSIFIED: ${{ needs.changes.result }}
           MOBILE: ${{ needs.changes.outputs.mobile }}
+          NATIVE: ${{ needs.changes.outputs.android }}
           FLUTTER: ${{ needs.flutter-tests.result }}
           ANDROID: ${{ needs.android.result }}
         run: |
-          test "$CLASSIFIED" = success
-          case "$MOBILE:$FLUTTER:$ANDROID" in
-            true:success:success|false:skipped:skipped) exit 0 ;;
-            *) exit 1 ;;
-          esac
+          test "$CLASSIFIED" = success || exit 1
+          require_result() {
+            case "$1:$2" in
+              true:success|false:skipped) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          require_result "$MOBILE" "$FLUTTER" || exit 1
+          require_result "$NATIVE" "$ANDROID"
 
   backend:
     name: Complete FastAPI test suite
@@ -287,17 +306,6 @@ jobs:
             ~/.pub-cache/hosted-hashes
           key: verify-pub-v1-${{ runner.os }}-${{ runner.arch }}-flutter3.44.0-${{ hashFiles('apps/mobile/pubspec.*') }}
 
-      - name: Identify credential-free verification build
-        id: web-key
-        run: node scripts/web_build_cache.mjs --key >> "$GITHUB_OUTPUT"
-
-      - name: Restore exact verification build
-        if: env.CI_NO_CACHE != 'true'
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4
-        with:
-          path: .tools/ci-cache/web-debug/${{ steps.web-key.outputs.key }}
-          key: verify-web-v1-${{ steps.web-key.outputs.key }}
-
       - name: Build debug web bundle
         run: npm run verify:web
 
@@ -341,7 +349,11 @@ jobs:
         run: npm run verify:db
 
   browser:
-    name: Browser regression
+    name: Browser regression (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     permissions:
       contents: read
       packages: read
@@ -351,8 +363,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - name: Authenticate container downloads with the ephemeral read token
         env:
@@ -394,25 +404,29 @@ jobs:
           version: 2.107.0
           github-token: ${{ github.token }}
 
-      - name: Install browser and backend dependencies
+      - name: Prepare isolated browser stack
+        shell: bash
         run: |
+          docker pull ghcr.io/supabase/postgres:17.6.1.136 &
+          postgres=$!
+          python -m pip install --require-hashes -r services/ai_service/requirements-dev.txt &
+          backend=$!
           npm ci
-          npx playwright install --with-deps chromium
-          python -m pip install --require-hashes -r services/ai_service/requirements-dev.txt
+          npx playwright install --with-deps --only-shell chromium
+          wait "$postgres"
+          wait "$backend"
 
-      - name: Fetch the pinned CLI runtime image through authenticated Docker
-        run: docker pull ghcr.io/supabase/postgres:17.6.1.136
-
-      - name: Run the full serial browser regression on a fresh database
+      - name: Run one serial half of the full browser suite on a fresh database
         env:
           AI_SERVICE_PYTHON: python
+          E2E_CI_SHARD: ${{ matrix.shard }}
         run: npm run e2e:web:full
 
       - name: Upload failed run artifacts
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          name: e2e-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: .tools/e2e/runs/
           include-hidden-files: true
           if-no-files-found: warn

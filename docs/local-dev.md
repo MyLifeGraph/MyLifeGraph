@@ -2036,8 +2036,9 @@ eight independent specs and additionally covers `exam-week-outlook`,
 `notification-lifecycle`, `account-controls`, and `personal-learning`.
 Detailed HTTP, RLS, replay, and database-constraint invariants remain verified
 by pytest and pgTAP; the two restored journeys keep the narrower contract
-checks required to prove their visible Flutter behavior. Parallel workers
-remain disabled until the specs have proven state independence.
+checks required to prove their visible Flutter behavior. Each database has a single Playwright worker. GitHub Actions divides the
+full suite across two runners with fresh independent stacks via `E2E_CI_SHARD`.
+Local, smoke and named runs do not set that variable.
 
 This is the normal non-reset path. It requires repository and local database
 migration history to match and never applies pending SQL automatically. It
