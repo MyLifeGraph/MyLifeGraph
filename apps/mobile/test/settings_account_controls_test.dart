@@ -4,14 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
-import 'package:my_life_graph/core/contracts/account_deletion.dart';
-import 'package:my_life_graph/features/auth/data/auth_repository.dart';
-import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
 import 'package:my_life_graph/composition/coach_credential_store_provider.dart';
+import 'package:my_life_graph/composition/push_providers.dart';
+import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
+import 'package:my_life_graph/core/contracts/account_deletion.dart';
+import 'package:my_life_graph/core/theme/app_theme.dart';
+import 'package:my_life_graph/core/widgets/app_card.dart';
+import 'package:my_life_graph/features/auth/data/auth_repository.dart';
+import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/features/coach/data/coach_credential_store.dart';
 import 'package:my_life_graph/features/coach/domain/coach.dart';
+import 'package:my_life_graph/features/focus_protection/application/focus_protection_gateway.dart';
+import 'package:my_life_graph/features/notifications/application/push_controller.dart';
 import 'package:my_life_graph/features/settings/application/account_export_saver.dart';
 import 'package:my_life_graph/features/settings/domain/account_settings.dart';
 import 'package:my_life_graph/features/settings/domain/account_settings_repository.dart';
@@ -20,6 +25,8 @@ import 'package:my_life_graph/features/settings/presentation/pages/settings_page
 import 'package:my_life_graph/features/settings/presentation/providers/account_settings_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'push_test.dart' as fixtures;
 
 void main() {
   late _SettingsCredentialStore credentialStore;
@@ -40,6 +47,130 @@ void main() {
           null,
         );
   });
+
+  for (final width in [320.0, 1100.0, 1360.0]) {
+    testWidgets('settings search opens the safe detail at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = fixtures.Api()..current['settings']['streak'] = false;
+      final platform = fixtures.Platform();
+      final account = _FakeAccountSettingsRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SettingsAuthRepository()),
+            coachCredentialStoreProvider.overrideWithValue(credentialStore),
+            focusProtectionPlatformSupportedProvider.overrideWithValue(true),
+            accountSettingsRepositoryProvider.overrideWithValue(account),
+            pushProvider.overrideWith(
+              (ref) => PushController(
+                api,
+                platform,
+                () => 'access',
+                'owner',
+                'session',
+                android: false,
+              ),
+            ),
+            appSurfaceCapabilitiesProvider.overrideWithValue(
+              const AppSurfaceCapabilities(
+                isLocalDemo: false,
+                canUseSyncedHabits: true,
+                canUseSyncedExecution: true,
+                canUseDeviceFocusProtection: true,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.liquidGlass,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(
+                  width == 320
+                      ? 1.8
+                      : width == 1100
+                      ? 1.35
+                      : 1,
+                ),
+              ),
+              child: child!,
+            ),
+            home: const Scaffold(body: SettingsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('settings-search'));
+      Future<void> search(String value) async {
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      final pushRow = find.widgetWithText(ListTile, 'Push reminders');
+      expect(tester.widget<ListTile>(pushRow).onTap, isNotNull);
+      final card = find.ancestor(of: pushRow, matching: find.byType(AppCard));
+      expect(tester.widget<AppCard>(card).padding, EdgeInsets.zero);
+      final initialSearchY = tester.getTopLeft(field).dy;
+      await search('missingwidget');
+      expect(find.textContaining('No results'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(find.text('Planning & focus'), findsOneWidget);
+      await search(' NFC ');
+      expect(find.text('App blocking'), findsOneWidget);
+      await search('Garmin');
+      expect(find.text('Health Connect'), findsOneWidget);
+      await search('Ruhezeiten');
+      expect(find.text('Quiet hours'), findsNWidgets(2));
+      await search('Zeitzone');
+      await tester.tap(find.text('Account timezone'));
+      await tester.pumpAndSettle();
+      expect(find.text('Europe/Berlin'), findsOneWidget);
+      if (width == 320) {
+        await tester.tap(find.byKey(const ValueKey('app-page-back')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, 'Zeitzone');
+      }
+      await search('privacy');
+      expect(find.text('Privacy & data'), findsOneWidget);
+      expect(find.text('Export data'), findsNothing);
+      expect(find.text('Delete account'), findsNothing);
+      await search('Konto l\u00f6schen');
+      await tester.tap(find.text('Delete account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export data'), findsOneWidget);
+      if (width >= 1100) {
+        expect(tester.getTopLeft(field).dy, initialSearchY);
+      }
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(account.deleteCalls, 0);
+      if (width == 320) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Export data'), findsNothing);
+      }
+      await search('STREAK');
+      await tester.tap(find.text('Streak reminders'));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('push-streak'));
+      expect(toggle.hitTestable(), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      if (width > 320) {
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(390, 800);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      }
+      expect(api.writes, isEmpty);
+      expect(platform.calls, isNot(contains('requestPermission')));
+    });
+  }
 
   testWidgets(
     'synced settings retries timezone, exports, and requires typed deletion',
@@ -79,6 +210,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('In-app reminders'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('In-app reminders'), findsOneWidget);
+      expect(find.text('Banners'), findsOneWidget);
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
       expect(find.text('Synced account'), findsNothing);
       await tester.tap(
         find.byKey(const ValueKey('settings-profile-expansion')),
@@ -88,25 +231,8 @@ void main() {
       expect(find.text('Speech to text'), findsNothing);
       expect(find.text('Coach provider'), findsNothing);
       final container = ProviderScope.containerOf(
-      tester.element(find.byType(SettingsPage)),
+        tester.element(find.byType(SettingsPage)),
       );
-      await tester.scrollUntilVisible(
-        find.text('In-app reminders'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('In-app reminders'), findsOneWidget);
-      expect(
-        find.text(
-          'Banners while the app is open',
-        ),
-        findsOneWidget,
-      );
-      tester
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position
-          .jumpTo(0);
-      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Change timezone'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Change timezone'));
@@ -184,6 +310,7 @@ void main() {
       );
       expect(find.text('Europe/London'), findsOneWidget);
 
+      await _openPrivacy(tester);
       await tester.scrollUntilVisible(
         find.text('Export data'),
         250,
@@ -212,6 +339,7 @@ void main() {
         findsOneWidget,
       );
 
+      await _openPrivacy(tester);
       await tester.scrollUntilVisible(
         find.text('Delete account'),
         120,
@@ -276,12 +404,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-profile-expansion')));
     await tester.pumpAndSettle();
-    if (find.text('Change timezone').evaluate().isEmpty) {
-      await tester.tap(
-        find.byKey(const ValueKey('settings-profile-expansion')),
-      );
-      await tester.pumpAndSettle();
-    }
     await tester.tap(find.text('Change timezone'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Europe/Berlin').last);
@@ -369,10 +491,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(accountRepository.preparationBudgetCalls, [120]);
-    expect(
-      find.text('2h/day · all plans'),
-      findsOneWidget,
-    );
+    expect(find.text('2h'), findsOneWidget);
 
     await tester.dragUntilVisible(
       setting,
@@ -386,10 +505,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(accountRepository.preparationBudgetCalls, [120, null]);
-    expect(
-      find.text('No total limit · per-plan limits apply'),
-      findsOneWidget,
-    );
+    expect(find.text('No limit'), findsOneWidget);
   });
 
   testWidgets('preparation budget dialog stays usable at 320px and 200% text', (
@@ -497,6 +613,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _openPrivacy(tester);
     await tester.scrollUntilVisible(
       find.text('Export data'),
       200,
@@ -575,6 +692,7 @@ void main() {
 
     showSettings.value = true;
     await tester.pumpAndSettle();
+    await _openPrivacy(tester);
     await tester.scrollUntilVisible(
       find.text('Delete account'),
       200,
@@ -630,6 +748,7 @@ void main() {
       tester.element(find.byType(SettingsPage)),
     );
 
+    await _openPrivacy(tester);
     await tester.scrollUntilVisible(
       find.text('Delete account'),
       200,
@@ -691,6 +810,7 @@ void main() {
       tester.element(find.byType(SettingsPage)),
     );
 
+    await _openPrivacy(tester);
     await tester.scrollUntilVisible(
       find.text('Delete account'),
       200,
@@ -797,6 +917,7 @@ void main() {
       tester.element(find.byType(SettingsPage)),
     );
 
+    await _openPrivacy(tester);
     await tester.scrollUntilVisible(
       find.text('Delete account'),
       200,
@@ -876,7 +997,7 @@ void main() {
       final changeTimezone = find.text('Change timezone');
       await tester.dragUntilVisible(
         changeTimezone,
-        find.byType(CustomScrollView),
+        find.byType(SingleChildScrollView),
         const Offset(0, -200),
       );
       await tester.pumpAndSettle();
@@ -895,6 +1016,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Account timezone'), findsNothing);
 
+      await _openPrivacy(tester);
       final deleteEntry = find.text('Delete account');
       await tester.scrollUntilVisible(
         deleteEntry,
@@ -926,6 +1048,19 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+Future<void> _openPrivacy(WidgetTester tester) async {
+  if (find.text('Delete account').evaluate().isNotEmpty) return;
+  if (find.text('Change timezone').evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
+  }
+  final privacy = find.text('Privacy & data');
+  await tester.ensureVisible(privacy);
+  await tester.pumpAndSettle();
+  await tester.tap(privacy);
+  await tester.pumpAndSettle();
 }
 
 class _SettingsAuthRepository extends AuthRepository {

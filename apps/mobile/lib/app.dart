@@ -49,15 +49,24 @@ class PersonalOptimizationApp extends ConsumerWidget {
         );
         final highContrast = MediaQuery.highContrastOf(context);
         final disableAnimations = MediaQuery.disableAnimationsOf(context);
-        if (!highContrast && !disableAnimations) return content;
         final resolvedTheme = highContrast
             ? AppTheme.resolve(themeSelection, highContrast: true)
             : Theme.of(context);
+        // Keep ordinary feedback compact on wide screens. Explicit notification
+        // widths and actions stay under the control of their own SnackBar.
+        final width = MediaQuery.sizeOf(context).width;
+        final feedback = SnackBarTheme(
+          data: width > 512
+              ? resolvedTheme.snackBarTheme.copyWith(width: 480)
+              : resolvedTheme.snackBarTheme,
+          child: content,
+        );
+        if (!highContrast && !disableAnimations) return feedback;
         return Theme(
           data: disableAnimations
               ? AppTheme.withoutAnimations(resolvedTheme)
               : resolvedTheme,
-          child: content,
+          child: feedback,
         );
       },
     );

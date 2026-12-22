@@ -2,7 +2,7 @@
 
 ## Authority and release selection
 
-Android Settings exposes `Updates` with installed version, manual `Check`, and
+Android Settings > Account & app > About MyLifeGraph exposes `Updates` with installed version, manual `Check`, and
 `Download` when a newer compatible release is found. Web and other platforms do
 not expose an APK updater. This feature adds no database, authenticated API,
 permissions, install service or dependency. Account logout does not reset the

@@ -568,6 +568,7 @@ class _DashboardHome extends StatelessWidget {
                                   : null,
                               activities: _TodayActivities(
                                 child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
@@ -622,7 +623,7 @@ class _DashboardHome extends StatelessWidget {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
-                    AppSpacing.sm,
+                    useWideTodayLayout(context) ? AppSpacing.md : AppSpacing.sm,
                     horizontalPadding,
                     bottomPadding,
                   ),
@@ -719,7 +720,12 @@ class _TodayActivities extends StatelessWidget {
       ? AppCard(
           key: const ValueKey('today-activities'),
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: child,
+          child: useWideTodayLayout(context)
+              ? ConstrainedBox(
+                  constraints: todayPanelConstraints,
+                  child: child,
+                )
+              : child,
         )
       : child;
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/widgets/app_menu_icon.dart';
 import '../../core/widgets/app_surface.dart';
 import '../../features/app_updates/application/app_updates.dart';
 import '../../features/app_updates/presentation/update_dialog.dart';
@@ -19,12 +20,12 @@ class AppUpdatesEntry extends ConsumerWidget {
       padding: EdgeInsets.zero,
       child: ListTile(
         key: const ValueKey('app-updates-entry'),
-        leading: const Icon(AppIcons.downloadOutlined),
+        leading: const AppMenuIcon(AppIcons.downloadOutlined),
         title: const Text('Updates'),
         subtitle: state.check == UpdateCheck.available
             ? const Text('Update available')
             : null,
-        trailing: const Icon(AppIcons.chevronRight),
+        trailing: const AppMenuIcon.end(),
         onTap: () => showDialog<void>(
           context: context,
           builder: (_) => const _UpdatesSettingsDialog(),
@@ -104,7 +105,7 @@ class _UpdatesSettingsDialogState
                       _downloadFailed = !opened;
                     });
                   },
-            icon: const Icon(AppIcons.downloadOutlined),
+            icon: const AppMenuIcon(AppIcons.downloadOutlined),
             label: const Text('Download'),
           ),
       ],

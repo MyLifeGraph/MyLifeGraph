@@ -176,6 +176,10 @@ generation, and foreground in-app delivery to the existing Inbox lifecycle. It
 does not add browser, Android, email, push, or operating-system notifications.
 Reminder configuration belongs exclusively to Settings; Setup neither reads
 nor writes it. Configuration is never interpreted as delivery permission.
+Settings > Reminders separates Push reminders from In-app reminders. Search
+may target a category, quiet hours or the in-app daily limit. The wide pane
+uses the same editors and save/consent flows. A search match has no authority
+to enable delivery, change a draft or make an unsupported category available.
 
 Read `docs/notification-lifecycle-v1-contract.md` for read/unread/dismiss
 behavior. Delivery acknowledgement never changes those lifecycle fields.

@@ -201,10 +201,27 @@ uses a compact passive bullet list without per-item controls and a single
 Cancel/Ready & start action row. Long lists scroll inside the dialog.
 Plan removal keeps existing compact action styling and accessible descriptions.
 
-Mobile Auth shows a larger brand heading and one short encouraging sentence,
-with email fields directly visible. The page centers its content vertically
-when it fits and scrolls when needed for smaller screens, keyboard, enlarged
-text, errors or required privacy notices. Authentication actions are unchanged.
+Auth and first-run Setup share a responsive frame with a single column on
+phones and two columns from 900 logical pixels. Both email modes share
+field geometry and size their labels to fit both states. The three Setup steps
+use a compact progress indicator. Weekday and energy share a stationary landscape.
+The sun travels from its current position even when navigation reverses mid-flight.
+The landscape responds to the selected energy
+window without a visible orbit or markers. The brand graph remains above the scene. The sky, solar halo and ridge
+lighting follow the selected time, with a crescent at night. Reduced motion
+changes the scene immediately. On wide screens with enough height, the setup
+form scrolls independently of its illustration. Optional editors share
+flat glass rows with Settings. Editing Setup reuses the same scene without
+the step indicator. A single form groups required and optional settings.
+Only the current routine or commitment expands.
+The guest action includes its local-data disclosure in the tappable area.
+Email uses a secondary glass control in the default theme. The Setup choice
+rows anchor menus at the trailing arrow. Start ritual swaps animate both rows,
+or immediately change their order under reduced motion. Ordinary floating
+messages use a centered 480-pixel width on wide screens, with smaller sign-in
+and Setup hints. Persistent failures use an icon and inline message.
+Content scrolls to accommodate the keyboard,
+large text, errors and consent.
 
 Planner keeps its view toggle on its own row and uses an outlined `+ Add` in the
 calendar heading (compact Add below the toggle in Planning), without
@@ -557,19 +574,31 @@ Shared primitives are:
 - `AppIconBadge`;
 - `AppInfoDisclosure` and its section-heading adapter.
 
-Settings uses shared glass groups with inset dividers for Planning and learning,
-Tools and connections, and Account and appearance; the group names remain in
-semantics rather than repeating large visible headings. Profile remains collapsed.
+Settings places local search above the profile summary. Glass groups with
+visible headings, icons and inset dividers separate Planning & focus,
+Reminders, Connections, This device and Account & app. Narrow layouts use
+a separate detail view with a back action for Profile, Appearance, reminders,
+Privacy & data and About. At 1100 logical pixels and above with regular text,
+the left menu and right detail pane scroll independently. Search highlights
+a matching control after loading without changing its value. Settings rows
+use fixed 22-pixel icon slots and suppress overlay scrollbars. Guest Planner
+shows a locked calendar separately from an empty synced day. The compact
+Today fallback pairs the streak with the latest check-in status.
+Wide Today pairs check-ins with progress, then schedule with activities.
+Empty Liquid Glass task and habit rows use the shared card background.
+The wide empty agenda and activity panel share a minimum height and grow
+independently. Wide check-in values align above their labels; the progress
+ring shows the whole percentage with the exact count beside it.
 Disabled guest rows show locks and one shared synced-account hint. Conditional
 platform, consent and diagnostic entries remain available. Feature panels, auth/recovery regions, Inbox groups, Weekly
 facts, and Insights regions use the appropriate shared surface variant instead
 of route-local borders, radii, and shadows.
 
-A compact `Website` ListTile under Tools and connections uses the existing
+A compact `Website` ListTile under About MyLifeGraph uses the existing
 globe and external-link icons with no subtitle, matching adjacent settings.
 
 Android `Updates` uses the same compact ListTile/shared subtle surface, under
-Account and appearance. Version/check controls and the one-time notice use themed
+Account & app > About MyLifeGraph. Version/check controls and the one-time notice use themed
 scrollable AlertDialogs with wrapping actions; no new palette or decoration.
 
 Inbox uses three equal-width compact counters, smaller category icons and a
@@ -735,11 +764,11 @@ and component entry points. All five fully define:
 - date and time pickers.
 
 Settings exposes one `Appearance` row and a vertically scrollable
-`Choose appearance` dialog: Dark — `Calm dark tones`, Light —
+detail view with theme previews. Dark — `Calm dark tones`, Light —
 `Bright neutral`, Space — `Animated violet and cyan`, and Liquid Glass —
 `Dark glass · Default`, plus Liquid Glass Legacy — `Original graphite and silver`. Each choice has a
-visible icon and three palette swatches and remains usable at 320 logical
-pixels with 200-percent text. Selection closes the dialog and changes the theme
+visible icon and miniature surface preview and remains usable at 320 logical
+pixels with 200-percent text. Selection changes the theme
 optimistically. The device-local `app_theme_mode` preference accepts exactly
 `dark`, `light`, `space`, `liquidGlass` or `liquidGlassLegacy`. Missing, unknown or unreadable
 values resolve to Liquid Glass without persisting a choice. Writes

@@ -8,6 +8,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_surface.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
+import 'journey_feedback.dart';
 
 class PasswordRecoveryPage extends ConsumerStatefulWidget {
   const PasswordRecoveryPage({super.key});
@@ -88,18 +89,7 @@ class _PasswordRecoveryPageState extends ConsumerState<PasswordRecoveryPage> {
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: AppSpacing.md),
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            _error!,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                          ),
-                        ),
+                        JourneyNotice(message: _error!),
                       ],
                       const SizedBox(height: AppSpacing.lg),
                       SizedBox(

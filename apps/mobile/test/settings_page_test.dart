@@ -26,10 +26,12 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [appConfigProvider.overrideWithValue(_testConfig)],
-        child: const _ThemeAwareSettingsApp(),
-      ));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appConfigProvider.overrideWithValue(_testConfig)],
+          child: const _ThemeAwareSettingsApp(),
+        ),
+      );
       await captureCatalog(tester, 'settings-top');
       final scrollable = find.byType(Scrollable).first;
       await _revealText(tester, 'Appearance', scrollable);
@@ -71,7 +73,10 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      await _revealText(tester, 'Website', scrollable);
+      await _revealText(tester, 'About MyLifeGraph', scrollable);
+      await tester.tap(find.text('About MyLifeGraph'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Website'));
       expect(calls, isEmpty);
       await tester.tap(
         find.byKey(const ValueKey('product-website-setting-entry')),
@@ -121,7 +126,7 @@ void main() {
     expect(find.text('guest@personal-coach.local'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-profile-expansion')));
     await tester.pumpAndSettle();
-    expect(find.text('Review Guest'), findsNWidgets(2));
+    expect(find.text('Review Guest'), findsOneWidget);
     expect(find.text('guest@personal-coach.local'), findsOneWidget);
     expect(find.textContaining('Device local ('), findsOneWidget);
     expect(find.text('Local dates follow this device'), findsOneWidget);
@@ -132,37 +137,53 @@ void main() {
     expect(find.text('Local guest'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
     expect(find.byKey(const ValueKey('global-header-settings')), findsNothing);
-    expect(find.bySemanticsLabel('Planning and learning'), findsOneWidget);
+    expect(find.text('Planning & focus'), findsNothing);
+    await tester.dragFrom(const Offset(2, 250), const Offset(620, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Planning & focus'), findsOneWidget);
+    final locks = tester.widgetList<Icon>(find.byIcon(AppIcons.lockOutline));
+    expect(locks.length, greaterThanOrEqualTo(3));
+    expect(locks.map((icon) => icon.size), everyElement(20.0));
+    expect(
+      tester.getTopLeft(find.text('Personal learning')).dx,
+      tester.getTopLeft(find.text('Daily preparation budget')).dx,
+    );
+    final field = find.byKey(const ValueKey('settings-search'));
+    await tester.enterText(field, 'streak');
+    await tester.pumpAndSettle();
+    expect(find.text('Streak reminders'), findsNothing);
+    expect(find.textContaining('No results'), findsOneWidget);
+    await tester.enterText(field, 'NFC');
+    await tester.pumpAndSettle();
+    expect(find.text('App blocking'), findsNothing);
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
     await _revealText(tester, 'Daily preparation budget', pageScrollable);
     expect(
       find.byKey(const ValueKey('daily-preparation-budget-setting')),
       findsOneWidget,
     );
     await _revealText(tester, 'In-app reminders', pageScrollable);
-    expect(find.bySemanticsLabel('Tools and connections'), findsOneWidget);
+    expect(find.text('Connections'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-inbox-entry')), findsNothing);
     expect(find.text('In-app reminders'), findsOneWidget);
     await _revealText(tester, 'Personal learning', pageScrollable);
     expect(find.text('Personal learning'), findsOneWidget);
-    await _revealText(tester, 'Calendar import (optional)', pageScrollable);
-    expect(find.text('Calendar import (optional)'), findsOneWidget);
+    await _revealText(tester, 'Calendar import', pageScrollable);
+    expect(find.text('Calendar import'), findsOneWidget);
     expect(find.textContaining('Coach'), findsNothing);
+    expect(find.text('.ics'), findsOneWidget);
     expect(
-      find.text('Read-only .ics file · local copy'),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        'Locked options need a synced account.',
-        skipOffstage: false,
-      ),
+      find.text('Locked options need a synced account.', skipOffstage: false),
       findsOneWidget,
     );
 
-    await _revealText(tester, 'Export data', pageScrollable);
-    expect(find.bySemanticsLabel('Account and appearance'), findsOneWidget);
+    await _revealText(tester, 'Privacy & data', pageScrollable);
+    await tester.tap(find.text('Privacy & data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Privacy & data'), findsOneWidget);
     expect(find.text('Export data'), findsOneWidget);
-    await _revealText(tester, 'Delete account', pageScrollable);
+    await tester.ensureVisible(find.text('Delete account'));
     expect(find.text('Delete account'), findsOneWidget);
     expect(
       find.descendant(
@@ -171,6 +192,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
     expect(find.text('Alert rules'), findsNothing);
     expect(find.text('Coach behavior'), findsNothing);
     expect(find.text('Personal memory'), findsNothing);
@@ -190,23 +213,36 @@ void main() {
       ),
       isFalse,
     );
-    await _revealText(tester, 'Build identity', pageScrollable);
+    await _revealText(tester, 'About MyLifeGraph', pageScrollable);
+    await tester.tap(find.text('About MyLifeGraph'));
+    await tester.pumpAndSettle();
     expect(find.text('test · v0.1.0-pilot.0 · 0123456789ab'), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
+    await _revealText(tester, 'Appearance', pageScrollable);
     final position = tester.state<ScrollableState>(pageScrollable).position;
     final offset = position.pixels;
     expect(offset, greaterThan(0));
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose appearance'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Calm dark tones'), findsOneWidget);
     expect(find.text('Dark glass · Default'), findsOneWidget);
     expect(find.text('Liquid Glass Legacy'), findsOneWidget);
     expect(find.text('Bright neutral'), findsOneWidget);
     expect(find.text('Animated violet and cyan'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('appearance-option-space')),
+    );
     await tester.tap(find.byKey(const ValueKey('appearance-option-space')));
     await tester.pumpAndSettle();
-    expect(tester.state<ScrollableState>(pageScrollable).position.pixels, offset);
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(pageScrollable).position.pixels,
+      offset,
+    );
     expect(find.text('Space'), findsOneWidget);
     expect(
       Theme.of(
@@ -223,17 +259,29 @@ void main() {
     await tester.ensureVisible(glass);
     await tester.tap(glass);
     await tester.pumpAndSettle();
-    expect(tester.state<ScrollableState>(pageScrollable).position.pixels, offset);
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(pageScrollable).position.pixels,
+      offset,
+    );
     expect(find.text('Liquid Glass'), findsOneWidget);
     expect(preferencesAfterTheme.getString('app_theme_mode'), 'liquidGlass');
     await tester.tap(find.text('Appearance'));
     await tester.pumpAndSettle();
-    final legacy = find.byKey(const ValueKey('appearance-option-liquidGlassLegacy'));
+    final legacy = find.byKey(
+      const ValueKey('appearance-option-liquidGlassLegacy'),
+    );
     await tester.ensureVisible(legacy);
     await tester.tap(legacy);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('app-page-back')));
+    await tester.pumpAndSettle();
     expect(find.text('Liquid Glass Legacy'), findsOneWidget);
-    expect(preferencesAfterTheme.getString('app_theme_mode'), 'liquidGlassLegacy');
+    expect(
+      preferencesAfterTheme.getString('app_theme_mode'),
+      'liquidGlassLegacy',
+    );
 
     await _revealText(tester, 'Sign out', pageScrollable);
     expect(find.text('Sign out'), findsOneWidget);
@@ -243,7 +291,7 @@ void main() {
     expect(preferences.getBool('auth_guest_active'), isFalse);
   });
 
-  testWidgets('appearance dialog fits 320 px at 200 percent text', (
+  testWidgets('appearance detail fits 320 px at 200 percent text', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 4000);
@@ -284,8 +332,14 @@ void main() {
     tester.view.physicalSize = const Size(320, 720);
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose appearance'), findsOneWidget);
-    for (final key in const ['dark', 'light', 'space', 'liquidGlass', 'liquidGlassLegacy']) {
+    expect(find.text('Appearance'), findsOneWidget);
+    for (final key in const [
+      'dark',
+      'light',
+      'space',
+      'liquidGlass',
+      'liquidGlassLegacy',
+    ]) {
       expect(find.byKey(ValueKey('appearance-option-$key')), findsOneWidget);
     }
     final glassOption = find.byKey(
@@ -331,6 +385,9 @@ void main() {
       await _revealText(tester, 'Appearance', pageScrollable);
       await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('appearance-option-space')),
+      );
       await tester.tap(find.byKey(const ValueKey('appearance-option-space')));
       await tester.pumpAndSettle();
 

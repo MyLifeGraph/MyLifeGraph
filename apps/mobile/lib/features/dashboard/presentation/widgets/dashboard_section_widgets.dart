@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
@@ -349,6 +350,13 @@ class DashboardSectionErrorCard extends StatelessWidget {
   }
 }
 
+// Shared resting height only. Expanded hints and longer lists size naturally.
+const todayPanelConstraints = BoxConstraints(minHeight: 216);
+
+bool useWideTodayLayout(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 1200 &&
+    MediaQuery.textScalerOf(context).scale(16) < 24;
+
 class DashboardEmptySectionCard extends StatelessWidget {
   const DashboardEmptySectionCard({
     super.key,
@@ -361,15 +369,32 @@ class DashboardEmptySectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: Row(
-        children: [
-          Icon(icon),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(child: Text(message)),
-        ],
-      ),
+    final inline =
+        useWideTodayLayout(context) && AppLiquidGlass.violetOf(context);
+    final secondary = inline ? context.visualTokens.textSecondary : null;
+    final row = Row(
+      children: [
+        Icon(icon, size: inline ? 18 : null, color: secondary),
+        SizedBox(width: inline ? 10 : AppSpacing.md),
+        Expanded(
+          child: Text(
+            message,
+            style: inline
+                ? Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: secondary)
+                : null,
+          ),
+        ),
+      ],
     );
+    if (inline) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+        child: row,
+      );
+    }
+    return AppCard(child: row);
   }
 }
 

@@ -6,6 +6,23 @@ import 'package:flutter/widgets.dart';
 /// used only for compact status marks.
 class AppIcons {
   const AppIcons._();
+  static const sunHorizon = IconData(
+      0xe5b6,
+      fontFamily: 'PhosphorRegular',
+      fontPackage: 'phosphor_flutter',
+    );
+  static const sunDim = IconData(
+      0xe474,
+      fontFamily: 'PhosphorRegular',
+      fontPackage: 'phosphor_flutter',
+    );
+
+  static const search = IconData(0xe30c, fontFamily: 'PhosphorRegular', fontPackage: 'phosphor_flutter');
+  static const shieldCheck = IconData(0xe40c, fontFamily: 'PhosphorRegular', fontPackage: 'phosphor_flutter');
+  static const slidersHorizontal = IconData(0xe434, fontFamily: 'PhosphorRegular', fontPackage: 'phosphor_flutter');
+  static const vibrate = IconData(0xe4d8, fontFamily: 'PhosphorRegular', fontPackage: 'phosphor_flutter');
+  static const chatCentered = IconData(0xe160, fontFamily: 'PhosphorRegular', fontPackage: 'phosphor_flutter');
+
   static const palette = IconData(
     0xe6c8,
     fontFamily: 'PhosphorRegular',

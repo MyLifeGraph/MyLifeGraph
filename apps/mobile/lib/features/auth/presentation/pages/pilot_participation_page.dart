@@ -9,6 +9,7 @@ import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
+import 'journey_feedback.dart';
 
 class PilotParticipationPage extends ConsumerStatefulWidget {
   const PilotParticipationPage({super.key});
@@ -87,14 +88,7 @@ class _PilotParticipationPageState
                 ],
               ),
             ),
-            if (_error != null)
-              AppSurface(
-                variant: AppSurfaceVariant.danger,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(_error!),
-                ),
-              ),
+            if (_error != null) JourneyNotice(message: _error!),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(

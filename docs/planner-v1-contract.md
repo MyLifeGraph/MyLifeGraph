@@ -39,6 +39,10 @@ Status: implemented, including `planner-overview-v2`, the unchanged
 Exam-Week Outlook, optional Personal Learning timing, and focused Replanning
 follow-ups, as of 2026-07-30.
 
+An imperative visit from wide Today's `Add event` can open the existing
+fixed commitment dialog once after a writable overview loads. The normal
+date, conflict review and confirmation flow still owns every save.
+
 Planner V1 is the authenticated, deterministic planning home for Tasks,
 Habits, exam and assignment preparation, and manually fixed commitments. It
 replaces Inbox in the Coach-enabled five-item app shell. Inbox is available from

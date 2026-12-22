@@ -85,6 +85,7 @@ export async function signInThroughFlutter({
   });
   await waitForFlutterShell(page);
   await enableFlutterSemantics(page);
+  await clickFlutterText(page, 'Sign in');
   await fillFlutterField(page, 'Email', email, 0);
   await fillFlutterField(page, 'Password', password, 1);
   const signIn = page

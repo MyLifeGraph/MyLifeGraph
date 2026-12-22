@@ -17,7 +17,7 @@ test('@account-controls exports and permanently deletes through Settings', async
   await expectFlutterText(page, 'Settings');
   await expectFlutterText(page, 'Profile');
   await clickFlutterText(page, 'Profile');
-  await expectFlutterText(page, 'Synced account');
+  await expectFlutterText(page, 'Change timezone');
 
   const exportResponsePromise = page.waitForResponse(
     (response) =>
@@ -26,6 +26,9 @@ test('@account-controls exports and permanently deletes through Settings', async
     { timeout: 45000 },
   );
   const downloadPromise = page.waitForEvent('download', { timeout: 45000 });
+  await fillFlutterField(page, 'Search settings', 'privacy');
+  await scrollFlutterTextIntoView(page, 'Privacy & data');
+  await clickFlutterText(page, 'Privacy & data');
   await scrollFlutterTextIntoView(page, 'Export data');
   await clickFlutterText(page, 'Export data');
   const [exportResponse, download] = await Promise.all([

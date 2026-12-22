@@ -1,9 +1,10 @@
 # Account Controls Contract
 
-Settings Profile is initially collapsed. Its compact header shows Profile and
-the account name; expanding reveals the unchanged identity, account status and
-timezone controls. Expansion survives scrolling within that Settings page and
-does not change persisted account data or authorization.
+Settings starts with a compact profile summary. Account details and timezone
+controls open in a separate view on phones and beside the menu on wide layouts.
+Back returns to Settings on phones. Privacy & data contains notices,
+export and deletion. Search can reveal a control but never submits a request
+or replaces confirmation, recent authentication or account identity checks.
 
 Coach provider keys are device-local account material, not exportable product
 data. Logout, account deletion, or a profile change clears in-memory state

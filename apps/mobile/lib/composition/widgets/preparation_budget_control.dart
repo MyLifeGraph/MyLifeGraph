@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/capabilities/app_surface_capabilities.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/widgets/app_menu_icon.dart';
 import '../../features/settings/domain/account_settings.dart';
 import '../../features/settings/presentation/providers/account_settings_providers.dart';
 import '../auth_providers.dart';
@@ -80,16 +81,32 @@ class _PreparationBudgetControlState
     return ListTile(
       key: const ValueKey('daily-preparation-budget-setting'),
       enabled: enabled,
-      leading: _saving ? icon : const Icon(AppIcons.speedOutlined),
+      leading: _saving ? icon : const AppMenuIcon(AppIcons.timerOutlined),
       title: const Text('Daily preparation budget'),
-      subtitle: !synced
-          ? null
-          : Text(
+      subtitle: synced && MediaQuery.textScalerOf(context).scale(16) > 19
+          ? Text(
               minutes == null
                   ? 'No total limit · per-plan limits apply'
                   : '${_formatMinutes(minutes)}/day · all plans',
+            )
+          : null,
+      trailing: !synced
+          ? const AppMenuIcon.end(icon: AppIcons.lockOutline)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (MediaQuery.textScalerOf(context).scale(16) <= 19) ...[
+                  Text(
+                    minutes == null ? 'No limit' : _formatMinutes(minutes),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                const AppMenuIcon.end(),
+              ],
             ),
-      trailing: Icon(!synced ? AppIcons.lockOutline : AppIcons.editOutlined),
       onTap: enabled ? _edit : null,
     );
   }
@@ -212,7 +229,7 @@ class _PreparationBudgetDialogState extends State<_PreparationBudgetDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Across all exam and assignment plans. Existing reservations stay unchanged.',
+              'Across all exam and assignment plans. Per-plan limits still apply. Existing reservations stay unchanged.',
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(

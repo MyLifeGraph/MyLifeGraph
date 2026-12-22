@@ -131,8 +131,9 @@ when its always-open header icons exceed the available width. Other tabs remain
 unchanged; horizontal swiping and title-bounded layout are retained.
 
 New Habits without minutes save as manual, unscheduled Habits; entering minutes
-keeps the existing planning preview. Settings Profile starts collapsed and keeps
-its expansion while scrolling. Morning Sleep start/Wake time use 15-minute quick
+keeps the existing planning preview. Settings opens Profile in a separate
+view on phones. Back returns to the list. Wide layouts use a detail pane.
+Morning Sleep start/Wake time use 15-minute quick
 adjustments without rounding imported values. The hosted operator Coach accepts
 numbered `gpt-M.m-sol`/Standard provenance (including 6.1 and 6.2) with Fast off.
 The label uses the requested ID, and a reported ID must match. This preserves
@@ -332,7 +333,7 @@ lazy unless expanded. Existing error/stale panels retain their authority.
 
 ## Android updates
 
-Settings > Updates reads the installed package version and checks the public
+Settings > Account & app > About MyLifeGraph > Updates reads the installed package version and checks the public
 GitHub release feed, including completed pilot prereleases. Numeric build codes
 and matching signing metadata determine compatibility. App startup/resume checks
 are non-blocking; each newer build can show one device-persisted notice, with
@@ -389,7 +390,14 @@ Focus history adds `Correct time` for completed sessions within their original
 recorded duration. Both commands require the new database/API rollout. History
 plans offer `Plan again` as a separate preview, never an automatic reactivation.
 
-Settings → Appearance offers Dark, Light, Space, Liquid Glass (default)
+Settings search filters available controls on the device, including nested
+reminder and account options. It recognizes English labels and common German
+terms. Searching does not request permissions or change settings. Selecting a
+nested result opens its destination and highlights the relevant control.
+On wide layouts, Appearance, Profile, reminders and account details open beside
+the menu. An active reminder editor survives narrowing the window.
+
+Settings > This device > Appearance offers Dark, Light, Space, Liquid Glass (default)
 and Liquid Glass Legacy. The existing `liquidGlass` choice follows the current
 design. Choose `liquidGlassLegacy` to keep the earlier graphite appearance.
 Startup, sign-in, guest mode and signed-in pages share the device's choice.
@@ -627,8 +635,9 @@ Native keys
 stay Strict; student-facing copy is Discipline and Block now.
 
 Settings omits its own navigation cog while retaining Coach notices and Back;
-its compact header reduces the gap before Profile.
-`Tools and connections` includes `Website`, opening the public product tour
+its compact header leads to search and Profile.
+`Account & app` groups export, deletion and notices in `Privacy & data`.
+`About MyLifeGraph` includes build information and `Website`, opening the public product tour
 in an external browser (new tab on Web), without passing account data or
 replacing the app route. It is also available to guests; launch failure shows
 a short message and leaves Settings intact.
@@ -1064,14 +1073,12 @@ confirmed.
 
 ## Auth Modes
 
-Mobile Auth shows email fields immediately, with a larger brand heading and one
-short encouraging sentence. Content is vertically centered when it fits and
-scrolls when necessary. Google/allowed-guest, submit, reset, resend, privacy/age
-requirements and errors retain their existing behavior. Desktop is unchanged.
-
-The sign-in introduction is concise; the guest tile retains device-only Setup
-and best-effort check-in transfer limits. All login/recovery methods, CAPTCHA,
-pilot disclosures and acceptance controls are unchanged.
+Phone and desktop share an entry screen for Google, email registration,
+existing-account sign-in and (where allowed) a local guest demo. Both email
+modes use the same fields, keep edits and reserve the same space. A successful
+registration that still needs confirmation opens the inbox instructions with
+resend and sign-in actions. The account still needs a real session. Recovery,
+CAPTCHA, pilot disclosures and acceptance controls retain their existing gates.
 
 Restoring an expired real session waits for the SDK's shared token refresh
 before account-deletion recovery or profile reads. A concurrent SDK startup
@@ -1123,14 +1130,21 @@ continues with the default, and an explicit theme choice takes precedence.
   explicit sign-out action; Flutter never attempts to insert or repair the
   protected profile.
 
-Setup stays a single scrollable page without a progress stepper. Its hero,
-outlined Required/Optional setup cards, icon-led accordions and full-width Save action
-use the existing theme. All fields, expansion defaults and save behavior remain.
-Start-ritual items put text, an include checkbox and direct reorder/remove icons in
-one compact row; the full text remains editable and the length limit unchanged.
-Other Setup editors use matching compact cards: title-adjacent actions,
-aligned semester date controls and wrapping summary statuses. The main Setup
-sections, all fields, validation and save/retry paths remain unchanged.
+First run walks through weekday, energy and optional details. Weekday and
+energy keep the same sky while moving forward or back. Selecting an
+energy window moves the sun or moon. Back and Done keep the same draft,
+including changes in Routines, Focus setup, Semester planning and Fixed
+commitments. Start with Today uses the existing save path. Editing in Settings
+retains a single page with Required and Optional setup groups and the same
+editors. One routine or commitment is expanded at a time. Select a summary
+to edit it. Duplicating a commitment opens the copy with its weekday unset.
+The weekly time stays visible while location, dates and status share one
+disclosure. Semester planning opens one section at a time. The Planner shortcut
+opens course selection directly. Setup choices open beside the trailing arrow.
+An unfinished optional section shows `Needs review`. Start-ritual labels
+wrap beside the include checkbox and direct remove, up and down controls.
+Ordinary floating messages stay centered on wide screens. Sign-in and Setup
+show persistent errors inline, with the original retry and recovery actions.
 
 First-run Setup requires only Typical weekday and Best energy window, with an
 optional display name, routines, fixed commitments, and Study Setup. Focus
@@ -1384,6 +1398,10 @@ time and cannot pass week bounds. A seven-column layout activates only when
 every card retains at least 208 logical pixels. Dense cards grow without fixed
 height. Full week and Weekly review share Today's 1080-pixel maximum content
 width; the existing day pager is used when seven full-size columns cannot fit.
+Wide Today places progress beside check-ins and activities beside the schedule.
+The desktop ring shows the whole percentage rounded down alongside the count.
+On an empty, current synced day, `Add event` opens Planner's fixed commitment
+dialog without saving. Narrow screens retain the existing order and actions.
 Check-in buttons share their outlined state colors across mobile and desktop;
 only their responsive content arrangement differs.
 
@@ -1699,9 +1717,9 @@ This changes typography, icons, surfaces, motion, and platform branding only;
 the mobile product flows and data authority described here remain unchanged.
 
 Settings groups existing rows into shared surfaces with inset dividers and semantic
-group labels, rather than repeated headings and guest explanations. Profile stays
-collapsed; all conditional platform/account entries remain. Setup editing shortens
-only its introduction, preserving Required setup and Optional setup. Exam Study
+group labels. Profile opens separately on phones and beside the menu on desktop.
+All conditional platform/account entries remain. Setup editing shares the first-run
+landscape and keeps Required setup and Optional setup together. Exam Study
 settings groups the same controls into Study rhythm, Limits and Availability.
 Insights Overview keeps full evidence under Method & coverage; Compare uses
 Relationship and puts its complete summary under Details without changing data.

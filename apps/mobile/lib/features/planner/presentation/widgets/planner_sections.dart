@@ -11,6 +11,7 @@ import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_schedule_day_card.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../../deadline_plans/domain/exam_week_outlook.dart';
@@ -21,28 +22,91 @@ class PlannerLockedCard extends StatelessWidget {
   const PlannerLockedCard({super.key});
 
   @override
-  Widget build(BuildContext context) => const AppCard(
-    key: ValueKey('planner-locked'),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(AppIcons.lockOutline),
-        SizedBox(width: AppSpacing.md),
-        Expanded(
+  Widget build(BuildContext context) {
+    final tokens = context.visualTokens;
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          key: const ValueKey('planner-locked'),
+          padding: EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: (MediaQuery.sizeOf(context).height * .14).clamp(
+              28.0,
+              126.0,
+            ),
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Synced Planner unavailable'),
-              SizedBox(height: AppSpacing.xs),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    AppIcons.calendarTodayOutlined,
+                    size: 54,
+                    color: tokens.brand,
+                  ),
+                  PositionedDirectional(
+                    end: -6,
+                    bottom: -4,
+                    child: CircleAvatar(
+                      radius: 15,
+                      backgroundColor: tokens.surfaceInteractive,
+                      child: AppMenuIcon(
+                        AppIcons.lockOutline,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
               Text(
-                'Guest and demo sessions stay local. They do not create or invent synced plans.',
+                'Synced Planner unavailable',
+                style: text.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Planning requires a synced account. Guest sessions stay on this device.',
+                style: text.bodyMedium?.copyWith(color: tokens.textSecondary),
+                textAlign: TextAlign.center,
               ),
             ],
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+}
+
+class _EmptyAgenda extends StatelessWidget {
+  const _EmptyAgenda();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.visualTokens;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.calendarTodayOutlined, size: 26, color: tokens.brand),
+            const SizedBox(height: 8),
+            Text(
+              'No planned or fixed items.',
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class PlannerAddNewSection extends StatelessWidget {
@@ -1245,6 +1309,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
       );
 
   Widget _sevenDayList() {
+    if (widget.days.isEmpty) return const _EmptyAgenda();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1258,10 +1323,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
 
   Widget _sevenDayPager(BuildContext context, {required bool wide}) {
     if (widget.days.isEmpty) {
-      return _dayViewport(
-        context,
-        child: const Center(child: Text('No planned or fixed items.')),
-      );
+      return _dayViewport(context, child: const _EmptyAgenda());
     }
     final day = widget.days[_page.clamp(0, widget.days.length - 1)];
     final tokens = context.visualTokens;
@@ -1393,15 +1455,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
           child: _dayViewport(
             context,
             child: day.items.isEmpty
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(AppSpacing.md),
-                      child: Text(
-                        'No planned or fixed items.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
+                ? const _EmptyAgenda()
                 : _dayCard(day, showDate: false),
           ),
         ),

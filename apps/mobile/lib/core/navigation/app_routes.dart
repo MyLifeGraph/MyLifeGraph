@@ -16,6 +16,7 @@ class AppRoutes {
   static const calendarIntegration = '/settings/integrations/calendar';
   static const preparationPlans = '/preparation-plans';
   static const planner = '/planner';
+  static const addPlannerCommitment = 'add-planner-commitment';
   static const plannerReplan = '/planner/replan';
   static const insights = '/insights';
   static const quickAction = '/quick-action';
