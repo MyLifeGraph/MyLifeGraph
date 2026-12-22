@@ -2,7 +2,8 @@
 
 ## Aktueller Einstieg
 
-Der neue Operator-Kandidat verwendet `gpt-6.1-sol` im Standardmodus, nicht Fast.
+Der neue Operator-Kandidat verwendet `gpt-6.2-sol` mit Medium im Standardmodus.
+Vor der Umstellung Clients bis RC50 aktualisieren.
 API und Executor brauchen dieselbe explizite Modellkonfiguration; zuerst die
 additive Modell-/Tier-Migration installieren. CLI-Pinning, tool-deaktivierter
 Hash-Katalog und echte Provider-Abnahme bleiben Pflicht. Lokales 5.5/Fast und

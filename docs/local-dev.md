@@ -1,5 +1,23 @@
 # Local Development
 
+## Coach Sol profile
+
+On Linux, use the reviewed manifest version and a checksum-verified CLI.
+Run from the repository root with an empty candidate directory.
+
+```bash
+candidate=$(mktemp -d)
+python3 -IB deploy/vps/bin/prepare_coach_sol.py --cli /opt/mylifegraph/codex/current/bin/codex --model gpt-6.2-sol --effort medium --output-dir "$candidate"
+```
+
+The offline tool reads bundled metadata with an empty home and prints a
+registry entry. Review the generated JSON, place it in
+`services/ai_service/app/providers/codex_policy` and add the printed entry to
+`services/ai_service/app/core/coach_models.py`. Preserve previous profiles.
+Test the tool inventory, actual wire request and account before selecting the
+same ID in API and executor. See [VPS rollout](../deploy/vps/README.md).
+Generating a candidate never changes a live setting or calls the model.
+
 ## Standalone product website
 
 The optional static product site lives in `apps/website`; it is not part of the

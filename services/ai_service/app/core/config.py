@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.coach_models import LEGACY_FAST, SOL_PROFILES
+
 
 _PROJECT_REF_PATTERN = re.compile(r"^[a-z]{20}$")
 _RELEASE_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -159,8 +161,8 @@ class Settings(BaseSettings):
         ge=0,
         alias="COACH_EXECUTOR_ALLOWED_API_UID",
     )
-    coach_operator_model: Literal["gpt-5.5", "gpt-6.1-sol"] = Field(
-        default="gpt-5.5",
+    coach_operator_model: str = Field(
+        default=LEGACY_FAST,
         alias="COACH_OPERATOR_MODEL",
     )
     coach_operator_requests_per_user_per_day: Literal[5] = Field(
@@ -308,6 +310,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_operator_pilot(self) -> "Settings":
+        if self.coach_operator_model != LEGACY_FAST and self.coach_operator_model not in SOL_PROFILES:
+            raise ValueError("COACH_OPERATOR_MODEL must be a reviewed operator profile.")
         if self.operator_codex_pilot_enabled and self.normalized_app_env not in {
             "staging",
             "pilot",

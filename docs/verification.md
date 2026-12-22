@@ -1,5 +1,13 @@
 # Verification And Agent Automation
 
+For Sol upgrades, run the VPS installer and profile tests, the Coach provider
+and Flutter suites, plus `supabase/tests/coach_operator_sol61_standard_test.sql`.
+Reproduce the reviewed profile with the pinned CLI. Capture a synthetic request
+on loopback with empty credentials and verify the model, reasoning level, tier
+and tool inventory, including nested tools in Responses Lite. A real synthetic
+CLI turn checks account acceptance only. Verify a separate end-to-end turn
+after promotion before claiming the hosted Coach works.
+
 Coach V4 changes require mocked provider contract tests (including
 `store:false`, tool replay, invalid credentials/output, rate limits, timeout,
 no fallback, parallel key isolation, pre-stream admission, durable global

@@ -1329,7 +1329,7 @@ def test_busy_turn_is_rejected_before_claim_or_snapshot(monkeypatch) -> None:
     assert provider.calls == 0
 
 
-@pytest.mark.parametrize("model", ["gpt-5.5", "gpt-6.1-sol"])
+@pytest.mark.parametrize("model", ["gpt-5.5", "gpt-6.1-sol", "gpt-6.2-sol"])
 def test_operator_turn_reserves_records_dispatch_and_releases(model: str) -> None:
     repository = AgentRepository()
     provider = OperatorProvider()
@@ -1355,7 +1355,7 @@ def test_operator_turn_reserves_records_dispatch_and_releases(model: str) -> Non
     assert result.provenance.provider_mode == "operator_subscription_pilot"
     assert result.provenance.fast_mode is (model == "gpt-5.5")
     assert result.provenance.service_tier == (
-        "standard" if model == "gpt-6.1-sol" else "fast"
+        "standard" if model != "gpt-5.5" else "fast"
     )
     assert result.provenance.model_requested == model
     assert result.provenance.model_reported == model

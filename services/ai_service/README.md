@@ -16,11 +16,11 @@ new migration and backend before enabling the updated client; older clients
 cannot parse new open-end rows. This extension has not been deployed.
 
 
-The operator executor supports exactly `gpt-6.1-sol` with Standard tier
-(`service_tier="default"`, `fast_mode=false`) in addition to legacy
-`gpt-5.5`/Fast. API and executor must use the same explicit operator model.
-Apply the additive model/tier migration before selecting Sol; old clients must
-be updated before reading Sol provenance. Local development stays 5.5/Fast,
+Operator launches are restricted to reviewed profiles in `app/core/coach_models.py`.
+The release candidate selects `gpt-6.2-sol` with Medium reasoning, Standard
+tier (`service_tier="default"`, Fast off). 6.1/Low and 5.5/Fast remain valid.
+Apply the Sol family migration and update readers before switching API and
+executor together. Local development stays 5.5/Fast,
 BYOK providers and 5-per-user/15-global UTC operator budgets are unchanged.
 Each model uses its own hash-checked tool-disabled metadata catalog; there is
 no automatic model fallback. Actual CLI/provider acceptance is a separate gate.
@@ -1070,7 +1070,7 @@ shell, web search, planning and user-input tools. The data-agent's raw CLI surfa
 contains three resource helpers; the single Coach MCP server rejects their
 resource methods, so they do not add data or filesystem authority. Missing or
 altered policy files disable readiness and prevent a cached ready state from
-dispatching a turn. The VPS pins CLI 0.153.4; local development's optional
+dispatching a turn. The VPS manifest pins CLI 0.179.0; local development's optional
 expected-version setting does not establish compatibility for other versions.
 The legacy response path does not configure an MCP server.
 

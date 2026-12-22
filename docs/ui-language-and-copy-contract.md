@@ -909,8 +909,9 @@ the full explanation. Package identifiers remain available as app-label tooltips
   `Snapshot source coverage`, conservative source periods/counts, actual
   inspection/SQL/Python step summaries, limitations, uncertainty, and technical
   provenance. Coverage must not be described as the exact rows returned by one
-  query or used in the answer. The live local/operator Codex label is exactly
-  `gpt-5.5 · Fast configured`. It must not display a plot, chain-of-thought,
+  query or used in the answer. Local and legacy Fast use
+  `gpt-5.5 · Fast configured`. Operator Standard displays the requested ID,
+  for example `gpt-6.2-sol · Standard configured`. It must not display a plot, chain-of-thought,
   invented evidence, or an executable app action.
 - Coach answers use observational language, separate observed data from
   uncertain interpretation/missing information/general explanation, and never

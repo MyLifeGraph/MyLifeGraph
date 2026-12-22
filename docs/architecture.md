@@ -1659,6 +1659,11 @@ Fast mode. Missing or mismatched provider/model/tier support fails closed;
 there is no provider, model, or tier fallback. Hosted operator turns never give
 FastAPI access to Codex OAuth or the rootless Docker socket; the executor
 environment is allowlisted and contains no application/Supabase secret.
+For the operator, the API and executor share a reviewed Sol profile registry.
+Host preflight checks matching configured IDs when enabled. The executor sets
+reasoning explicitly. A missing provider-reported ID is never invented. Flutter
+and SQL validate the numbered Sol family and Standard tier independently of
+the registry that authorizes launches.
 Each VPS release loads a generated, source-revision-tagged analysis-image name
 after mutable executor configuration. Retaining the previous tag keeps code and
 sandbox runtime aligned when the release symlink is rolled back.

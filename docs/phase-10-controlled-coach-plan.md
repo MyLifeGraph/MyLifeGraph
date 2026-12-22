@@ -239,8 +239,9 @@ gate. Automated tests use deterministic fakes and need no Codex login, network
 call, or live provider key. Live checks remain separately opt-in and must not
 be claimed unless they were actually run.
 
-The VPS CLI remains pinned to Codex 0.153.4. The operator now supports explicit
-`gpt-6.1-sol`/Standard as well as historical `gpt-5.5`/Fast; local development
+The VPS manifest pins Codex 0.179.0. The operator supports reviewed
+`gpt-6.2-sol`/Medium and `gpt-6.1-sol`/Low profiles at Standard tier,
+as well as historical `gpt-5.5`/Fast. Local development
 remains 5.5/Fast. A content-hash-bound copy of the complete selected
 model metadata now disables model-driven shell, apply-patch and tool-search
 capabilities without replacing its reasoning, instruction or service-tier
@@ -688,7 +689,7 @@ standard-tier downgrade. User-visible provenance is
 `gpt-5.5 · Fast configured`.
 
 The hosted pilot provider is exactly `operator_codex_pilot` with mode
-`operator_subscription_pilot`. Its production selection is `gpt-6.1-sol` with
+`operator_subscription_pilot`. The candidate selects `gpt-6.2-sol`, Medium reasoning, with
 explicit `service_tier="default"` and `features.fast_mode=false`; public
 provenance says `standard`, `configured`, `false`. Historical 5.5/Fast remains
 valid, reported models must match the requested model, and fallback is forbidden.
@@ -696,10 +697,10 @@ Each model has a distinct content-hash-bound tool-disabled metadata catalog.
 Apply the additive model/tier SQL before changing matching API/executor settings;
 verify installed CLI acceptance and an actual bounded turn before rollout claims.
 Existing provider isolation, tool limits and UTC operator quotas remain intact.
-The hosted CLI pin is 0.161.0. The prior 0.153.4 client rejected Sol with
-`unavailable_model`; an isolated 0.161.0 synthetic turn succeeded on the same
-pilot account. This client upgrade preserves Standard tier, Low reasoning,
-the hash-bound tool-disabled catalogs, strict response validation and quotas.
+Only the server profile registry authorizes a launch. Flutter and SQL accept
+numbered Sol identifiers with Standard tier and Fast off, so compatible version
+increments need no client or SQL allowlist edit. Keep old profiles to read history.
+Changing a model family, tier or wire format requires separate compatibility work.
 Catalog filenames retain their source metadata revision, not the runtime pin.
 Production availability still requires a successful post-restart turn.
 FastAPI holds no Codex state and cannot use the

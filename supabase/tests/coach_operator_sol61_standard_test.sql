@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(18);
 create temporary table sol_reply as select jsonb_build_object(
   'contract_version', 'coach-response-v4',
   'request_id', 'ed610000-0000-4000-8000-000000000001',
@@ -31,6 +31,21 @@ select ok(private.coach_response_is_valid_v4(jsonb_set(jsonb_set(jsonb_set(jsonb
   '{provenance,model_requested}','"gpt-5.5"'),'{provenance,model_reported}','"gpt-5.5"'),
   '{provenance,service_tier}','"fast"'),'{provenance,fast_mode}','true'),
   'ed610000-0000-4000-8000-000000000001','[]'), 'legacy Fast history remains valid') from sol_reply;
+-- New claims and completions use 6.2, while the tests above still prove 6.1 history.
+update sol_reply set value = jsonb_set(jsonb_set(value,
+  '{provenance,model_requested}','"gpt-6.2-sol"'),'{provenance,model_reported}','"gpt-6.2-sol"');
+select ok(private.coach_response_is_valid_v4(value,
+  'ed610000-0000-4000-8000-000000000001','[]'), '6.2 Sol standard is valid') from sol_reply;
+select ok(not private.coach_response_is_valid_v4(jsonb_set(value,'{provenance,model_reported}','"gpt-6.1-sol"'),
+  'ed610000-0000-4000-8000-000000000001','[]'), 'wrong Sol version rejected') from sol_reply;
+select ok(not private.coach_response_is_valid_v4(jsonb_set(value,'{provenance,fast_mode}','true'),
+  'ed610000-0000-4000-8000-000000000001','[]'), '6.2 Fast rejected') from sol_reply;
+select ok(private.coach_response_is_valid_v4(jsonb_set(jsonb_set(value,
+  '{provenance,model_requested}',to_jsonb(slug)),'{provenance,model_reported}',to_jsonb(slug)),
+  'ed610000-0000-4000-8000-000000000001','[]') is not distinct from valid, 'Sol family ' || slug)
+from sol_reply cross join (values
+  ('gpt-6.3-sol',true),('gpt-6x2-sol',false),('gpt-6.2-sol-fast',false)
+) as examples(slug,valid);
 select ok(has_function_privilege('service_role',
   'public.complete_coach_request_v3(uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,jsonb,timestamptz)','EXECUTE'),
   'service completion privilege preserved');
@@ -47,10 +62,10 @@ set local role service_role;
 select is(public.claim_coach_request_v8('ed600000-0000-4000-8000-000000000001',
   'coach-request-v4','ed610000-0000-4000-8000-000000000001',
   encode(extensions.digest(convert_to('Test Sol','UTF8'),'sha256'),'hex'), current_date,
-  'operator_codex_pilot','operator_subscription_pilot','gpt-6.1-sol','explicit',
+  'operator_codex_pilot','operator_subscription_pilot','gpt-6.2-sol','explicit',
   now(),now()+interval '240 seconds',5,true)->>'state','pending','Sol claim accepted');
 select is((select model_requested from public.coach_requests where request_id=
-  'ed610000-0000-4000-8000-000000000001'),'gpt-6.1-sol','exact model is persisted');
+  'ed610000-0000-4000-8000-000000000001'),'gpt-6.2-sol','exact model is persisted');
 reset role;
 select lives_ok($sql$ select public.complete_coach_request_v3(
   'ed600000-0000-4000-8000-000000000001','ed610000-0000-4000-8000-000000000001',
@@ -59,7 +74,7 @@ select lives_ok($sql$ select public.complete_coach_request_v3(
     'context_bytes',0,'reply_codepoints',(select char_length(value->>'reply') from sol_reply)),now()) $sql$,
   'Standard completion passes the existing ledger and row constraints');
 select is((select response#>>'{provenance,model_requested}' from public.coach_requests
-  where request_id='ed610000-0000-4000-8000-000000000001'),'gpt-6.1-sol',
+  where request_id='ed610000-0000-4000-8000-000000000001'),'gpt-6.2-sol',
   'validator normalization never rewrites saved provenance');
 select * from finish();
 rollback;

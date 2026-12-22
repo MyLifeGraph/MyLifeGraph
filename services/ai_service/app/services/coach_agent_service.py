@@ -18,6 +18,7 @@ from app.coach_turn_lifecycle import (
     CoachPersistenceRateLimited,
     utc_now,
 )
+from app.core.coach_models import SOL_PROFILES
 from app.core.config import Settings
 from app.models.coach import (
     COACH_AGENT_CONTEXT_VERSION,
@@ -1127,7 +1128,7 @@ class CoachAgentService:
         trace: CoachAgentTrace,
         evidence: list[CoachAgentEvidence],
     ) -> CoachAgentResponse:
-        standard_codex = identity[0] == "operator_codex_pilot" and identity[2] == "gpt-6.1-sol"
+        standard_codex = identity[0] == "operator_codex_pilot" and identity[2] in SOL_PROFILES
         fast_codex = not standard_codex and identity[0] in {
             "local_codex_oauth",
             "operator_codex_pilot",
@@ -1174,7 +1175,7 @@ class CoachAgentService:
         global_remaining: int | None = None,
     ) -> CoachAgentCapabilitiesResponse:
         identity = self._identity()
-        standard_codex = identity[0] == "operator_codex_pilot" and identity[2] == "gpt-6.1-sol"
+        standard_codex = identity[0] == "operator_codex_pilot" and identity[2] in SOL_PROFILES
         fast_codex = not standard_codex and identity[0] in {
             "local_codex_oauth",
             "operator_codex_pilot",

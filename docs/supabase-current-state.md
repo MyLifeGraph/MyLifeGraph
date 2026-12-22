@@ -8,7 +8,13 @@ migration is recorded in [Verification](verification.md#current-verified-baselin
 including the post-apply function identity and permission checks. Inspect live
 history before future rollout; repository inventory alone is not live evidence.
 
-The latest repository migration is `20261114163504_streak_push_reminders.sql`.
+The latest repository migration is `20261222015000_coach_sol_family.sql`.
+It updates the existing claim and v4 response guards in place for numbered
+`gpt-M.m-sol` models. Standard tier, model equality when reported, Fast off,
+legacy 5.5/Fast, privileges and quota enforcement stay intact. The API and
+executor independently restrict launch to reviewed profiles. No table changes.
+
+The previous migration is `20261114163504_streak_push_reminders.sql`.
 It adds default-off `streak` Push settings, two receipt kinds and service-only
 `get_streak_push_candidates_v1(uuid,text,bigint)`. Private invoker helpers resolve
 the existing streak deadline, timely receipt pairs, due windows, locked reservations

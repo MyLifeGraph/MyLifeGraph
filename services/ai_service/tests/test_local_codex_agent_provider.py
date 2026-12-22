@@ -92,11 +92,20 @@ def test_fixed_model_catalog_preserves_upstream_model_metadata() -> None:
     assert local_codex_module._tool_catalog_valid()
 
 
-def test_standard_model_catalog_disables_native_tools_and_is_hash_bound() -> None:
-    catalog = json.loads(local_codex_module._STANDARD_TOOL_CATALOG_PATH.read_text(encoding="utf-8"))
+def test_operator_cannot_launch_unreviewed_sol() -> None:
+    with pytest.raises(ValueError, match="reviewed operator profile"):
+        Settings(_env_file=None, COACH_OPERATOR_MODEL="gpt-6.3-sol")
+
+
+@pytest.mark.parametrize("slug", local_codex_module.SOL_PROFILES)
+def test_standard_model_catalog_disables_native_tools_and_is_hash_bound(slug: str) -> None:
+    catalog = json.loads(local_codex_module._catalog_path(slug).read_text(encoding="utf-8"))
     assert len(catalog["models"]) == 1
     model = catalog["models"][0]
-    assert model["slug"] == "gpt-6.1-sol"
+    assert model["slug"] == slug
+    assert local_codex_module.SOL_PROFILES[slug].reasoning in {
+        item["effort"] for item in model["supported_reasoning_levels"]
+    }
     assert model["shell_type"] == "disabled"
     assert model["apply_patch_tool_type"] is None
     assert model["supports_search_tool"] is False
@@ -104,7 +113,7 @@ def test_standard_model_catalog_disables_native_tools_and_is_hash_bound() -> Non
     assert model["tool_mode"] is None
     assert model["multi_agent_version"] is None
     assert model["node_repl_disabled"] is True
-    assert local_codex_module._tool_catalog_valid("gpt-6.1-sol")
+    assert local_codex_module._tool_catalog_valid(slug)
     assert not local_codex_module._tool_catalog_valid("unknown")
 
 
@@ -572,7 +581,7 @@ def test_agent_fails_honestly_when_private_workdir_cannot_be_removed(
             shutil.rmtree(agent_workdir, ignore_errors=True)
 
 
-@pytest.mark.parametrize("model", ["gpt-5.5", "gpt-6.1-sol"])
+@pytest.mark.parametrize("model", ["gpt-5.5", "gpt-6.1-sol", "gpt-6.2-sol"])
 def test_operator_executor_mode_needs_no_supabase_secret_and_filters_children(
     tmp_path: Path,
     model: str,
@@ -641,8 +650,11 @@ def test_operator_executor_mode_needs_no_supabase_secret_and_filters_children(
         if value == "-c"
     ]
     assert agent_argv[agent_argv.index("--model") + 1] == model
-    assert ('service_tier="default"' if model == "gpt-6.1-sol" else 'service_tier="fast"') in configs
-    assert ("features.fast_mode=false" if model == "gpt-6.1-sol" else "features.fast_mode=true") in configs
+    effort = [arg for arg in configs if arg.startswith("model_reasoning_effort=")]
+    expected = {"gpt-6.1-sol": "low", "gpt-6.2-sol": "medium"}
+    assert effort == ([f'model_reasoning_effort="{expected[model]}"'] if model in expected else [])
+    assert ('service_tier="default"' if model != "gpt-5.5" else 'service_tier="fast"') in configs
+    assert ("features.fast_mode=false" if model != "gpt-5.5" else "features.fast_mode=true") in configs
     assert (
         "mcp_servers.coach_data.env.DOCKER_HOST="
         + json.dumps("unix:///run/user/1234/docker.sock")
