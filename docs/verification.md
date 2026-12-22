@@ -7456,6 +7456,13 @@ verified Web output and the newest other valid one. Safety tests cover
 unexpected files, redirects, hardlinks, concurrent locks, dry runs, age limits
 and idempotence. Only the normal cached local path performs maintenance.
 
+Both signing workflows write temporary Flutter timing data outside the
+upload directory. The report lists kernel milliseconds, the number of AOT
+compilations and the longest AOT duration. Those compilations can overlap.
+Use the signed build step and complete workflow timestamps for elapsed time.
+The diagnostic report never substitutes for signature or identity checks.
+Both signed jobs wait for Gradle setup and Flutter checks before loading keys.
+
 Manual verification/on-demand APK workflows accept `no_cache=true`; repository
 variable `CI_NO_CACHE=true` covers all build workflows, including tag builds.
 This bypasses both restores and saves. Locally use

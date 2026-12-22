@@ -9,13 +9,36 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { cacheKey, identity, manifest, pruneWeb, refreshWebOutput } from './web_build_cache.mjs';
 import { fileDigest, localOnly, toolEnvironment, trimKernels, withBuildLock } from './local_build_storage.mjs';
-import { debugArgs, emulatorArgs, main } from './local_android.mjs';
+import { debugArgs, emulatorArgs, gradleLauncher, main } from './local_android.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'mlg-storage-'));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   return root;
 }
+
+test('local debug prefers a complete binary Gradle and reuses an existing full install', t => {
+  const root = fixture(t);
+  const fallback = gradleLauncher(root);
+  assert.match(fallback.at(-1), /gradle-wrapper\.jar$/);
+  function install(name) {
+    const url = `https://services.gradle.org/distributions/${name}.zip`;
+    const id = BigInt('0x' + createHash('md5').update(url).digest('hex')).toString(36);
+    const dist = join(root, 'wrapper', 'dists', name, id);
+    const lib = join(dist, 'gradle-8.14', 'lib');
+    mkdirSync(join(lib, 'agents'), {recursive:true});
+    const jar = join(lib, 'gradle-gradle-cli-main-8.14.jar');
+    writeFileSync(jar, '');
+    writeFileSync(join(lib, 'agents', 'gradle-instrumentation-agent-8.14.jar'), '');
+    return { jar, marker: join(dist, name + '.zip.ok') };
+  }
+  const full = install('gradle-8.14-all');
+  writeFileSync(full.marker, '');
+  const bin = install('gradle-8.14-bin');
+  assert.equal(gradleLauncher(root).at(-1), full.jar);
+  writeFileSync(bin.marker, '');
+  assert.equal(gradleLauncher(root).at(-1), bin.jar);
+});
 
 test('preserve a changed writer lock even if the build action succeeds', t => {
   const root = fixture(t);

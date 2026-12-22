@@ -84,7 +84,18 @@ jobs:
       - name: Verify release configuration
         run: |
           npm run verify:android-release
+          # Configure plugins and the Kotlin DSL on the runner before signing.
+          # Reuse the daemon in assembleRelease without caching build outputs.
+          (cd apps/mobile/android && ./gradlew --parallel --quiet help) &
+          gradle_pid=$!
           npm run verify:release-cleanup
+          cd apps/mobile
+          flutter analyze --no-pub
+          flutter test --no-pub \
+            test/app_config_environment_test.dart \
+            test/auth_recovery_test.dart \
+            test/coach_credentials_test.dart
+          wait "$gradle_pid"
 
       - name: Derive update-safe Android identity
         id: identity
@@ -132,9 +143,13 @@ jobs:
           # Parallel projects only on this disposable runner. No build-output cache.
           export GRADLE_OPTS="-Dorg.gradle.parallel=true"
           flutter build apk --release --no-pub \
+            --performance-measurement-file="$RUNNER_TEMP/flutter-apk-timing.json" \
             --build-name='${{ steps.identity.outputs.build_name }}' \
             --build-number='${{ steps.identity.outputs.build_number }}' \
             --dart-define-from-file="$RUNNER_TEMP/mylifegraph-pilot-defines.json"
+
+      - name: Report Flutter compile times
+        run: node scripts/apk_timing.mjs
 
       - name: Verify APK signer and checksum
         env:
@@ -180,3 +195,4 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/mylifegraph-pilot-defines.json"
           rm -f "$RUNNER_TEMP/mylifegraph-upload.jks"
+          rm -f "$RUNNER_TEMP/flutter-apk-timing.json"

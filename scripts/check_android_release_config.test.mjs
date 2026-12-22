@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { compileTimes } from './apk_timing.mjs';
 import test from 'node:test';
 
 import {
@@ -25,6 +26,37 @@ test('blocking notification artwork decodes a PNG, not adaptive launcher XML', (
   ));
   assert.deepEqual(artwork.subarray(0, 8),
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+});
+
+test('both signed jobs finish Gradle preparation before any signing inputs', () => {
+  const order = [
+    'flutter pub get --enforce-lockfile', 'npm run verify:android-release',
+    './gradlew --parallel --quiet help) &', 'gradle_pid=$!', 'flutter analyze --no-pub',
+    'flutter test --no-pub', 'wait "$gradle_pid"', 'secrets.ANDROID_KEYSTORE_BASE64',
+    'flutter build apk --release --no-pub', 'apksigner verify', 'actions/upload-artifact@',
+  ];
+  for (const file of ['pilot-release-apk.yml', 'staging-debug-apk.yml']) {
+    const source = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+    let previous = -1;
+    for (const token of order) {
+      const position = source.indexOf(token);
+      assert.ok(position > previous, token);
+      previous = position;
+    }
+    assert.doesNotMatch(source, /--split-per-abi|--target-platform|--no-shrink|--no-tree-shake-icons/);
+  }
+});
+
+test('timings exclude failed, skipped and unrelated targets and do not add overlapping ABIs', () => {
+  const aot = {name:'android_aot', elapsedMilliseconds:27, skipped:false, succeeded:true};
+  const kernel = {...aot, name:'kernel_snapshot_program', elapsedMilliseconds:20};
+  assert.deepEqual(compileTimes({targets:[
+    kernel, aot, {...aot, elapsedMilliseconds:40}, {...aot, elapsedMilliseconds:31},
+    {...aot, elapsedMilliseconds:500, skipped:true}, {...aot, elapsedMilliseconds:600, succeeded:false},
+    {...aot, elapsedMilliseconds:'private'}, {...aot, name:'other', elapsedMilliseconds:900},
+  ]}), {kernelMs:20, aotCount:3, longestAotMs:40});
+  assert.equal(compileTimes({targets:[aot]}), null);
+  assert.equal(compileTimes({targets:[kernel]}), null);
 });
 
 const expectedWrapperProperties = {
