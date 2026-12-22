@@ -64,6 +64,11 @@ tour returned HTTP 200. This does not verify installed Android browser handling.
 The Windows affected run selected Full and stopped at the missing `setsid`
 command in the supervisor test. Linux verification is separate.
 
+The desktop Today browser journey exposed a merged heading and explanation
+in the accessibility tree. A Flutter regression reproduced the changed
+button name before the fix and checked the open heading, hint, bounds and
+separate progress heading at 320, 390 and 1360 logical pixels afterward.
+
 ### Local first-run flow
 
 On the working tree based on `4124f582`, the Flutter auth recovery, repository,

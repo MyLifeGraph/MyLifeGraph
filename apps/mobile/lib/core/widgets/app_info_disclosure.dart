@@ -32,8 +32,11 @@ class AppInfoHeading extends StatelessWidget {
       final label =
           '${disclosure._expanded ? "Hide" : "Show"} information about ${disclosure.widget.topic}';
       return Semantics(
+        // Keep the heading independent of adjacent actions and revealed text,
+        // including inside a desktop Table cell.
+        container: true,
         button: true,
-        hint:label,
+        hint: label,
         expanded: disclosure._expanded,
         child: Tooltip(
           message: label,

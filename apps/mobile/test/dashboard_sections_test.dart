@@ -566,6 +566,14 @@ void main() {
       await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
       await tester.pumpAndSettle();
       expect(find.text("Today's scheduled time blocks, in order."), findsOneWidget);
+      final openHeading = tester.getSemantics(schedule);
+      expect(openHeading.label, "Today's schedule");
+      expect(openHeading.hint, "Hide information about Today's schedule");
+      expect(openHeading.rect.size, bounds.size);
+      expect(
+        tester.getSemantics(find.text("Today's progress")).label,
+        "Today's progress",
+      );
       await tester.tap(find.byTooltip("Hide information about Today's schedule"));
       await tester.pumpAndSettle();
       expect(find.text("Today's scheduled time blocks, in order."), findsNothing);

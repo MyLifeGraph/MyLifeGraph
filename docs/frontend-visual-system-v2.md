@@ -694,7 +694,9 @@ or motion.
 Only optional explanation or methodology belongs behind this control. Consent,
 the consequence of a mutation, current/stale/error state, unavailable source
 truth, required provenance, and the action needed to continue remain visible.
-Several disclosures may stay open independently.
+Several disclosures may stay open independently. When a Liquid Glass heading
+is itself the help button, its accessible name and hit area stay separate
+from the description, adjacent actions and progress indicators.
 
 Every layout uses the global 44×44 hit/focus/semantics target around a
 24×24 container containing a quiet 20×20 `AppIcons.infoOutline` icon. The
