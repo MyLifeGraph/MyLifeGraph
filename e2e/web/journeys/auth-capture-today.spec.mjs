@@ -81,8 +81,8 @@ test('@auth-capture-today signs in, persists Evening, and renders Today', async 
   // The default Liquid Glass theme makes the heading itself the help button.
   // Icon variants still have their exact 44px geometry covered by widget tests.
   const agendaHeading = page.getByRole('button', {
-    name: "Today's schedule",
-    exact: true,
+    // On hover Flutter appends the visible tooltip via aria-owns.
+    name: /^Today's schedule(?: (?:Show|Hide) information about Today's schedule)?$/,
   });
   await expect(agendaHeading).toHaveAttribute('aria-expanded', 'false');
   const closedHitTargetBounds = await agendaHeading.boundingBox();
