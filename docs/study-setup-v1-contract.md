@@ -74,11 +74,16 @@ per-course states.
 
 ## Onboarding And Guest Boundary
 
-Editing Setup has one compact introduction below the existing page title.
+Editing Setup uses the same responsive landscape as first run with a back
+action and a single form. Changing the energy window updates the sky.
 Required setup and Optional setup cards, their labels, inputs and optional
-accordions are preserved. First-time onboarding and all save semantics are unchanged.
+accordions are preserved. On first run, weekday and energy each have a separate
+step. The third step has the optional display name and opens each optional
+editor in place. Done and Back keep draft changes without writing. Start with
+Today validates and saves through the same controller, including UTC review
+and pending-save recovery.
 
-`Focus setup` and `Semester planning` are collapsed optional sections. Enabling
+`Focus setup` and `Semester planning` are optional sections, collapsed when editing in Settings. Enabling
 Focus setup initializes 45 minutes of focus, 10 minutes of recovery, and these
 active suggestions:
 
@@ -294,16 +299,21 @@ Intake/Study shapes remain unchanged.
 
 ## Visual presentation
 
-The single-page Setup presentation uses an eyebrow/hero, an outlined required
-card, and one `Optional setup` card containing four icon-led accordions. There is
+The single-page Settings editor groups weekday and energy in `Required setup`.
+`Optional setup` contains the name and four icon-led accordions. There is
 no stepper. Existing theme colors, fields, expansion defaults, review, errors,
 and Save/retry behavior remain unchanged. Optional section previews are short;
-routine activation requirements stay visible inside Routines. Focus/recovery
-fields share a row when space and text size permit. Each preparation item uses
-one row: expanding text input, include checkbox, down/up buttons side by side,
-and a remove icon at the right edge. Boundary moves remain disabled; the 120-character limit
-is unchanged. Routine/commitment remove and duplicate actions use labelled icon
-controls. No field, activation or save semantics change.
+routine activation requirements stay visible inside Routines. Focus and recovery
+use separate selection rows. Each preparation item has an editable wrapping
+label, include checkbox and direct remove, up and down controls. Boundary moves are disabled. The
+120-character limit, ordering, include flags and remove behavior remain.
+Only one routine or fixed commitment expands in its list. Creating or
+duplicating an entry opens it, and selecting a summary restores the draft by
+key. The final review uses the existing validator for each populated section.
+Only the full save can apply the draft. Current semester, next semester and
+course selection share one accordion. The study shortcut opens course selection.
+Commitments group optional location, validity and status in one disclosure,
+initially open for populated location, dates or an archived status.
 
 Required and summary surfaces use the same compact inset as the Optional
 setup group. Routine/commitment actions sit beside their title input inside

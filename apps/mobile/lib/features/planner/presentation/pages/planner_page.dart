@@ -71,7 +71,9 @@ class _ProposalPreviewBinding {
 }
 
 class PlannerPage extends ConsumerStatefulWidget {
-  const PlannerPage({this.preview, super.key});
+  const PlannerPage({this.preview, this.openCommitment = false, super.key});
+
+  final bool openCommitment;
 
   final TabPreview<PlannerOverview>? preview;
 
@@ -96,6 +98,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   final _sevenDayKey = GlobalKey();
   bool _showPlanning = false;
   bool _addMenuOpen = false;
+  bool _handledCommitment = false;
   final Set<String> _updatingTaskIds = {};
 
   @override
@@ -118,6 +121,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final examPlanHealth = ref.watch(examPlanHealthProvider);
     final controller = ref.read(plannerControllerProvider.notifier);
     final current = state.overview;
+    if (widget.openCommitment && !_handledCommitment && current != null && state.canMutate) {
+      _handledCommitment = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        final latest = ref.read(plannerControllerProvider);
+        _createCommitment(latest.overview);
+      });
+    }
     final preview = widget.preview;
     if (state.operation != PlannerOperation.loading) {
       if (current != null && state.canMutate && _updatingTaskIds.isEmpty) {

@@ -73,8 +73,9 @@ and open Permissions & limits; channel failures never display raw
 New untimed Habit creation uses `Minutes (optional)` and
 `Save habit`; supplying minutes retains `Preview plan`. Existing scheduled
 Habits keep their required duration. Morning clock controls say `15m` and have
-explicit 15-minute earlier/later tooltips. Profile detail uses a compact
-expandable `Profile` header, without an extra explanatory paragraph.
+explicit 15-minute earlier/later tooltips. Profile details open from the compact
+`Profile` row, on a separate page with a `Back` action on phones
+and alongside the menu on desktop.
 
 Blocking editor labels are `Rules`, `Time windows`, `Shared daily budget`,
 `Block now` and `Search or add domain`. Detail controls appear only for enabled
@@ -231,8 +232,8 @@ or successful-history evidence when a load fails.
 
 Supporting copy avoids repeating headings or immediately visible fields.
 Settings section headings omit summary lists; individual options keep useful
-help and state. Setup explains required inputs once in its hero and retains
-field-level required/optional labels. Today keeps its independent information
+help and state. Setup distinguishes required and optional inputs in the
+section headings. Today keeps its independent information
 controls with brief descriptions, including unchanged streak/progress rules.
 Planner uses `Plan your tasks and study time`; preview/confirmation warnings,
 calendar import limits, data-quality caveats, costs, consent, and save errors
@@ -301,8 +302,8 @@ until a schedule is set and activation is explicit. Condensed Study Setup copy
 must retain recovery-reservation, local-only/unscored start-checklist, and
 no-automatic-task/calendar/notification meanings. `Include in start ritual`
 labels the checkbox through tooltip and item-specific semantics; it is not
-completion or a recorded score. Direct icon controls retain the tooltips
-`Move up`, `Move down`, and `Remove preparation item`. Compact remove and
+completion or a recorded score. Each item provides direct buttons for
+`Remove preparation item`, `Move up` and `Move down`. Compact remove and
 duplicate icons retain their existing action text as tooltips.
 The routine field uses `Schedule`; its activation prerequisite remains in the
 visible section guidance. `Setup summary` describes the complete setup state
@@ -423,13 +424,13 @@ Streak uses `Check-in streak` (or `Streak` at narrow widths) and `N day(s)`,
 without redundant `consecutive` copy or conversion to months. Its explanation
 retains the both-captures rule and grace for the unfinished current day.
 Optional information icons are quiet, not removed when they explain a rule.
-Settings names the local preference `Haptic feedback` / `Subtle taps · This device`.
+Settings names the local preference `Haptic feedback` under `This device`.
 
 The primary Today surface uses these exact concepts:
 
 - `Check-in streak` for consecutive dates with both saved check-ins;
 - `Today's progress` and `x/y completed` for the transparent dynamic count;
-- `Today's schedule` for the vertical timed agenda;
+- `Today's schedule` for the vertical timed agenda. Wide empty days use `No events today` and, when creation is available, `Add event`;
 - `Setup commitment`, `Preparation`, `Calendar`, and `Focus` for agenda source
   categories;
 - `Today & overdue`, `All tasks`, and `Habits for today` for execution;
@@ -739,14 +740,15 @@ Ready devices keep `Review lock` / `Use with Focus` and their explicit confirmat
 Focus's compact composer omits the repeated finish/linkage explanation without
 changing its independent completion semantics or implying automatic task completion.
 
-Mobile Auth uses a larger MyLifeGraph heading and `Make room for a better day.`
-Email fields are directly visible, with existing recovery/resend actions;
-Google and the mode-appropriate guest option remain available.
-Desktop Auth introduces `Sign in to sync your personal data.` in synced-only mode, or
-`Sign in to sync, or try a local demo.` otherwise. The guest action explains
-`Local demo. Setup stays here; check-ins may transfer on sign-in.` Google needs
-no repeated subtitle. Full privacy disclosures and authentication errors remain
-available; the checkbox still explains recorded notice/time and no birth date.
+Auth opens with `Welcome to MyLifeGraph`. `Continue with Google` and
+`Continue with email` sit above the existing-account `Sign in` action.
+Email shows `Sign in` and `Create account` plus recovery or resend.
+`Check your inbox` follows a successful signup awaiting confirmation.
+Where available, the guest action explains
+`Local demo. Setup stays here; check-ins may transfer on sign-in.`
+Privacy, age acceptance, recorded notice/time and authentication errors remain.
+First run asks about a typical weekday and energy before `Make it yours`.
+`Done` returns to the draft and `Start with Today` submits it.
 
 Android Focus protection names app-blocking modes `Focus sessions`, `Weekly
 schedule`, and `Always block`. Weekly selection confirms days/times in one
@@ -937,6 +939,10 @@ browser selectors are updated.
 
 Setup editing uses `Your routine and study preferences.` below the existing
 page title; Required setup and Optional setup retain their cards and fields.
+`Search settings` uses local labels and aliases. Nested results name the
+parent destination. `Push reminders` and `In-app reminders` distinguish
+Android notifications from foreground banners. The menu groups are
+`Planning & focus`, `Reminders`, `Connections`, `This device` and `Account & app`.
 Settings removes repeated guest-only explanations in favor of locks and
 `Locked options need a synced account.` Destructive consequences remain explicit.
 Exam Study settings groups existing inputs under `Study rhythm`, `Limits`, and

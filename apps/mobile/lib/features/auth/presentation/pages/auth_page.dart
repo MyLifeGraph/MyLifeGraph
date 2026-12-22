@@ -4,7 +4,6 @@ import 'package:my_life_graph/core/theme/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/navigation/app_routes.dart';
@@ -17,6 +16,11 @@ import '../../domain/auth_captcha.dart';
 import '../captcha/auth_captcha_challenge.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
 
+import 'journey.dart';
+import 'journey_feedback.dart';
+
+enum _Access { welcome, signIn, register, inbox }
+
 class AuthPage extends ConsumerStatefulWidget {
   const AuthPage({super.key});
 
@@ -27,8 +31,19 @@ class AuthPage extends ConsumerStatefulWidget {
 class _AuthPageState extends ConsumerState<AuthPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _nameController = TextEditingController();
-  bool _registrationMode = false;
+  _Access _access = _Access.welcome;
+  bool get _registrationMode => _access == _Access.register;
+  void _open(_Access next) {
+    if (!(_access == _Access.signIn && next == _Access.register ||
+        _access == _Access.register && next == _Access.signIn)) {
+      FocusScope.of(context).unfocus();
+    }
+    setState(() {
+      _access = next;
+      _accountHelpMessage = null;
+    });
+  }
+
   bool _submitting = false;
   bool _initialRead = true;
   String? _accountHelpMessage;
@@ -39,7 +54,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _nameController.dispose();
     super.dispose();
   }
 
@@ -79,215 +93,211 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         'Authentication failed. Check your details and connection, then try again.',
     };
 
-    return Scaffold(
-      body: ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 960;
-              final horizontalPadding = wide ? 56.0 : AppSpacing.md;
-              final verticalPadding = wide ? 48.0 : AppSpacing.md;
-              final intro = _AuthIntro(
-                compact: !wide,
-                syncedOnly: config.isHostedEnvironment,
-              );
-              final access = _AuthPanel(
-                child: _buildAccessPanel(
-                  compact: constraints.maxWidth < 600,
-                  authHasError: authState.hasError,
-                  authNotice: authNotice,
-                  authErrorMessage: authErrorMessage,
-                  showUnavailableAccountAction: profileUnavailable,
-                  isBusy: isBusy,
-                  config: config,
+    final welcome = _access == _Access.welcome;
+    final inbox = _access == _Access.inbox;
+    void back() => _open(inbox ? _Access.register : _Access.welcome);
+    final showEmail = !welcome && !inbox;
+    final help = _accountHelpMessage;
+    return PopScope(
+      canPop: welcome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !isBusy && !welcome) back();
+      },
+      child: Scaffold(
+        body: JourneyFrame(
+          key: ValueKey(
+            welcome
+                ? 'welcome'
+                : inbox
+                ? 'inbox'
+                : 'email',
+          ),
+          back: welcome || isBusy ? null : back,
+          title: switch (_access) {
+            _Access.welcome => 'Welcome to\nMyLifeGraph',
+            _Access.signIn => 'Welcome\nback',
+            _Access.register => 'Create your\naccount',
+            _Access.inbox => 'Check your inbox',
+          },
+          alternateTitle: showEmail
+              ? (_registrationMode ? 'Welcome\nback' : 'Create your\naccount')
+              : null,
+          compact: showEmail,
+          phase: welcome
+              ? .23
+              : inbox
+              ? .36
+              : .31,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (authNotice != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                JourneyNotice(
+                  message: authNotice.message,
+                  isError: authNotice.isError,
                 ),
-              );
-
-              return SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: verticalPadding,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: 1120,
-                      minHeight: constraints.maxHeight - verticalPadding * 2,
-                    ),
-                    child: wide
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(child: intro),
-                              const SizedBox(width: 72),
-                              SizedBox(width: 440, child: access),
-                            ],
-                          )
-                        : ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                intro,
-                                const SizedBox(height: AppSpacing.md),
-                                access,
-                              ],
-                            ),
-                          ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () =>
+                        ref.read(authNoticeProvider.notifier).state = null,
+                    child: const Text('Dismiss'),
                   ),
                 ),
-              );
-            },
+              ],
+
+              if (authNotice != null) const SizedBox(height: 12),
+              if (showEmail) ...[
+                _ModeTabs(
+                  registrationMode: _registrationMode,
+                  onChanged: isBusy
+                      ? null
+                      : (v) => _open(v ? _Access.register : _Access.signIn),
+                ),
+                const SizedBox(height: 24),
+              ],
+              if (config.requiresPilotParticipation && !inbox) ...[
+                _PilotPreSignupNotice(
+                  contactEmail: config.pilotContactEmail,
+                  confirmed: _adultPilotConfirmed,
+                  onChanged: isBusy
+                      ? null
+                      : (value) {
+                          setState(() => _adultPilotConfirmed = value ?? false);
+                        },
+                  onOpenNotice: isBusy
+                      ? null
+                      : () => context.push(AppRoutes.pilotPrivacyNotice),
+                ),
+              ],
+
+              if (config.requiresPilotParticipation && !inbox)
+                const SizedBox(height: 16),
+              if (welcome) ...[
+                JourneyButton(
+                  'Continue with Google',
+                  leading: CustomPaint(
+                    size: const Size(21, 21),
+                    painter: _GoogleLogoPainter(),
+                  ),
+                  onPressed: isBusy ? null : _signInWithGoogle,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  style: AppLiquidGlass.violetOf(context)
+                      ? ButtonStyle(
+                          shape: const WidgetStatePropertyAll(StadiumBorder()),
+                          side: WidgetStateProperty.resolveWith(
+                            (states) => states.contains(WidgetState.focused)
+                                ? null
+                                : BorderSide.none,
+                          ),
+                          backgroundBuilder: AppLiquidGlass.control,
+                        )
+                      : null,
+                  onPressed: isBusy ? null : () => _open(_Access.register),
+                  icon: const Icon(AppIcons.markEmailUnreadOutlined, size: 19),
+                  label: const Text(
+                    'Continue with email',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Already have an account?',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: isBusy ? null : () => _open(_Access.signIn),
+                      child: const Text('Sign in'),
+                    ),
+                  ],
+                ),
+                if (!config.isHostedEnvironment) ...[
+                  const Divider(height: 24, indent: 24, endIndent: 24),
+                  _GuestAction(onTap: isBusy ? null : _continueAsGuest),
+                ],
+              ] else if (inbox) ...[
+                Text(
+                  'Check your email to confirm registration. Open the link sent to ${_emailController.text.trim()} and sign in.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 24),
+                JourneyButton(
+                  'Sign in',
+                  onPressed: isBusy ? null : () => _open(_Access.signIn),
+                ),
+              ] else ...[
+                _AuthForm(
+                  enabled: !isBusy,
+                  registrationMode: _registrationMode,
+                  emailController: _emailController,
+                  passwordController: _passwordController,
+                  onSubmit: isBusy ? null : _submitEmail,
+                ),
+              ],
+              if (authState.hasError) ...[
+                const SizedBox(height: AppSpacing.md),
+                JourneyNotice(message: authErrorMessage),
+                if (profileUnavailable)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: isBusy ? null : _signOutUnavailableAccount,
+                      child: const Text('Sign out'),
+                    ),
+                  ),
+              ],
+
+              if (!welcome) ...[
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: isBusy
+                      ? null
+                      : _registrationMode || inbox
+                      ? _resendSignupConfirmation
+                      : _requestPasswordReset,
+                  child: JourneyLabel(
+                    alternate: _registrationMode || inbox
+                        ? 'Forgot password?'
+                        : 'Resend confirmation email',
+                    label: _registrationMode || inbox
+                        ? 'Resend confirmation email'
+                        : 'Forgot password?',
+                  ),
+                ),
+              ],
+              if (help != null) ...[
+                const SizedBox(height: 8),
+                JourneyNotice(message: help, isError: _accountHelpFailed),
+              ],
+              if (config.isHostedEnvironment &&
+                  !config.requiresPilotParticipation &&
+                  !inbox) ...[
+                const Divider(height: 28),
+                TextButton(
+                  onPressed: isBusy
+                      ? null
+                      : () => context.push(AppRoutes.pilotPrivacyNotice),
+                  child: const Text('Read pilot privacy notice'),
+                ),
+              ],
+              if (isBusy) ...[
+                const SizedBox(height: AppSpacing.lg),
+                const LinearProgressIndicator(),
+              ],
+            ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildAccessPanel({
-    required bool compact,
-    required bool authHasError,
-    required AuthNotice? authNotice,
-    required String authErrorMessage,
-    required bool showUnavailableAccountAction,
-    required bool isBusy,
-    required AppConfig config,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          _registrationMode ? 'Create your account' : 'Welcome back',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        if (authNotice != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          _InlineStatus(
-            message: authNotice.message,
-            isError: authNotice.isError,
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () =>
-                  ref.read(authNoticeProvider.notifier).state = null,
-              child: const Text('Dismiss'),
-            ),
-          ),
-        ],
-        SizedBox(height: compact ? AppSpacing.sm : AppSpacing.lg),
-        SizedBox(
-          width: double.infinity,
-          child: _ModeTabs(
-            registrationMode: _registrationMode,
-            onChanged: (value) {
-              setState(() {
-                _registrationMode = value;
-                _accountHelpMessage = null;
-              });
-              _clearAuthNotice();
-            },
-          ),
-        ),
-        if (config.requiresPilotParticipation) ...[
-          const SizedBox(height: AppSpacing.lg),
-          _PilotPreSignupNotice(
-            contactEmail: config.pilotContactEmail,
-            confirmed: _adultPilotConfirmed,
-            onChanged: isBusy
-                ? null
-                : (value) {
-                    setState(() => _adultPilotConfirmed = value ?? false);
-                  },
-            onOpenNotice: isBusy
-                ? null
-                : () => context.push(AppRoutes.pilotPrivacyNotice),
-          ),
-        ],
-        if (config.isHostedEnvironment && !config.requiresPilotParticipation)
-          TextButton(
-            onPressed: isBusy
-                ? null
-                : () => context.push(AppRoutes.pilotPrivacyNotice),
-            child: const Text('Read pilot privacy notice'),
-          ),
-        SizedBox(height: compact ? AppSpacing.sm : AppSpacing.lg),
-        _AuthForm(
-          compact: compact,
-          registrationMode: _registrationMode,
-          nameController: _nameController,
-          emailController: _emailController,
-          passwordController: _passwordController,
-          onSubmit: isBusy ? null : _submitEmail,
-        ),
-        if (authHasError) ...[
-          const SizedBox(height: AppSpacing.md),
-          _InlineStatus(message: authErrorMessage, isError: true),
-          if (showUnavailableAccountAction)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: isBusy ? null : _signOutUnavailableAccount,
-                child: const Text('Sign out'),
-              ),
-            ),
-        ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: isBusy
-                ? null
-                : _registrationMode
-                ? _resendSignupConfirmation
-                : _requestPasswordReset,
-            child: Text(
-              _registrationMode
-                  ? 'Resend confirmation email'
-                  : 'Forgot password?',
-            ),
-          ),
-        ),
-        if (_accountHelpMessage != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          _InlineStatus(
-            message: _accountHelpMessage!,
-            isError: _accountHelpFailed,
-          ),
-        ],
-        SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
-        Row(
-          children: [
-            const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Text('or', style: Theme.of(context).textTheme.labelMedium),
-            ),
-            const Expanded(child: Divider()),
-          ],
-        ),
-        SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
-        if (!config.isHostedEnvironment) ...[
-          _AuthActionTile(
-            icon: AppIcons.personOutlineRounded,
-            title: 'Continue as guest',
-            subtitle:
-                'Local demo. Setup stays here; check-ins may transfer on sign-in.',
-            onTap: isBusy ? null : _continueAsGuest,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        _AuthActionTile(
-          leading: const _GoogleLogo(),
-          title: 'Sign in with Google',
-          onTap: isBusy ? null : _signInWithGoogle,
-        ),
-        if (isBusy) ...[
-          const SizedBox(height: AppSpacing.lg),
-          const LinearProgressIndicator(),
-        ],
-      ],
     );
   }
 
@@ -295,6 +305,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     _clearAuthNotice();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
+    if (_submitting) return;
     if (email.isEmpty || password.length < 6) {
       _showMessage('Enter an email and a password with at least 6 characters.');
       return;
@@ -325,7 +336,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             .registerWithEmail(
               email: email,
               password: password,
-              name: _nameController.text.trim(),
               confirmed18OrOlder: _adultPilotConfirmed,
               captchaToken: captchaToken,
             );
@@ -334,11 +344,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           if (registrationState.hasError) {
             return;
           }
-          setState(() {
-            _accountHelpFailed = false;
-            _accountHelpMessage =
-                'Check your email to confirm registration. You can resend the confirmation here if needed.';
-          });
+          _open(_Access.inbox);
         }
       } else {
         await ref
@@ -502,92 +508,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
-  }
-}
-
-class _AuthIntro extends StatelessWidget {
-  const _AuthIntro({required this.compact, required this.syncedOnly});
-
-  final bool compact;
-  final bool syncedOnly;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const _IconHero(compact: true),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  'MyLifeGraph',
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Make room for a better day.', style: theme.textTheme.bodyLarge),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _IconHero(compact: compact),
-        SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xl),
-        Text(
-          'PERSONAL COACH',
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.primary,
-            letterSpacing: 3.2,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          'Build your day-aware coach',
-          style: compact
-              ? theme.textTheme.headlineLarge
-              : theme.textTheme.displaySmall,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Text(
-            syncedOnly
-                ? 'Sign in to sync your personal data.'
-                : 'Sign in to sync, or try a local demo.',
-            style: theme.textTheme.bodyMedium,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AuthPanel extends StatelessWidget {
-  const _AuthPanel({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurface(
-      variant: AppSurfaceVariant.raised,
-      radius: AppRadii.xl,
-      padding: EdgeInsets.all(
-        MediaQuery.sizeOf(context).width < 600 ? AppSpacing.md : AppSpacing.lg,
-      ),
-      child: child,
-    );
+    showJourneyMessage(context, message);
   }
 }
 
@@ -644,69 +565,42 @@ class _PilotPreSignupNotice extends StatelessWidget {
   }
 }
 
-class _IconHero extends StatelessWidget {
-  const _IconHero({required this.compact});
-
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: compact ? 48 : 76,
-      height: compact ? 48 : 76,
-      decoration: BoxDecoration(
-        color: AppLiquidGlass.violetOf(context)
-            ? colors.surfaceContainerHigh
-            : colors.primaryContainer,
-        borderRadius: BorderRadius.circular(
-          AppLiquidGlass.violetOf(context) ? AppRadii.lg : AppRadii.xl,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: AppBrandMark(
-        semanticLabel: 'MyLifeGraph',
-        size: compact ? 28 : 40,
-      ),
-    );
-  }
-}
-
 class _ModeTabs extends StatelessWidget {
   const _ModeTabs({required this.registrationMode, required this.onChanged});
 
   final bool registrationMode;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     return AppLiquidGlass.binaryPicker(
       context,
       SegmentedButton<bool>(
+        showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: false, label: Text('Sign in')),
           ButtonSegment(value: true, label: Text('Create account')),
         ],
         selected: {registrationMode},
-        onSelectionChanged: (selection) => onChanged(selection.first),
+        onSelectionChanged: onChanged == null
+            ? null
+            : (selection) => onChanged!(selection.first),
       ),
     );
   }
 }
 
 class _AuthForm extends StatelessWidget {
+  final bool enabled;
   const _AuthForm({
-    required this.compact,
+    required this.enabled,
     required this.registrationMode,
-    required this.nameController,
     required this.emailController,
     required this.passwordController,
     required this.onSubmit,
   });
 
   final bool registrationMode;
-  final bool compact;
-  final TextEditingController nameController;
   final TextEditingController emailController;
   final TextEditingController passwordController;
   final VoidCallback? onSubmit;
@@ -715,65 +609,42 @@ class _AuthForm extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        if (registrationMode) ...[
-          TextField(
-            controller: nameController,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: 'Name optional',
-              isDense: compact,
-            ),
-          ),
-          SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
-        ],
         TextField(
+          readOnly: !enabled,
           controller: emailController,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          decoration: InputDecoration(labelText: 'Email', isDense: compact),
+          decoration: const InputDecoration(labelText: 'Email'),
         ),
-        SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
+        const SizedBox(height: AppSpacing.md),
         TextField(
+          readOnly: !enabled,
           controller: passwordController,
           obscureText: true,
           onSubmitted: (_) => onSubmit?.call(),
-          decoration: InputDecoration(labelText: 'Password', isDense: compact),
+          decoration: const InputDecoration(labelText: 'Password'),
         ),
-        SizedBox(height: compact ? AppSpacing.md : AppSpacing.lg),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: onSubmit,
-            icon: Icon(
-              registrationMode ? AppIcons.personAddAlt : AppIcons.login,
-            ),
-            label: Text(registrationMode ? 'Create account' : 'Sign in'),
-          ),
+        const SizedBox(height: AppSpacing.lg),
+        JourneyButton(
+          registrationMode ? 'Create account' : 'Sign in',
+          alternate: registrationMode ? 'Sign in' : 'Create account',
+          onPressed: onSubmit,
         ),
       ],
     );
   }
 }
 
-class _AuthActionTile extends StatelessWidget {
-  const _AuthActionTile({
-    this.icon,
-    this.leading,
-    required this.title,
-    this.subtitle,
-    required this.onTap,
-  });
+class _GuestAction extends StatelessWidget {
+  const _GuestAction({required this.onTap});
 
-  final IconData? icon;
-  final Widget? leading;
-  final String title;
-  final String? subtitle;
+  static const title = 'Continue as guest';
+  static const subtitle =
+      'Local demo. Setup stays here; check-ins may transfer on sign-in.';
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final borderRadius = BorderRadius.circular(AppRadii.lg);
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -781,72 +652,31 @@ class _AuthActionTile extends StatelessWidget {
       hint: subtitle,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: Material(
-          color: AppLiquidGlass.violetOf(context)
-              ? colors.surfaceContainerHigh
-              : colors.surfaceContainerLow,
-          shape: AppLiquidGlass.violetOf(context)
-              ? LiquidGlassBorder(borderRadius: borderRadius, controlEdge: true)
-              : RoundedRectangleBorder(
-                  borderRadius: borderRadius,
-                  side: BorderSide(color: colors.outlineVariant),
-                ),
-          child: InkWell(
-            borderRadius: borderRadius,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
+        child: TextButton(
+          onPressed: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  leading ?? Icon(icon, color: colors.primary, size: 26),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            subtitle!,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Icon(AppIcons.chevronRightRounded, color: colors.outline),
+                  Icon(AppIcons.personOutlineRounded, size: 18),
+                  SizedBox(width: AppSpacing.sm),
+                  Flexible(child: Text(title, textAlign: TextAlign.center)),
                 ],
               ),
-            ),
+              const SizedBox(height: AppSpacing.xs),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 268),
+                child: Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _GoogleLogo extends StatelessWidget {
-  const _GoogleLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: colors.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      alignment: Alignment.center,
-      child: CustomPaint(
-        size: const Size(22, 22),
-        painter: _GoogleLogoPainter(),
       ),
     );
   }
@@ -887,43 +717,4 @@ class _GoogleLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _InlineStatus extends StatelessWidget {
-  const _InlineStatus({required this.message, required this.isError});
-
-  final String message;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final background = isError
-        ? colors.errorContainer
-        : colors.primaryContainer;
-    final foreground = isError
-        ? colors.onErrorContainer
-        : colors.onPrimaryContainer;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      label: isError ? 'Error. $message' : message,
-      child: ExcludeSemantics(
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-          ),
-          child: Text(
-            message,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: foreground),
-          ),
-        ),
-      ),
-    );
-  }
 }

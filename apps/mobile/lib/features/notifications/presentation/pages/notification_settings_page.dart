@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
-
-import 'package:my_life_graph/core/theme/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_life_graph/core/theme/app_icons.dart';
 
+import '../../../../composition/notifications_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/settings_target.dart';
 import '../../domain/entities/notification_delivery.dart';
-import '../../../../composition/notifications_providers.dart';
 
 class NotificationSettingsPage extends ConsumerStatefulWidget {
-  const NotificationSettingsPage({super.key});
+  const NotificationSettingsPage({
+    this.embedded = false,
+    this.target,
+    super.key,
+  });
+  final bool embedded;
+  final String? target;
 
   @override
   ConsumerState<NotificationSettingsPage> createState() =>
@@ -58,116 +64,126 @@ class _NotificationSettingsPageState
         !state.requiresExactRetry &&
         !state.requiresReload;
 
-    return AppPage(
-      title: 'In-app reminders',
-      backFallback: AppRoutes.settings,
-      children: [
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                key: const ValueKey('notification-delivery-consent'),
-                contentPadding: EdgeInsets.zero,
-                value: _deliveryEnabled,
-                onChanged: controlsEnabled
-                    ? (value) => setState(() {
-                        _deliveryEnabled = value;
-                        _dirty = true;
-                      })
-                    : null,
-                title: const Text('Allow in-app banners'),
-                subtitle: const Text('Only while the app is open.'),
-              ),
+    final children = <Widget>[
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              key: const ValueKey('notification-delivery-consent'),
+              contentPadding: EdgeInsets.zero,
+              value: _deliveryEnabled,
+              onChanged: controlsEnabled
+                  ? (value) => setState(() {
+                      _deliveryEnabled = value;
+                      _dirty = true;
+                    })
+                  : null,
+              secondary: MediaQuery.textScalerOf(context).scale(16) > 20
+                  ? null
+                  : const Icon(AppIcons.chatCentered, size: 20),
+              title: const Text('Allow in-app banners'),
+              subtitle: const Text('Only while the app is open.'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const AppInfoSectionDisclosure(
+              heading: 'Delivery details',
+              description:
+                  'Android push is separate (Push reminders). Categories and quiet hours do not enable delivery. Banners never include private check-in details.',
+              keyPrefix: 'notification-info',
+            ),
+            if (settings.consentedAt != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              const AppInfoSectionDisclosure(
-                heading: 'Delivery details',
-                description:
-                    'Android push is separate (Push reminders). Categories and quiet hours do not enable delivery. Banners never include private check-in details.',
-                keyPrefix: 'notification-info',
-              ),
-              if (settings.consentedAt != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  _deliveryEnabled
-                      ? 'In-app banners are on.'
-                      : 'In-app banners are off. Saved Inbox items remain available.',
-                  key: const ValueKey('notification-consent-status'),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ],
-            ],
-          ),
-        ),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
               Text(
-                'Categories',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _categorySwitch(
-                key: 'notification-category-recovery',
-                title: 'Recovery mode',
-                subtitle: 'When Today suggests recovery.',
-                value: _recoveryPrompt,
-                enabled: controlsEnabled,
-                onChanged: (value) => _setDraft(() => _recoveryPrompt = value),
-              ),
-              _categorySwitch(
-                key: 'notification-category-weekly',
-                title: 'Weekly review',
-                subtitle: 'Mondays · Previous week',
-                value: _weeklySummary,
-                enabled: controlsEnabled,
-                onChanged: (value) => _setDraft(() => _weeklySummary = value),
+                _deliveryEnabled
+                    ? 'In-app banners are on.'
+                    : 'In-app banners are off. Saved Inbox items remain available.',
+                key: const ValueKey('notification-consent-status'),
+                style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
-          ),
+          ],
         ),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
+      ),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Show banners for',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _categorySwitch(
+              key: 'notification-category-recovery',
+              title: 'Recovery mode',
+              subtitle: 'When Today suggests recovery.',
+              value: _recoveryPrompt,
+              enabled: controlsEnabled,
+              onChanged: (value) => _setDraft(() => _recoveryPrompt = value),
+            ),
+            _categorySwitch(
+              key: 'notification-category-weekly',
+              title: 'Weekly review',
+              subtitle: 'Mondays · Previous week',
+              value: _weeklySummary,
+              enabled: controlsEnabled,
+              onChanged: (value) => _setDraft(() => _weeklySummary = value),
+            ),
+          ],
+        ),
+      ),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Schedule', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: AppSpacing.sm),
+            SettingsTarget(
+              active: widget.target == 'quiet',
+              child: SwitchListTile(
                 key: const ValueKey('notification-quiet-hours-enabled'),
                 contentPadding: EdgeInsets.zero,
                 value: _quietHoursEnabled,
                 onChanged: controlsEnabled
                     ? (value) => _setDraft(() => _quietHoursEnabled = value)
                     : null,
+                secondary: MediaQuery.textScalerOf(context).scale(16) > 20
+                    ? null
+                    : const Icon(AppIcons.darkModeOutlined, size: 20),
                 title: const Text('Quiet hours'),
                 subtitle: const Text('Uses your saved profile timezone.'),
               ),
-              if (_quietHoursEnabled) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('notification-quiet-start'),
-                      onPressed: controlsEnabled
-                          ? () => _chooseTime(isStart: true)
-                          : null,
-                      icon: const Icon(AppIcons.bedtimeOutlined),
-                      label: Text('Starts $_quietStartsAt'),
-                    ),
-                    OutlinedButton.icon(
-                      key: const ValueKey('notification-quiet-end'),
-                      onPressed: controlsEnabled
-                          ? () => _chooseTime(isStart: false)
-                          : null,
-                      icon: const Icon(AppIcons.wbSunnyOutlined),
-                      label: Text('Ends $_quietEndsAt'),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              Row(
+            ),
+            if (_quietHoursEnabled) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('notification-quiet-start'),
+                    onPressed: controlsEnabled
+                        ? () => _chooseTime(isStart: true)
+                        : null,
+                    icon: const Icon(AppIcons.bedtimeOutlined),
+                    label: Text('Starts $_quietStartsAt'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('notification-quiet-end'),
+                    onPressed: controlsEnabled
+                        ? () => _chooseTime(isStart: false)
+                        : null,
+                    icon: const Icon(AppIcons.wbSunnyOutlined),
+                    label: Text('Ends $_quietEndsAt'),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            SettingsTarget(
+              active: widget.target == 'limit',
+              child: Row(
                 children: [
                   const Expanded(child: Text('Maximum reminders per day')),
                   DropdownButton<int>(
@@ -187,52 +203,67 @@ class _NotificationSettingsPageState
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+      if (state.error != null)
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                state.requiresExactRetry
+                    ? 'The save could not be confirmed. Your choices are still here. Retry unchanged or reload.'
+                    : 'These settings could not be saved. Reload the current settings and try again.',
+                key: const ValueKey('notification-settings-error'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (state.requiresExactRetry)
+                OutlinedButton.icon(
+                  key: const ValueKey('notification-settings-exact-retry'),
+                  onPressed: state.isSaving ? null : controller.retryExact,
+                  icon: const Icon(AppIcons.replayOutlined),
+                  label: const Text('Retry unchanged'),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: state.isSaving ? null : controller.load,
+                  icon: const Icon(AppIcons.refresh),
+                  label: const Text('Reload settings'),
+                ),
             ],
           ),
         ),
-        if (state.error != null)
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state.requiresExactRetry
-                      ? 'The save could not be confirmed. Your choices are still here. Retry unchanged or reload.'
-                      : 'These settings could not be saved. Reload the current settings and try again.',
-                  key: const ValueKey('notification-settings-error'),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                if (state.requiresExactRetry)
-                  OutlinedButton.icon(
-                    key: const ValueKey('notification-settings-exact-retry'),
-                    onPressed: state.isSaving ? null : controller.retryExact,
-                    icon: const Icon(AppIcons.replayOutlined),
-                    label: const Text('Retry unchanged'),
-                  )
-                else
-                  OutlinedButton.icon(
-                    onPressed: state.isSaving ? null : controller.load,
-                    icon: const Icon(AppIcons.refresh),
-                    label: const Text('Reload settings'),
-                  ),
-              ],
-            ),
-          ),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            key: const ValueKey('notification-settings-save'),
-            onPressed: controlsEnabled && _dirty ? _save : null,
-            icon: state.isSaving
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(AppIcons.saveOutlined),
-            label: const Text('Save in-app reminders'),
-          ),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          key: const ValueKey('notification-settings-save'),
+          onPressed: controlsEnabled && _dirty ? _save : null,
+          icon: state.isSaving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.saveOutlined),
+          label: const Text('Save in-app reminders'),
         ),
+      ),
+    ];
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final child in children) ...[
+          if (child != children.first) const SizedBox(height: AppSpacing.md),
+          child,
+        ],
       ],
+    );
+    if (widget.embedded) return body;
+    return AppPage(
+      title: 'In-app reminders',
+      backFallback: AppRoutes.settings,
+      children: [body],
     );
   }
 
@@ -244,13 +275,24 @@ class _NotificationSettingsPageState
     required bool enabled,
     required ValueChanged<bool> onChanged,
   }) {
-    return SwitchListTile(
-      key: ValueKey(key),
-      contentPadding: EdgeInsets.zero,
-      value: value,
-      onChanged: enabled ? onChanged : null,
-      title: Text(title),
-      subtitle: Text(subtitle),
+    return SettingsTarget(
+      active: key == 'notification-category-${widget.target}',
+      child: SwitchListTile(
+        key: ValueKey(key),
+        secondary: MediaQuery.textScalerOf(context).scale(16) > 20
+            ? null
+            : Icon(
+                key.endsWith('weekly')
+                    ? AppIcons.calendarTodayOutlined
+                    : AppIcons.heartbeat,
+                size: 20,
+              ),
+        contentPadding: EdgeInsets.zero,
+        value: value,
+        onChanged: enabled ? onChanged : null,
+        title: Text(title),
+        subtitle: Text(subtitle),
+      ),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../constants/app_radii.dart';
@@ -295,7 +296,7 @@ class _PickerLight extends CustomPainter {
   bool shouldRepaint(_PickerLight oldDelegate) => left != oldDelegate.left;
 }
 
-enum GlassMotif { header, lower }
+enum GlassMotif { header, lower, journey }
 
 class _VioletLight extends CustomPainter {
   const _VioletLight(this.motif);
@@ -346,27 +347,33 @@ class _VioletLight extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     pool(Offset(.98 * w, h * .32), wide ? 680 : 275, const Color(0x477565BA));
     pool(Offset(w * .03, h * .99), wide ? 710 : 350, const Color(0x447B5594));
-    canvas.translate(
-      w *
-          (lower
-              ? .32
-              : wide
-              ? .52
-              : .76),
-      h *
-          (lower
-              ? .75
-              : wide
-              ? .27
-              : .115),
-    );
-    canvas.scale(
-      wide
-          ? 1.56
-          : lower
-          ? .91
-          : .68,
-    );
+    if (motif == GlassMotif.journey) {
+      // The brand graph sits above the illustration, away from the sun.
+      canvas.translate(wide ? .61 * w : .84 * w, wide ? h * .135 : 80);
+      canvas.scale(wide ? 1.05 : .53);
+    } else {
+      canvas.translate(
+        w *
+            (lower
+                ? .32
+                : wide
+                ? .52
+                : .76),
+        h *
+            (lower
+                ? .75
+                : wide
+                ? .27
+                : .115),
+      );
+      canvas.scale(
+        wide
+            ? 1.56
+            : lower
+            ? .91
+            : .68,
+      );
+    }
     pool(Offset.zero, 158, const Color(0x30747EE4));
     pool(const Offset(95, 40), 107, const Color(0x249B69E6));
     paint
@@ -474,4 +481,164 @@ class LiquidGlassBorder extends RoundedRectangleBorder {
       other.controlEdge == controlEdge;
   @override
   int get hashCode => Object.hash(super.hashCode, glass.legacy, controlEdge);
+}
+
+/// Only repaints when the selected energy window changes.
+class DaylightPainter extends CustomPainter {
+  const DaylightPainter(this.time);
+  final double time;
+
+  // Fixed terrain in illustration coordinates. Only the illumination moves.
+  static final _peaks = [for (var layer = 0; layer < 5; layer++) _ridge(layer)];
+  static Path _ridge(int layer) {
+    final path = Path()..moveTo(0, 190);
+    for (var x = 0; x <= 360; x++) {
+      final u = x + layer * 84;
+      final height =
+          114 +
+          layer * 11 +
+          9 * math.sin(u / 42) +
+          4 * math.cos(u / 17) +
+          1.65 * math.sin(u / 7) +
+          .7 * math.sin(u / 2.8) +
+          .32 * math.cos(u * 1.92);
+      path.lineTo(x.toDouble(), height);
+    }
+    return path
+      ..lineTo(360, 190)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final scale = math.min(size.width / 360, size.height / 190);
+    canvas.save();
+    canvas.translate(
+      (size.width - 360 * scale) / 2,
+      (size.height - 190 * scale) / 2,
+    );
+    canvas.scale(scale);
+    final altitude = math.sin(math.pi * time);
+    final sun = Offset(62 + 236 * time, 108 - 58 * altitude);
+    final dusk = Curves.easeInOut.transform(((time - .74) / .2).clamp(0, 1));
+    final warmth = math.pow(1 - altitude, .65).toDouble();
+    Color sky(Color noon, Color sunrise, Color night) =>
+        Color.lerp(Color.lerp(noon, sunrise, warmth), night, dusk)!;
+    final light = sky(
+      const Color(0xffffefcf),
+      const Color(0xffff9a50),
+      const Color(0xffadcfff),
+    );
+    final skyColor = sky(
+      const Color(0xff719fe9),
+      const Color(0xffde7990),
+      const Color(0xff7371e2),
+    );
+    final paint = Paint();
+
+    void haze(Offset center, double width, double height, Color color) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(width, height);
+      const rect = Rect.fromLTRB(-1, -1, 1, 1);
+      paint.shader = RadialGradient(
+        colors: [
+          color,
+          color.withAlpha((color.a * 255 * .43).round()),
+          color.withAlpha(0),
+        ],
+        stops: const [0, .48, 1],
+      ).createShader(rect);
+      canvas.drawRect(rect, paint);
+      canvas.restore();
+    }
+
+    haze(const Offset(183, 109), 172, 108, skyColor.withValues(alpha: .45));
+    haze(
+      Offset(111 + 142 * time, 109),
+      131,
+      43,
+      skyColor.withValues(alpha: .68),
+    );
+    haze(sun, 80, 80, light.withValues(alpha: .27));
+    haze(
+      Offset(sun.dx, 109),
+      68 + warmth * 22,
+      17 + altitude * 20,
+      light.withValues(alpha: (.35 + .53 * warmth) * (1 - .72 * dusk)),
+    );
+    haze(sun, 38, 38, light.withValues(alpha: .65 - .35 * dusk));
+    haze(sun, 24, 24, light.withValues(alpha: .98 - .52 * dusk));
+    final radius = 13.5 + warmth * 2.7;
+    final disc = Rect.fromCircle(center: sun, radius: radius);
+    paint.shader = RadialGradient(
+      center: const Alignment(-.12, -.25),
+      radius: .65,
+      colors: [Colors.white, Color.lerp(Colors.white, light, .12)!, light],
+      stops: const [0, .66, 1],
+    ).createShader(disc);
+    // A real cut-out reveals the sky behind the crescent.
+    final body = Path()..addOval(disc);
+    if (dusk > 0) {
+      final shadow = Path()
+        ..addOval(
+          disc.shift(Offset(radius * (2.08 - 1.6 * dusk), -radius * .31)),
+        );
+      canvas.drawPath(
+        Path.combine(PathOperation.difference, body, shadow),
+        paint,
+      );
+    } else {
+      canvas.drawPath(body, paint);
+    }
+
+    const layers = [
+      Color(0xff858db7),
+      Color(0xff656fa2),
+      Color(0xff464f83),
+      Color(0xff30365c),
+      Color(0xff191f39),
+    ];
+    // Fade the silhouette into the page at its sides and foot.
+    canvas.saveLayer(const Rect.fromLTWH(0, 92, 360, 98), Paint());
+    for (var i = 0; i < _peaks.length; i++) {
+      final tint = Color.lerp(layers[i], skyColor, .13)!;
+      final y = 110.0 + 11 * i;
+      paint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [tint, Color.lerp(tint, skyColor, .43)!],
+      ).createShader(Rect.fromLTWH(0, y - 9, 360, 28));
+      canvas.drawPath(_peaks[i], paint);
+      canvas.save();
+      canvas.clipPath(_peaks[i]);
+      haze(
+        Offset(sun.dx, y - 7),
+        115.0 - i * 8,
+        20,
+        light.withValues(alpha: (.85 - i * .18) * (1 - .5 * dusk)),
+      );
+      canvas.restore();
+    }
+    paint.shader = const RadialGradient(
+      colors: [Colors.white, Colors.white, Colors.transparent],
+      stops: [0, .54, 1],
+    ).createShader(const Rect.fromLTWH(0, -57, 360, 360));
+    paint.blendMode = BlendMode.dstIn;
+    const terrain = Rect.fromLTWH(0, 92, 360, 98);
+    canvas.drawRect(terrain.inflate(3), paint);
+    paint.shader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Colors.white, Colors.white, Colors.transparent],
+      stops: [0, .37, 1],
+    ).createShader(terrain);
+    canvas.drawRect(terrain.inflate(3), paint);
+    canvas.restore();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(DaylightPainter oldDelegate) => time != oldDelegate.time;
 }

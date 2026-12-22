@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/core/widgets/app_card.dart';
+import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/navigation/tab_preview.dart';
 import 'package:my_life_graph/composition/today_command_providers.dart';
 import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
@@ -21,6 +22,8 @@ import 'package:my_life_graph/composition/deadline_plan_providers.dart';
 import 'package:my_life_graph/features/quick_action/domain/habit_v1.dart';
 import 'package:my_life_graph/features/tasks/domain/executable_task.dart';
 
+import 'support/ui_catalog_capture.dart';
+
 import 'support/dashboard_full_week_fixture.dart';
 
 class _ObservedTasks extends UnmodifiableListView<PlanItem> {
@@ -36,6 +39,7 @@ class _ObservedTasks extends UnmodifiableListView<PlanItem> {
 }
 
 void main() {
+  if (captureUiCatalog) setUpAll(loadCatalogFonts);
   testWidgets('returning Today is read-only until its new snapshot arrives', (tester) async {
     final old = _todaySnapshot();
     final preview = TabPreview<DashboardSnapshot>(() => old.localDate!)
@@ -210,6 +214,59 @@ void main() {
       expect(find.text('Undated task'), findsNothing);
     },
   );
+  for (final width in [1200.0, 1600.0]) {
+    testWidgets('desktop glass aligns empty cards at $width', (tester) async {
+      await _pumpDashboard(
+        tester,
+        size: Size(width, 1200),
+        theme: AppTheme.liquidGlass,
+        snapshot: _todaySnapshot(
+          timeline: const [], todayTasks: const [], todayHabits: const [],
+          progress: const TodayProgress(completed: 0, total: 2),
+          savedCheckIns: false,
+        ),
+      );
+      Rect card(String label) => tester.getRect(find.ancestor(
+        of: find.text(label), matching: find.byType(AppCard),
+      ).first);
+      if (captureUiCatalog) await captureCatalog(tester, 'today-empty-${width.toInt()}');
+      final agenda = card("Today's schedule");
+      final activities = card('Today & overdue');
+      expect(agenda.top, activities.top);
+      expect(agenda.bottom, activities.bottom);
+      expect(card('Streak').left, agenda.left);
+      expect(card("Today's progress").left, activities.left);
+      expect(find.text('0%'), findsOneWidget);
+      expect(find.text('0/2 completed'), findsOneWidget);
+      expect(find.text('Add event'), findsOneWidget);
+      await tester.tap(find.text("Today's schedule"));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('scheduled time blocks'), findsOneWidget);
+      await tester.tap(find.text('All tasks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add event'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('desktop glass keeps a full day readable with saved metrics', (tester) async {
+    await _pumpDashboard(
+      tester, size: const Size(1200, 1600), theme: AppTheme.liquidGlass,
+      latestCheckIn: DashboardCheckIn(
+        entryDate: DateTime(2026, 7, 21), mood: 8, energy: 7, stress: 4,
+        sleepHours: 7.5, sleepQuality: 9,
+      ),
+    );
+    expect(find.text('Sleep duration'), findsOneWidget);
+    expect(find.text('6 days'), findsOneWidget);
+    if (captureUiCatalog) await captureCatalog(tester, 'today-filled');
+    expect(find.text('57%'), findsOneWidget);
+    expect(find.text('4/7 completed'), findsOneWidget);
+    expect(find.text('Add event'), findsNothing);
+    expect(find.text('Lecture'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('desktop Today supporting cards share the main content width', (
     tester,
   ) async {
@@ -229,7 +286,15 @@ void main() {
           matching: find.byType(AppCard),
         )
         .first;
-    final expected = tester.getRect(streak);
+    final progress = find.ancestor(
+      of: find.text("Today's progress"),
+      matching: find.byType(AppCard),
+    ).first;
+    final left = tester.getRect(streak);
+    final right = tester.getRect(progress);
+    expect(left.top, right.top);
+    expect(left.right, lessThan(right.left));
+    final expected = left.expandToInclude(right);
     expect(expected.width, 1080);
     for (final key in ['dashboard-weekly-review', 'dashboard-full-week']) {
       final rect = tester.getRect(find.byKey(ValueKey(key)));
@@ -813,6 +878,7 @@ Future<void> _pumpDashboard(
   DashboardCheckIn? latestCheckIn,
   DashboardFullWeekProjection? fullWeek,
   Future<DashboardFullWeekProjection> Function()? fullWeekLoader,
+  ThemeData? theme,
   Size size = const Size(900, 1500),
   TextScaler textScaler = TextScaler.noScaling,
   TodayTaskCommandPort? taskCommands,
@@ -872,6 +938,8 @@ Future<void> _pumpDashboard(
         ),
       ],
       child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
           child: child!,
@@ -913,6 +981,7 @@ class _FixedProfileDateSource implements ProfileLocalDateSource {
 }
 
 DashboardSnapshot _todaySnapshot({
+  bool savedCheckIns = true,
   TodayProgress? progress = const TodayProgress(completed: 4, total: 7),
   TodaySourceStates? sourceStates,
   List<PlanItem>? todayTasks,
@@ -966,10 +1035,10 @@ DashboardSnapshot _todaySnapshot({
     scheduleDays: const [],
     localDate: DateTime(2026, 7, 21),
     timezone: 'Europe/Berlin',
-    checkIns: const TodayCheckIns(
-      morningSaved: true,
-      eveningSaved: true,
-      completedDaysStreak: 6,
+    checkIns: TodayCheckIns(
+      morningSaved: savedCheckIns,
+      eveningSaved: savedCheckIns,
+      completedDaysStreak: savedCheckIns ? 6 : 0,
     ),
     progress: progress,
     todayTasks: selected,

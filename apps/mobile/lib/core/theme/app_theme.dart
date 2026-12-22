@@ -688,11 +688,12 @@ class AppTheme {
         backgroundColor: surfaceMaterial.overlay(definition.snackBackground),
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: definition.snackForeground,
+          height: 1.35,
         ),
         actionTextColor: definition.snackAction,
         elevation: 0,
-        insetPadding: const EdgeInsets.all(16),
-        shape: surfaceShape(AppRadii.md, effects),
+        insetPadding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+        shape: surfaceShape(AppRadii.xl, effects),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: tokens.brand,

@@ -2,7 +2,6 @@ import {
   clickFlutterText,
   expectFlutterText,
   scrollFlutterTextIntoView,
-  selectFlutterDropdownOption,
 } from '../support/flutter-ui.mjs';
 import { expect, test } from '../fixtures/e2e.fixture.mjs';
 
@@ -11,19 +10,10 @@ test('@setup-onboarding completes required Setup through Flutter', async ({
   e2e,
 }) => {
   await e2e.signInUi({ expectedPath: '/onboarding' });
-  await expectFlutterText(page, 'Required setup');
-  await selectFlutterDropdownOption(
-    page,
-    'Typical weekday (required)',
-    'Regular school or work hours',
-  );
-  await selectFlutterDropdownOption(
-    page,
-    'Best energy window (required)',
-    'Morning',
-  );
-  await scrollFlutterTextIntoView(page, 'Save setup');
-  await clickFlutterText(page, 'Save setup');
+  for (const label of ['Regular school or work hours', 'Continue', 'Morning', 'Continue', 'Start with Today']) {
+    await scrollFlutterTextIntoView(page, label);
+    await clickFlutterText(page, label);
+  }
 
   await page.waitForURL('**/#/dashboard', { timeout: 45000 });
   await expectFlutterText(page, "Today's schedule");

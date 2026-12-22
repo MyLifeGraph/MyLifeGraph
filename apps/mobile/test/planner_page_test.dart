@@ -28,6 +28,15 @@ import 'support/planner_fixtures.dart';
 import 'support/header_actions.dart';
 
 void main() {
+  testWidgets('Today opens the commitment editor once after Planner loads', (tester) async {
+    await _pumpPlanner(tester, backend: _PlannerBackend(), openCommitment: true);
+    final field = find.byKey(const ValueKey('planner-commitment-title'));
+    expect(field, findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+  });
+
   testWidgets('Planner return paints this day only and waits for live data before edits', (tester) async {
     final old = PlannerOverview.fromJson(plannerOverviewEnvelope());
     var today = DateTime(2026, 7, 21);
@@ -3550,6 +3559,7 @@ Future<void> _exerciseStaleReplacementExactRetryFailure(
 
 Future<PlannerController> _pumpPlanner(
   WidgetTester tester, {
+  bool openCommitment = false,
   TabPreview<PlannerOverview>? tabPreview,
   required _PlannerBackend backend,
   AppSurfaceCapabilities capabilities = const AppSurfaceCapabilities(
@@ -3590,7 +3600,7 @@ Future<PlannerController> _pumpPlanner(
         theme: theme ?? (preview ? AppTheme.dark : null),
         home: preview ? const RepaintBoundary(key: Key('planner-preview'),
           child: MainShell(currentPath: '/planner', child: PlannerPage()))
-          : Scaffold(body: PlannerPage(preview: tabPreview)),
+          : Scaffold(body: PlannerPage(preview: tabPreview, openCommitment: openCommitment)),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -3607,7 +3617,7 @@ Future<PlannerController> _pumpPlanner(
   }
   // Existing command/outlook cases exercise the Planning view; the reference
   // cases above separately check the default calendar view and its retention.
-  if (!preview && tabPreview == null && find.text('Planning').evaluate().isNotEmpty) {
+  if (!openCommitment && !preview && tabPreview == null && find.text('Planning').evaluate().isNotEmpty) {
     await tester.tap(find.text('Planning'));
     if (settle) { await tester.pumpAndSettle(); } else { await tester.pump(); }
   }

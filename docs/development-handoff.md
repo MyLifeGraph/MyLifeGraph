@@ -88,7 +88,7 @@ Coach and Android Focus Protection owners and current verification evidence.
 
 | Area | Current implementation | Detail owner |
 | --- | --- | --- |
-| Auth | Larger heading, concise introduction, directly visible email fields; centered when it fits, scrollable for keyboard/errors/consent. Existing Google/email/recovery/CAPTCHA flows retained. | [Flutter](../apps/mobile/README.md), [Copy](ui-language-and-copy-contract.md) |
+| Auth | Welcome screen with Google and email, shared sign-in/registration form and three-step first-run Setup. Existing Google/email/recovery/CAPTCHA flows retained. | [Flutter](../apps/mobile/README.md), [Copy](ui-language-and-copy-contract.md) |
 | Morning | Compact heading and `Save`, 30-minute clock shortcuts alongside the picker; Study motivation remains available independently of Insights selection. | [Daily Capture](daily-briefing-implementation-plan.md) |
 | Evening | Compact heading and `Save`; Sport/Social match influence-button sizes. First selecting a source highlights it and reveals a chevron; re-tapping opens/closes its borderless Specific blocker input. Header and input share width/outline with different theme surfaces; Info stays outside. Changing selection collapses the input without clearing its text. Hover never implies another selection. | [Daily Capture](daily-briefing-implementation-plan.md), [Visual](frontend-visual-system-v2.md) |
 | Ultra Quick | Morning/Evening speaking guides appear immediately while the transcript is empty and remain during recording, in the selected English/German language. Existing review and final Save remain mandatory. | [Daily Capture](daily-briefing-implementation-plan.md) |

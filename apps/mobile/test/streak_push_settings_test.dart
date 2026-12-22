@@ -46,19 +46,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final streak = find.widgetWithText(
-          CheckboxListTile,
-          'Streak reminders',
-        );
+        final streak = find.widgetWithText(SwitchListTile, 'Streak reminders');
         expect(streak, supported ? findsOneWidget : findsNothing);
         if (supported) {
           await tester.ensureVisible(streak);
           await tester.pumpAndSettle();
           await tester.tap(
-            find.descendant(of: streak, matching: find.byType(Checkbox)),
+            find.descendant(of: streak, matching: find.byType(Switch)),
           );
           await tester.pumpAndSettle();
-          expect(tester.widget<CheckboxListTile>(streak).value, isTrue);
+          expect(tester.widget<SwitchListTile>(streak).value, isTrue);
           await tester.ensureVisible(find.text('Save'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Save'));

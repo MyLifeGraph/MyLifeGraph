@@ -53,6 +53,39 @@ or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
 
+### Settings navigation and Setup editor
+
+On the local candidate based on `4124f582`, guest Flutter captures at 390
+and 1280 logical pixels show the Settings list, Profile and the Setup editor.
+The phone journey opened Profile, used the back arrow and opened Setup.
+Widget checks also covered the edge gesture, system Back, search retention,
+and Website launch requests for guest and authenticated fixtures. The public
+tour returned HTTP 200. This does not verify installed Android browser handling.
+The Windows affected run selected Full and stopped at the missing `setsid`
+command in the supervisor test. Linux verification is separate.
+
+The desktop Today browser journey exposed a merged heading and explanation
+in the accessibility tree. A Flutter regression reproduced the changed
+button name before the fix and checked the open heading, hint, bounds and
+separate progress heading at 320, 390 and 1360 logical pixels afterward.
+
+### Local first-run flow
+
+On the working tree based on `4124f582`, the Flutter auth recovery, repository,
+router deep link, pilot participation, Setup controller, widget, theme effects,
+notification delivery, backdrop and theme preference suites passed (143 tests).
+Checks cover trailing menu alignment at 320, 390 and 1280 logical pixels,
+retaining edits during menu selection, semester and commitment disclosures,
+ritual swaps with and without motion and a snackbar action after resizing.
+At 390 and 1280 logical pixels the tests check the landscape bounds,
+intermediate sun position and reversal while navigating between the first two
+questions. This included switching among five routine drafts, removing one,
+checking retained edits and flagging an incomplete semester without writing.
+Local widget captures at 320, 390 and 1280 logical pixels covered
+the four optional editors and measured no displacement of the mode selector
+or email field when switching modes. These checks use test doubles and do
+not verify external mail delivery, Google OAuth or installed-device behavior.
+
 ### Ops release path and VPS storage — 2026-12-20
 
 Local changes over `68661ebe` check the effective SSH user and hostname on
@@ -7246,7 +7279,10 @@ FLUTTER_BIN="${FLUTTER_BIN:-flutter}" npm run e2e:web:full
 
 The smoke runs Setup, Auth/Capture/Today, Planner confirmation, and fake Coach.
 The full suite adds Exam-Week Outlook, Notification Lifecycle, Account Controls,
-and Personal Learning. `e2e/web/journey-manifest.mjs` is the canonical journey
+and Personal Learning. The Account Controls journey opens Profile and checks
+the timezone action, then uses Settings search to reach Privacy & data
+before testing export and confirmed deletion on its disposable account.
+`e2e/web/journey-manifest.mjs` is the canonical journey
 registry. Every spec owns a fresh account and exact cleanup; cleanup failure
 fails an otherwise passing run. Old E2E identities are outside normal cleanup
 and use the separate fingerprint-confirmed `npm run e2e:cleanup:local` flow.

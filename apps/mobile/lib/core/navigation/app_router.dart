@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPage;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -228,7 +229,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: AppRoutes.settings,
-            builder: (context, state) => const SettingsPage(),
+            pageBuilder: (context, state) => CupertinoPage<void>(
+              key: state.pageKey,
+              child: SettingsPage(
+                detail: state.uri.queryParameters['detail'],
+                target: state.extra is String ? state.extra as String : null,
+              ),
+            ),
           ),
           GoRoute(
             path: AppRoutes.notificationSettings,
@@ -236,7 +243,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ref.read(appSurfaceCapabilitiesProvider).canUseSyncedExecution
                 ? null
                 : AppRoutes.settings,
-            builder: (context, state) => const NotificationSettingsPage(),
+            builder: (context, state) => NotificationSettingsPage(
+              target: state.extra is String ? state.extra as String : null,
+            ),
           ),
           GoRoute(
             path: AppRoutes.focusProtection,
@@ -406,7 +415,7 @@ Page<void> _rootTabPage(BuildContext context, Ref ref, GoRouterState state) {
   Widget pageFor(String path) => switch (path) {
     AppRoutes.dashboard => const DashboardPage(),
     AppRoutes.insights => const InsightsPage(),
-    AppRoutes.planner => const PlannerPage(),
+    AppRoutes.planner => PlannerPage(openCommitment: state.extra == AppRoutes.addPlannerCommitment),
     _ => const CoachPage(),
   };
   // GoRouter gives imperative pushes a distinct page identity. Preserve those

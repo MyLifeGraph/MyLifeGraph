@@ -5,11 +5,12 @@ import 'package:my_life_graph/core/constants/app_radii.dart';
 import 'package:my_life_graph/core/theme/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../../composition/projection_refresh_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
+import '../../../../core/theme/app_motion_tokens.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_date_picker.dart';
 import '../../../../core/widgets/app_surface.dart';
@@ -17,6 +18,56 @@ import '../../domain/app_session.dart';
 import '../../domain/intake_response.dart';
 import '../providers/setup_providers.dart';
 import '../setup_user_message.dart';
+
+import 'journey.dart';
+import 'journey_feedback.dart';
+
+enum _Step { day, energy, review }
+
+enum _Detail {
+  routines('Routines', AppIcons.calendarTodayOutlined, 'optional-routines'),
+  focus('Focus setup', AppIcons.centerFocusStrong, 'optional-focus-setup'),
+  semester(
+    'Semester planning',
+    AppIcons.schoolOutlined,
+    'optional-semester-planning',
+  ),
+  commitments(
+    'Fixed commitments',
+    AppIcons.assignmentOutlined,
+    'optional-commitments',
+  );
+
+  const _Detail(this.title, this.icon, this.id);
+  final String title;
+  final IconData icon;
+  final String id;
+
+  // Reuse the save validator so a different unfinished section doesn't
+  // change this row's status. This temporary projection is never persisted.
+  bool needsReview(IntakeResponseDraft d) => const IntakeResponseDraft.empty()
+      .copyWith(
+        weekdayShape: d.weekdayShape,
+        bestEnergyWindow: d.bestEnergyWindow,
+        routines: this == routines ? d.routines : const [],
+        fixedCommitments: this == commitments ? d.fixedCommitments : const [],
+        studySetup: StudySetupDraft(
+          focusRhythm: this == focus ? d.studySetup?.focusRhythm : null,
+          semesterPlanning: this == semester
+              ? d.studySetup?.semesterPlanning
+              : null,
+        ),
+      )
+      .validationErrors()
+      .isNotEmpty;
+
+  bool configured(IntakeResponseDraft d) => switch (this) {
+    routines => d.routines.isNotEmpty,
+    focus => d.studySetup?.focusRhythm != null,
+    semester => d.studySetup?.semesterPlanning != null,
+    commitments => d.fixedCommitments.isNotEmpty,
+  };
+}
 
 class OnboardingPage extends ConsumerStatefulWidget {
   const OnboardingPage({
@@ -33,6 +84,17 @@ class OnboardingPage extends ConsumerStatefulWidget {
 }
 
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
+  _Step _step = _Step.day;
+  _Detail? _detail;
+
+  void _move(_Step step, [_Detail? detail]) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _detail = detail;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(setupControllerProvider);
@@ -48,321 +110,366 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     }
 
     final draft = state.draft!;
+    if (!widget.editing && !state.isEditLocked) {
+      return _walkthrough(state, draft);
+    }
+    final summary = draft.normalized();
     return Scaffold(
-      appBar: widget.editing
-          ? AppBar(
-              title: const Text('Setup and commitments'),
-              leading: IconButton(
-                tooltip: 'Back to Settings',
-                onPressed: () => context.go(AppRoutes.settings),
-                icon: const Icon(AppIcons.arrowBack),
+      body: JourneyFrame(
+        title: widget.editing
+            ? 'Setup and commitments'
+            : 'Review your pending setup.',
+        subtitle: widget.editing ? 'Your routine and study preferences.' : null,
+        backTooltip: 'Back to Settings',
+        scrollFormIndependently: true,
+        phase: _phase(draft),
+        compact: true,
+        back: widget.editing ? () => context.go(AppRoutes.settings) : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (state.isEditLocked) ...[
+              _PendingSetupNotice(
+                requestId: state.requestId,
+                retryLocked: state.retryLocked,
               ),
-            )
-          : null,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < 620;
-            return SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                compact ? AppSpacing.md : AppSpacing.xl,
-                AppSpacing.lg,
-                compact ? AppSpacing.md : AppSpacing.xl,
-                AppSpacing.xl,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!widget.editing) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'PERSONAL COACH',
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
-                                      letterSpacing: 2,
-                                    ),
-                              ),
-                            ),
-                            const ExcludeSemantics(
-                              child: AppIconBadge(
-                                icon: AppIcons.autoGraphOutlined,
-                              ),
-                            ),
-                          ],
+              const SizedBox(height: AppSpacing.lg),
+            ],
+            IgnorePointer(
+              ignoring: state.isEditLocked,
+              child: Opacity(
+                opacity: state.isEditLocked ? .62 : 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _groupLabel('Required setup'),
+                    _RequiredSetupSection(
+                      draft: draft,
+                      onChanged: _updateDraft,
+                    ),
+                    const SizedBox(height: 20),
+                    _groupLabel('Optional setup'),
+                    _Panel(
+                      rows: [
+                        TextFormField(
+                          key: const ValueKey('setup-display-name'),
+                          initialValue: draft.displayName,
+                          textInputAction: TextInputAction.next,
+                          decoration: _plain(
+                            'Name (optional)',
+                            icon: AppIcons.personOutlineRounded,
+                          ),
+                          onChanged: (value) =>
+                              _updateDraft(draft.copyWith(displayName: value)),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          widget.editing
-                              ? 'Review your setup'
-                              : 'Build your day-aware coach',
-                          style: Theme.of(context).textTheme.headlineLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      Text(
-                        widget.editing
-                            ? 'Your routine and study preferences.'
-                            : 'Start with your weekday and energy. Add optional details now or later.',
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: _SetupColors.muted(context),
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      if (state.isEditLocked) ...[
-                        _PendingSetupNotice(
-                          requestId: state.requestId,
-                          retryLocked: state.retryLocked,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
-                      IgnorePointer(
-                        ignoring: state.isEditLocked,
-                        child: Opacity(
-                          opacity: state.isEditLocked ? 0.62 : 1,
-                          child: Column(
+                        for (final item in _Detail.values)
+                          _SetupDisclosure(
+                            key: ValueKey(item.id),
+                            title: item.title,
+                            icon: item.icon,
+                            summary: _preview(item, summary),
+                            initiallyExpanded: switch (item) {
+                              _Detail.routines =>
+                                widget.editing && draft.routines.isNotEmpty,
+                              _Detail.focus => false,
+                              _Detail.semester => widget.openStudySetup,
+                              _Detail.commitments =>
+                                widget.editing &&
+                                    draft.fixedCommitments.isNotEmpty,
+                            },
                             children: [
-                              _RequiredSetupSection(
-                                draft: draft,
-                                onChanged: _updateDraft,
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              _SetupSurface(
-                                padding: EdgeInsets.zero,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.all(
-                                        AppSpacing.md,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const ExcludeSemantics(
-                                                child: AppIconBadge(
-                                                  icon: AppIcons.tuneOutlined,
-                                                ),
-                                              ),
-                                              const SizedBox(
-                                                width: AppSpacing.md,
-                                              ),
-                                              Expanded(
-                                                child: Wrap(
-                                                  spacing: AppSpacing.sm,
-                                                  runSpacing: AppSpacing.xs,
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
-                                                  children: [
-                                                    Text(
-                                                      'Optional setup',
-                                                      style: Theme.of(
-                                                        context,
-                                                      ).textTheme.titleLarge,
-                                                    ),
-                                                    const AppStatusPill(
-                                                      label: 'Optional',
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: AppSpacing.xs),
-                                          Text(
-                                            'Choose what helps. You can return in Settings.',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: _SetupColors.muted(
-                                                    context,
-                                                  ),
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Divider(height: 1),
-                                    _OptionalSetupSection(
-                                      key: const ValueKey('optional-routines'),
-                                      icon: AppIcons.calendarTodayOutlined,
-                                      title: 'Routines',
-                                      subtitle: 'Habits you may want to build',
-                                      initiallyExpanded:
-                                          widget.editing &&
-                                          draft.routines.isNotEmpty,
-                                      children: [
-                                        _RoutineEditors(
-                                          routines: draft.routines,
-                                          onChanged: (routines) {
-                                            _updateDraft(
-                                              draft.copyWith(
-                                                routines: routines,
-                                              ),
-                                            );
-                                          },
-                                          onInvalidActivation: _showMessage,
-                                        ),
-                                      ],
-                                    ),
-                                    const Divider(height: 1),
-                                    _OptionalSetupSection(
-                                      key: const ValueKey(
-                                        'optional-focus-setup',
-                                      ),
-                                      icon: AppIcons.centerFocusStrong,
-                                      title: 'Focus setup',
-                                      subtitle:
-                                          'Focus, recovery and a start checklist',
-                                      initiallyExpanded: false,
-                                      children: [
-                                        _StudyFocusEditor(
-                                          rhythm: draft.studySetup?.focusRhythm,
-                                          onChanged: (rhythm) {
-                                            _updateStudyFocus(draft, rhythm);
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                    const Divider(height: 1),
-                                    _OptionalSetupSection(
-                                      key: const ValueKey(
-                                        'optional-semester-planning',
-                                      ),
-                                      icon: AppIcons.schoolOutlined,
-                                      title: 'Semester planning',
-                                      subtitle:
-                                          'Semester dates and course selection',
-                                      initiallyExpanded: widget.openStudySetup,
-                                      children: [
-                                        _StudySemesterEditor(
-                                          planning: draft
-                                              .studySetup
-                                              ?.semesterPlanning,
-                                          onChanged: (planning) {
-                                            _updateSemesterPlanning(
-                                              draft,
-                                              planning,
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                    const Divider(height: 1),
-                                    _OptionalSetupSection(
-                                      key: const ValueKey(
-                                        'optional-commitments',
-                                      ),
-                                      icon: AppIcons.assignmentOutlined,
-                                      title: 'Fixed commitments',
-                                      subtitle:
-                                          'Weekly classes, work and other blocks',
-                                      initiallyExpanded:
-                                          widget.editing &&
-                                          draft.fixedCommitments.isNotEmpty,
-                                      children: [
-                                        _CommitmentEditors(
-                                          commitments: draft.fixedCommitments,
-                                          currentSemester: draft
-                                              .studySetup
-                                              ?.semesterPlanning
-                                              ?.currentSemester,
-                                          onChanged: (commitments) {
-                                            _updateDraft(
-                                              draft.copyWith(
-                                                fixedCommitments: commitments,
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              _editor(item, draft),
+                              const SizedBox(height: 12),
                             ],
                           ),
-                        ),
-                      ),
-                      if (state.saveError != null) ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        _InlineSetupError(error: state.saveError!),
                       ],
-                      const SizedBox(height: AppSpacing.xl),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(56),
-                            padding: const EdgeInsets.all(AppSpacing.md),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ..._saveActions(state),
+            if (widget.editing) ...[
+              const SizedBox(height: AppSpacing.sm),
+              TextButton(
+                onPressed: state.isSaving
+                    ? null
+                    : () => context.go(AppRoutes.settings),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _groupLabel(String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Semantics(
+      header: true,
+      child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+
+  String _preview(_Detail item, IntakeResponseDraft draft) {
+    if (item.configured(draft) &&
+        draft.hasRequiredAnswers &&
+        item.needsReview(draft)) {
+      return 'Needs review';
+    }
+    final focus = draft.studySetup?.focusRhythm;
+    return switch (item) {
+      _Detail.routines => switch (draft.routines.length) {
+        0 => 'Habits you may want to build',
+        1 => '1 routine',
+        final n => '$n routines',
+      },
+      _Detail.focus =>
+        focus == null
+            ? 'Study blocks, breaks and checklist'
+            : '${focus.focusMinutes} min focus · ${focus.recoveryMinutes} min recovery',
+      _Detail.semester => 'Dates and course selection',
+      _Detail.commitments => switch (draft.fixedCommitments.length) {
+        0 => 'Weekly classes or shifts',
+        1 => '1 weekly block',
+        final n => '$n weekly blocks',
+      },
+    };
+  }
+
+  double _phase(IntakeResponseDraft draft) => switch (draft.bestEnergyWindow) {
+    'early_morning' => .06,
+    'morning' => .29,
+    'afternoon' => .63,
+    'evening' => .94,
+    _ => .45,
+  };
+
+  List<Widget> _saveActions(SetupEditorState state) => [
+    if (state.saveError != null) ...[
+      const SizedBox(height: AppSpacing.lg),
+      JourneyNotice(
+        message: setupUserMessage(
+          state.saveError!,
+          operation: SetupFailureOperation.save,
+        ),
+      ),
+    ],
+    const SizedBox(height: AppSpacing.xl),
+    SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.all(AppSpacing.md),
+        ),
+        onPressed: state.canSave ? _save : null,
+        icon: state.isSaving
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(widget.editing ? AppIcons.check : AppIcons.arrowForward),
+        iconAlignment: widget.editing ? IconAlignment.start : IconAlignment.end,
+        label: Text(
+          state.isSaving
+              ? 'Saving setup...'
+              : state.retryLocked
+              ? 'Retry unchanged'
+              : state.isPending
+              ? 'Resume pending setup'
+              : state.saveError == null
+              ? widget.editing
+                    ? 'Save setup'
+                    : 'Start with Today'
+              : 'Retry setup save',
+        ),
+      ),
+    ),
+    if (state.isEditLocked || state.reloadSuggested) ...[
+      const SizedBox(height: AppSpacing.sm),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: state.isSaving
+              ? null
+              : () {
+                  if (!widget.editing) _move(_Step.day);
+                  ref.read(setupControllerProvider.notifier).load();
+                },
+          icon: const Icon(AppIcons.refresh),
+          label: const Text('Reload saved setup'),
+        ),
+      ),
+    ],
+  ];
+
+  Widget _editor(_Detail kind, IntakeResponseDraft draft) => switch (kind) {
+    _Detail.routines => _RoutineEditors(
+      routines: draft.routines,
+      onChanged: (routines) {
+        _updateDraft(draft.copyWith(routines: routines));
+      },
+      onInvalidActivation: _showMessage,
+    ),
+    _Detail.focus => _StudyFocusEditor(
+      rhythm: draft.studySetup?.focusRhythm,
+      onChanged: (rhythm) {
+        _updateStudyFocus(draft, rhythm);
+      },
+    ),
+    _Detail.semester => _StudySemesterEditor(
+      planning: draft.studySetup?.semesterPlanning,
+      showCourses: widget.openStudySetup,
+      onChanged: (planning) {
+        _updateSemesterPlanning(draft, planning);
+      },
+    ),
+    _Detail.commitments => _CommitmentEditors(
+      commitments: draft.fixedCommitments,
+      currentSemester: draft.studySetup?.semesterPlanning?.currentSemester,
+      onChanged: (commitments) {
+        _updateDraft(draft.copyWith(fixedCommitments: commitments));
+      },
+    ),
+  };
+
+  Widget _walkthrough(SetupEditorState state, IntakeResponseDraft draft) {
+    final detail = _detail;
+    final day = _step == _Step.day;
+    final review = _step == _Step.review;
+    final summary = review && detail == null ? draft.normalized() : draft;
+    final choice = day ? draft.weekdayShape : draft.bestEnergyWindow;
+    final options = day ? weekdayOptions : energyWindows;
+    final known = options.any((o) => o.$1 == choice);
+
+    void back() {
+      if (detail != null) {
+        _move(_Step.review);
+      } else if (review) {
+        _move(_Step.energy);
+      } else if (!day) {
+        _move(_Step.day);
+      }
+    }
+
+    final title =
+        detail?.title ??
+        switch (_step) {
+          _Step.day => 'What’s a typical\nweekday like?',
+          _Step.energy => 'When do you feel\nmost energized?',
+          _Step.review => 'Make it yours',
+        };
+    return PopScope(
+      canPop: day,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !state.isSaving) back();
+      },
+      child: Scaffold(
+        body: JourneyFrame(
+          // Both questions share one sky. Review editors still start at the top.
+          key: ValueKey<Object>(detail ?? (review ? _Step.review : _Step.day)),
+          title: title,
+          step: _step.index + 1,
+          back: day || state.isSaving ? null : back,
+          compact: review,
+          phase: day ? .26 : _phase(draft),
+          child: Column(
+            key: ValueKey(_step),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!review) ...[
+                JourneyOptions(
+                  choices: day && choice != null && !known
+                      ? [...options, (choice, choice, AppIcons.eventOutlined)]
+                      : options,
+                  value: choice,
+                  onChanged: (v) => _updateDraft(
+                    day
+                        ? draft.copyWith(weekdayShape: v)
+                        : draft.copyWith(bestEnergyWindow: v),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                JourneyButton(
+                  'Continue',
+                  onPressed: choice == null || (!day && !known)
+                      ? null
+                      : () => _move(day ? _Step.energy : _Step.review),
+                ),
+              ] else if (detail != null) ...[
+                _editor(detail, draft),
+                const SizedBox(height: 24),
+                JourneyButton('Done', onPressed: back),
+              ] else ...[
+                _Panel(
+                  rows: [
+                    TextFormField(
+                      key: const ValueKey('setup-display-name'),
+                      initialValue: draft.displayName,
+                      enabled: !state.isSaving,
+                      decoration: _plain(
+                        'Name (optional)',
+                        icon: AppIcons.personOutlineRounded,
+                      ),
+                      onChanged: (v) =>
+                          _updateDraft(draft.copyWith(displayName: v)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Optional setup',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'You can also do this later in Settings.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: _SetupColors.muted(context),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                AppSurface(
+                  radius: AppRadii.xl,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final item in _Detail.values) ...[
+                        if (item.index != 0)
+                          const Divider(height: 1, indent: 54, endIndent: 16),
+                        ListTile(
+                          key: ValueKey(item.id),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadii.lg),
                           ),
-                          onPressed: state.canSave ? _save : null,
-                          icon: state.isSaving
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                          leading: Icon(item.icon, size: 21),
+                          title: Text(item.title),
+                          subtitle: item.needsReview(summary)
+                              ? const Text('Needs review')
+                              : null,
+                          trailing:
+                              item.configured(summary) &&
+                                  !item.needsReview(summary)
+                              ? const Icon(
+                                  AppIcons.checkCircle,
+                                  size: 19,
+                                  semanticLabel: 'Configured',
                                 )
-                              : const Icon(AppIcons.check),
-                          label: Text(
-                            state.isSaving
-                                ? 'Saving setup...'
-                                : state.retryLocked
-                                ? 'Retry unchanged'
-                                : state.isPending
-                                ? 'Resume pending setup'
-                                : state.saveError == null
-                                ? 'Save setup'
-                                : 'Retry setup save',
-                          ),
-                        ),
-                      ),
-                      if (state.isEditLocked || state.reloadSuggested) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: state.isSaving
-                                ? null
-                                : ref
-                                      .read(setupControllerProvider.notifier)
-                                      .load,
-                            icon: const Icon(AppIcons.refresh),
-                            label: const Text('Reload saved setup'),
-                          ),
-                        ),
-                      ],
-                      if (widget.editing) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        SizedBox(
-                          width: double.infinity,
-                          child: TextButton(
-                            onPressed: state.isSaving
-                                ? null
-                                : () => context.go(AppRoutes.settings),
-                            child: const Text('Cancel'),
-                          ),
+                              : const Icon(AppIcons.chevronRight, size: 18),
+                          onTap: state.isSaving
+                              ? null
+                              : () => _move(_Step.review, item),
                         ),
                       ],
                     ],
                   ),
                 ),
-              ),
-            );
-          },
+                ..._saveActions(state),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -455,9 +562,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    showJourneyMessage(context, message);
   }
 }
 
@@ -489,71 +594,33 @@ class _RequiredSetupSection extends StatelessWidget {
         !weekdayValues.containsKey(savedWeekdayShape)) {
       weekdayValues[savedWeekdayShape] = savedWeekdayShape;
     }
-    return _SetupSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const ExcludeSemantics(
-                child: AppIconBadge(icon: AppIcons.personOutlineRounded),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Required setup',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const AppStatusPill(label: 'Required'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextFormField(
-            key: const ValueKey('setup-display-name'),
-            initialValue: draft.displayName,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Name (optional)',
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-            ),
-            onChanged: (value) => onChanged(draft.copyWith(displayName: value)),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _NullableSelectField<String>(
-            label: 'Typical weekday (required)',
-            icon: AppIcons.calendarTodayOutlined,
-            value: draft.weekdayShape,
-            values: weekdayValues,
-            onChanged: (value) {
-              onChanged(draft.copyWith(weekdayShape: value));
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _NullableSelectField<String>(
-            label: 'Best energy window (required)',
-            icon: AppIcons.boltOutlined,
-            value: draft.bestEnergyWindow,
-            values: const {
-              'early_morning': 'Early morning',
-              'morning': 'Morning',
-              'afternoon': 'Afternoon',
-              'evening': 'Evening',
-              'variable': 'It varies',
-            },
-            onChanged: (value) {
-              onChanged(draft.copyWith(bestEnergyWindow: value));
-            },
-          ),
-        ],
-      ),
+    return _Panel(
+      rows: [
+        _NullableSelectField<String>(
+          label: 'Typical weekday',
+          icon: AppIcons.calendarTodayOutlined,
+          value: draft.weekdayShape,
+          values: weekdayValues,
+          onChanged: (value) {
+            onChanged(draft.copyWith(weekdayShape: value));
+          },
+        ),
+        _NullableSelectField<String>(
+          label: 'Best energy window',
+          icon: AppIcons.boltOutlined,
+          value: draft.bestEnergyWindow,
+          values: const {
+            'early_morning': 'Early morning',
+            'morning': 'Morning',
+            'afternoon': 'Afternoon',
+            'evening': 'Evening',
+            'variable': 'It varies',
+          },
+          onChanged: (value) {
+            onChanged(draft.copyWith(bestEnergyWindow: value));
+          },
+        ),
+      ],
     );
   }
 }
@@ -570,155 +637,119 @@ class _RoutineEditors extends StatelessWidget {
   final ValueChanged<String> onInvalidActivation;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          'Routines start as candidates. Set a schedule and activate them when ready.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: _SetupColors.muted(context)),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (var index = 0; index < routines.length; index++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: _EditorCard(
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                    key: ValueKey('routine-title-${routines[index].key}'),
-                    initialValue: routines[index].title,
-                    decoration: const InputDecoration(
-                      labelText: 'Routine name',
-                    ),
-                    onChanged: (value) {
-                      _replace(
-                        index,
-                        routines[index].copyWith(title: value),
-                      );
-                    },
-                  ),
-                      ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton(
-                      tooltip: 'Remove from setup',
-                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                      onPressed: () {
-                        final updated = [...routines]..removeAt(index);
-                        onChanged(updated);
-                      },
-                      icon: const Icon(AppIcons.deleteOutline),
-                    ),
-                  ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _NullableSelectField<String>(
-                    label: 'Schedule',
-                    value: routines[index].frequency,
-                    values: const {
-                      'daily': 'Daily',
-                      'weekly': 'Weekly',
-                    },
-                    onChanged: (frequency) {
-                      _replace(
-                        index,
-                        routines[index].copyWith(
-                          frequency: frequency,
-                          cadenceConfirmed: frequency == 'daily',
-                          target: frequency == 'daily' ? 1 : null,
-                          status: frequency != 'daily' &&
-                                  routines[index].status.requiresCadence
-                              ? IntakeRoutineStatus.candidate
-                              : routines[index].status,
-                        ),
-                      );
-                    },
-                  ),
-                  if (routines[index].frequency != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    TextFormField(
-                      key: ValueKey(
-                        'routine-target-${routines[index].key}-${routines[index].frequency}',
-                      ),
-                      initialValue: routines[index].target?.toString() ?? '',
-                      enabled: routines[index].frequency == 'weekly',
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: routines[index].frequency == 'daily'
-                            ? 'Daily target (fixed)'
-                            : 'Weekly target (1–7)',
-                      ),
-                      onChanged: (value) {
-                        final target = int.tryParse(value);
-                        final cadenceConfirmed =
-                            routines[index].frequency == 'daily'
-                                ? target == 1
-                                : target != null && target >= 1 && target <= 7;
-                        _replace(
-                          index,
-                          routines[index].copyWith(
-                            target: target,
-                            cadenceConfirmed: cadenceConfirmed,
-                            status: !cadenceConfirmed &&
-                                    routines[index].status.requiresCadence
-                                ? IntakeRoutineStatus.candidate
-                                : routines[index].status,
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  _EnumSelectField<IntakeRoutineStatus>(
-                    label: 'Routine status',
-                    value: routines[index].status,
-                    values: {
-                      for (final status in IntakeRoutineStatus.values)
-                        status: _statusLabel(status.name),
-                    },
-                    onChanged: (status) {
-                      if (status.requiresCadence &&
-                          (!routines[index].cadenceConfirmed ||
-                              routines[index].frequency == null)) {
-                        onInvalidActivation(
-                          'Choose and confirm cadence before activating or pausing this routine.',
-                        );
-                        return;
-                      }
-                      _replace(index, routines[index].copyWith(status: status));
-                    },
-                  ),
-                ],
+  Widget build(BuildContext context) => _EntryList(
+    ids: [for (final r in routines) r.key],
+    note: 'Choose a schedule, then set the routine to Active.',
+    label: 'Add routine candidate',
+    add: routines.length >= 5
+        ? null
+        : () => onChanged([
+            ...routines,
+            IntakeRoutineDraft(key: generateSetupUuid(), title: ''),
+          ]),
+    summary: (index) {
+      final r = routines[index];
+      final frequency = switch (r.frequency) {
+        'weekly' => r.target == null ? 'Weekly' : '${r.target} per week',
+        'daily' => 'Daily',
+        _ => 'No schedule',
+      };
+      return (
+        r.title.trim().isEmpty ? 'Routine ${index + 1}' : r.title,
+        '$frequency \u00b7 ${_statusLabel(r.status.name)}',
+      );
+    },
+    editor: (index) {
+      final r = routines[index];
+      return _Panel(
+        rows: [
+          _EntryTitle(
+            TextFormField(
+              key: ValueKey('routine-title-${r.key}'),
+              initialValue: r.title,
+              maxLines: null,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
+              decoration: _plain(
+                'Routine name',
+                icon: AppIcons.eventRepeatOutlined,
               ),
+              onChanged: (v) => _replace(index, r.copyWith(title: v)),
             ),
+            remove: () => onChanged([...routines]..removeAt(index)),
           ),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: routines.length >= 5
-                ? null
-                : () {
-                    onChanged([
-                      ...routines,
-                      IntakeRoutineDraft(
-                        key: generateSetupUuid(),
-                        title: '',
-                      ),
-                    ]);
-                  },
-            icon: const Icon(AppIcons.add),
-            label: const Text('Add routine candidate'),
+          _ChoiceRow<String?>(
+            label: 'Schedule',
+            icon: AppIcons.calendarTodayOutlined,
+            value: r.frequency,
+            items: const {null: 'None', 'daily': 'Daily', 'weekly': 'Weekly'},
+            select: (frequency) {
+              final daily = frequency == 'daily';
+              _replace(
+                index,
+                r.copyWith(
+                  frequency: frequency,
+                  cadenceConfirmed: daily,
+                  target: daily ? 1 : null,
+                  status: !daily && r.status.requiresCadence
+                      ? IntakeRoutineStatus.candidate
+                      : r.status,
+                ),
+              );
+            },
           ),
-        ),
-      ],
-    );
-  }
-
+          if (r.frequency != null)
+            TextFormField(
+              key: ValueKey('routine-target-${r.key}-${r.frequency}'),
+              initialValue: r.target?.toString() ?? '',
+              enabled: r.frequency == 'weekly',
+              keyboardType: TextInputType.number,
+              decoration: _plain(
+                r.frequency == 'daily'
+                    ? 'Daily target (fixed)'
+                    : 'Weekly target (1\u20137)',
+                icon: AppIcons.centerFocusStrong,
+              ),
+              onChanged: (text) {
+                final target = int.tryParse(text);
+                final confirmed = r.frequency == 'daily'
+                    ? target == 1
+                    : target != null && target >= 1 && target <= 7;
+                _replace(
+                  index,
+                  r.copyWith(
+                    target: target,
+                    cadenceConfirmed: confirmed,
+                    status: !confirmed && r.status.requiresCadence
+                        ? IntakeRoutineStatus.candidate
+                        : r.status,
+                  ),
+                );
+              },
+            ),
+          _ChoiceRow(
+            label: 'Routine status',
+            icon: AppIcons.checkCircleOutline,
+            value: r.status,
+            items: {
+              for (final s in IntakeRoutineStatus.values)
+                s: _statusLabel(s.name),
+            },
+            select: (status) {
+              if (status.requiresCadence &&
+                  (!r.cadenceConfirmed || r.frequency == null)) {
+                onInvalidActivation(
+                  'Choose a schedule first. Weekly routines also need a target.',
+                );
+                return;
+              }
+              _replace(index, r.copyWith(status: status));
+            },
+          ),
+        ],
+      );
+    },
+  );
   void _replace(int index, IntakeRoutineDraft value) {
     final updated = [...routines];
     updated[index] = value;
@@ -727,10 +758,7 @@ class _RoutineEditors extends StatelessWidget {
 }
 
 class _StudyFocusEditor extends StatelessWidget {
-  const _StudyFocusEditor({
-    required this.rhythm,
-    required this.onChanged,
-  });
+  const _StudyFocusEditor({required this.rhythm, required this.onChanged});
 
   final StudyFocusRhythmDraft? rhythm;
   final ValueChanged<StudyFocusRhythmDraft?> onChanged;
@@ -739,239 +767,269 @@ class _StudyFocusEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = rhythm;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile.adaptive(
-          key: const ValueKey('study-focus-enabled'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Use a study rhythm'),
-          subtitle: const Text(
-            'New study plans can reserve recovery time after each focus block.',
-          ),
-          value: value != null,
-          onChanged: (enabled) {
-            onChanged(enabled ? StudyFocusRhythmDraft.defaults() : null);
-          },
-        ),
-        if (value != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final fields = [
-                DropdownButtonFormField<int>(
-                  key: const ValueKey('study-focus-minutes'),
-                  isExpanded: true,
-                  initialValue: value.focusMinutes,
-                  decoration: const InputDecoration(
-                    labelText: 'Focus length',
-                    helperText: '25–180 minutes',
-                  ),
-                  items: [
-                    for (var minutes = 25; minutes <= 180; minutes += 5)
-                      DropdownMenuItem(
-                        value: minutes,
-                        child: Text('$minutes min'),
-                      ),
-                  ],
-                  onChanged: (minutes) {
-                    if (minutes != null) {
-                      onChanged(value.copyWith(focusMinutes: minutes));
-                    }
-                  },
-                ),
-                DropdownButtonFormField<int>(
-                  key: const ValueKey('study-recovery-minutes'),
-                  isExpanded: true,
-                  initialValue: value.recoveryMinutes,
-                  decoration: const InputDecoration(
-                    labelText: 'Recovery length',
-                    helperText: '5–60 minutes',
-                  ),
-                  items: [
-                    for (var minutes = 5; minutes <= 60; minutes += 5)
-                      DropdownMenuItem(
-                        value: minutes,
-                        child: Text('$minutes min'),
-                      ),
-                  ],
-                  onChanged: (minutes) {
-                    if (minutes != null) {
-                      onChanged(value.copyWith(recoveryMinutes: minutes));
-                    }
-                  },
-                ),
-              ];
-              if (constraints.maxWidth < 300 || MediaQuery.textScalerOf(context).scale(16) > 20) {
-                return Column(
-                  children: [
-                    fields.first,
-                    const SizedBox(height: AppSpacing.md),
-                    fields.last,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: fields.first),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(child: fields.last),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'Start ritual',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Shown before Focus. Ready / not needed choices stay on this device for that start only; never saved or scored.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        _Panel(
+          rows: [
+            SwitchListTile.adaptive(
+              key: const ValueKey('study-focus-enabled'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Use a study rhythm'),
+              subtitle: Text(
+                'New study plans reserve a break after each focus block.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: _SetupColors.muted(context),
                 ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          for (var index = 0; index < value.preparationItems.length; index++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: AppSurface(
-                variant: AppSurfaceVariant.plain,
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: ValueKey(
-                          'study-ritual-${value.preparationItems[index].key}',
-                        ),
-                        initialValue: value.preparationItems[index].label,
-                        maxLength: 120,
-                        decoration: const InputDecoration(
-                          labelText: 'Preparation item',
-                          counterText: '',
-                        ),
-                        onChanged: (label) {
-                          _replaceItem(
-                            value,
-                            index,
-                            value.preparationItems[index].copyWith(
-                              label: label,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Tooltip(
-                      message: 'Include in start ritual',
-                      child: SizedBox(
-                        width: 44,
-                      child: Checkbox(
-                          key: ValueKey('study-ritual-active-${value.preparationItems[index].key}'),
-                          semanticLabel: 'Include ${value.preparationItems[index].label} in start ritual',
-                          value: value.preparationItems[index].active,
-                          onChanged: (active) {
-                            _replaceItem(
-                              value,
-                              index,
-                              value.preparationItems[index].copyWith(
-                                active: active!,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Move down',
-                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                      iconSize: 18,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                      onPressed: index == value.preparationItems.length - 1 ? null : () => _moveItem(value, index, index + 1),
-                      icon: const Icon(AppIcons.arrowDownward),
-                    ),
-                    IconButton(
-                      tooltip: 'Move up',
-                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                      iconSize: 18,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                      onPressed: index == 0 ? null : () => _moveItem(value, index, index - 1),
-                      icon: const Icon(AppIcons.arrowUpward),
-                    ),
-                    IconButton(
-                      tooltip: 'Remove preparation item',
-                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                      iconSize: 20,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                      onPressed: () {
-                        final items = [...value.preparationItems]..removeAt(index);
-                        onChanged(value.copyWith(preparationItems: items));
-                      },
-                      icon: const Icon(AppIcons.deleteOutline),
-                    ),
-                  ],
-                ),
               ),
+              value: value != null,
+              onChanged: (enabled) =>
+                  onChanged(enabled ? StudyFocusRhythmDraft.defaults() : null),
             ),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              key: const ValueKey('study-ritual-add'),
-              onPressed: value.preparationItems.length >= 12
-                  ? null
-                  : () {
-                      onChanged(
-                        value.copyWith(
-                          preparationItems: [
-                            ...value.preparationItems,
-                            StudyPreparationItemDraft(
-                              key: generateSetupUuid(),
-                              label: '',
-                              active: true,
-                            ),
-                          ],
+            if (value != null) ...[
+              _ChoiceRow<int>(
+                key: const ValueKey('study-focus-minutes'),
+                label: 'Focus length',
+                icon: AppIcons.centerFocusStrong,
+                value: value.focusMinutes,
+                items: {for (int i = 25; i <= 180; i += 5) i: '$i min'},
+                select: (m) => onChanged(value.copyWith(focusMinutes: m)),
+              ),
+              _ChoiceRow<int>(
+                key: const ValueKey('study-recovery-minutes'),
+                label: 'Recovery length',
+                icon: AppIcons.pauseCircleOutline,
+                value: value.recoveryMinutes,
+                items: {for (int i = 5; i <= 60; i += 5) i: '$i min'},
+                select: (m) => onChanged(value.copyWith(recoveryMinutes: m)),
+              ),
+            ],
+          ],
+        ),
+        if (value != null) ...[
+          const SizedBox(height: 12),
+          const _EditorHeading(AppIcons.factCheckOutlined, 'Start ritual'),
+          Text(
+            'Check before Focus. Answers stay on this device for one session and are never scored.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: _SetupColors.muted(context)),
+          ),
+          const SizedBox(height: 8),
+          if (value.preparationItems.isNotEmpty)
+            _RitualList(
+              items: value.preparationItems,
+              onChanged: (items) =>
+                  onChanged(value.copyWith(preparationItems: items)),
+            ),
+          _AddRow(
+            'Add your own item',
+            value.preparationItems.length >= 12
+                ? null
+                : () => onChanged(
+                    value.copyWith(
+                      preparationItems: [
+                        ...value.preparationItems,
+                        StudyPreparationItemDraft(
+                          key: generateSetupUuid(),
+                          label: '',
+                          active: true,
                         ),
-                      );
-                    },
-              icon: const Icon(AppIcons.add),
-              label: const Text('Add your own item'),
-            ),
+                      ],
+                    ),
+                  ),
+            key: const ValueKey('study-ritual-add'),
           ),
         ],
       ],
     );
   }
+}
 
-  void _replaceItem(
-    StudyFocusRhythmDraft value,
-    int index,
-    StudyPreparationItemDraft item,
-  ) {
-    final items = [...value.preparationItems];
-    items[index] = item;
-    onChanged(value.copyWith(preparationItems: items));
+class _RitualList extends StatefulWidget {
+  const _RitualList({required this.items, required this.onChanged});
+
+  final List<StudyPreparationItemDraft> items;
+  final ValueChanged<List<StudyPreparationItemDraft>> onChanged;
+
+  @override
+  State<_RitualList> createState() => _RitualListState();
+}
+
+class _RitualListState extends State<_RitualList>
+    with SingleTickerProviderStateMixin {
+  late final _swap = AnimationController(vsync: this);
+  final _rows = <String, GlobalKey>{};
+  String? _moving;
+  String? _neighbor;
+  double _travel = 0;
+  double _opposite = 0;
+
+  @override
+  void dispose() {
+    _swap.dispose();
+    super.dispose();
   }
 
-  void _moveItem(StudyFocusRhythmDraft value, int from, int to) {
-    final items = [...value.preparationItems];
-    final item = items.removeAt(from);
-    items.insert(to, item);
-    onChanged(value.copyWith(preparationItems: items));
+  void _move(int index, int direction) {
+    if (_swap.isAnimating) return;
+    final items = [...widget.items];
+    final moving = items[index];
+    final neighbor = items[index + direction];
+    final duration = context.motionTokens.emphasisFor(context);
+    if (duration != Duration.zero) {
+      // The new order takes effect immediately. Start each row at its own
+      // previous position, including the divider and any wrapped label.
+      double extent(String id) => _rows[id]!.currentContext!.size!.height + 1;
+      _moving = moving.key;
+      _neighbor = neighbor.key;
+      _travel = -direction * extent(neighbor.key);
+      _opposite = direction * extent(moving.key);
+      _swap.duration = duration;
+      _swap.forward(from: 0);
+    }
+    items[index] = neighbor;
+    items[index + direction] = moving;
+    widget.onChanged(items);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    _rows.removeWhere((key, _) => !items.any((item) => item.key == key));
+    return _Panel(
+      rows: [
+        for (final (index, item) in items.indexed)
+          AnimatedBuilder(
+            key: _rows.putIfAbsent(item.key, () => GlobalKey()),
+            animation: _swap,
+            builder: (_, child) {
+              final moving = item.key == _moving;
+              final neighbor = item.key == _neighbor;
+              final offset = moving ? _travel : (neighbor ? _opposite : 0.0);
+              final t = Curves.easeInOutCubic.transform(_swap.value);
+              // Keep the moving label legible as the other row passes behind.
+              final visibility = Curves.easeIn.transform((2 * t - 1).abs());
+              return Transform.translate(
+                offset: Offset(0, offset * (1 - t)),
+                child: Opacity(
+                  opacity: neighbor ? visibility : 1,
+                  child: child,
+                ),
+              );
+            },
+            child: _RitualRow(
+              item: item,
+              onChanged: (updated) =>
+                  widget.onChanged([...items]..[index] = updated),
+              remove: () => widget.onChanged([...items]..removeAt(index)),
+              up: index == 0 ? null : () => _move(index, -1),
+              down: index == items.length - 1 ? null : () => _move(index, 1),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _RitualRow extends StatelessWidget {
+  const _RitualRow({
+    required this.item,
+    required this.onChanged,
+    required this.remove,
+    required this.up,
+    required this.down,
+  });
+
+  final StudyPreparationItemDraft item;
+  final ValueChanged<StudyPreparationItemDraft> onChanged;
+  final VoidCallback remove;
+  final VoidCallback? up, down;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = Row(
+      children: [
+        Tooltip(
+          message: 'Include in start ritual',
+          child: Checkbox(
+            key: ValueKey('study-ritual-active-${item.key}'),
+            value: item.active,
+            semanticLabel: 'Include ${item.label} in start ritual',
+            onChanged: (v) => onChanged(item.copyWith(active: v!)),
+          ),
+        ),
+        Expanded(
+          child: TextFormField(
+            key: ValueKey('study-ritual-${item.key}'),
+            initialValue: item.label,
+            maxLength: 120,
+            maxLines: null,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              hintText: 'Preparation item',
+              isDense: true,
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: UnderlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+              counterText: '',
+            ),
+            onChanged: (label) => onChanged(item.copyWith(label: label)),
+          ),
+        ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (name, icon, action) in [
+          ('Remove preparation item', AppIcons.deleteOutline, remove),
+          ('Move up', AppIcons.expandLess, up),
+          ('Move down', AppIcons.expandMore, down),
+        ])
+          SizedBox.square(
+            dimension: 44,
+            child: IconButton(
+              key: ValueKey('study-ritual-$name-${item.key}'),
+              tooltip: name,
+              onPressed: action,
+              color: _SetupColors.muted(context),
+              icon: Icon(icon, size: 18, semanticLabel: item.label),
+            ),
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        if (constraints.maxWidth < 254 ||
+            MediaQuery.textScalerOf(context).scale(16) > 21) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [input, actions],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: input),
+            actions,
+          ],
+        );
+      },
+    );
   }
 }
 
 class _StudySemesterEditor extends StatelessWidget {
   const _StudySemesterEditor({
     required this.planning,
+    required this.showCourses,
     required this.onChanged,
   });
 
   final StudySemesterPlanningDraft? planning;
+  final bool showCourses;
   final ValueChanged<StudySemesterPlanningDraft?> onChanged;
 
   @override
@@ -980,204 +1038,350 @@ class _StudySemesterEditor extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SwitchListTile.adaptive(
-          key: const ValueKey('study-semester-enabled'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Track semester dates'),
-          subtitle: const Text(
-            'Planner reminder only: no automatic tasks, calendar changes or notifications.',
-          ),
-          value: value != null,
-          onChanged: (enabled) {
-            onChanged(
-              enabled ? StudySemesterPlanningDraft.empty() : null,
-            );
-          },
+        _Panel(
+          rows: [
+            SwitchListTile.adaptive(
+              key: const ValueKey('study-semester-enabled'),
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                AppIcons.schoolOutlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: const Text('Track semester dates'),
+              subtitle: Text(
+                'Planner only. No automatic tasks, calendar changes or notifications.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: _SetupColors.muted(context),
+                ),
+              ),
+              value: value != null,
+              onChanged: (enabled) {
+                onChanged(enabled ? StudySemesterPlanningDraft.empty() : null);
+              },
+            ),
+          ],
         ),
         if (value != null) ...[
           const SizedBox(height: AppSpacing.md),
-          _EditorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Current semester',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const ValueKey('study-current-semester-name'),
-                  initialValue: value.currentSemester.name,
-                  maxLength: 120,
-                  decoration: const InputDecoration(labelText: 'Name', counterText: ''),
-                  onChanged: (name) {
-                    onChanged(
-                      value.copyWith(
-                        currentSemester:
-                            value.currentSemester.copyWith(name: name),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _StudyDateButtons(
-                  startKey: const ValueKey('study-current-semester-start'),
-                  endKey: const ValueKey('study-current-semester-end'),
-                  startLabel: 'Starts',
-                  endLabel: 'Ends',
-                  start: value.currentSemester.startsOn,
-                  end: value.currentSemester.endsOn,
-                  onStartChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        currentSemester:
-                            value.currentSemester.copyWith(startsOn: date),
-                      ),
-                    );
-                  },
-                  onEndChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        currentSemester:
-                            value.currentSemester.copyWith(endsOn: date),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Prefills dates for new commitments only. Existing ones stay unchanged.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _SetupColors.muted(context),
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _EditorCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Next semester',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const ValueKey('study-next-semester-name'),
-                  initialValue: value.nextSemester.name,
-                  maxLength: 120,
-                  decoration: const InputDecoration(labelText: 'Name', counterText: ''),
-                  onChanged: (name) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(name: name),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _StudyDateButtons(
-                  startKey: const ValueKey('study-next-semester-start'),
-                  endKey: const ValueKey('study-next-semester-end'),
-                  startLabel: 'Starts',
-                  endLabel: 'Ends',
-                  start: value.nextSemester.startsOn,
-                  end: value.nextSemester.endsOn,
-                  onStartChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester:
-                            value.nextSemester.copyWith(startsOn: date),
-                      ),
-                    );
-                  },
-                  onEndChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(endsOn: date),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Course selection window',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _StudyDateButtons(
-                  startKey: const ValueKey('study-course-selection-start'),
-                  endKey: const ValueKey('study-course-selection-end'),
-                  startLabel: 'Opens',
-                  endLabel: 'Closes',
-                  start: value.nextSemester.courseSelectionStartsOn,
-                  end: value.nextSemester.courseSelectionEndsOn,
-                  onStartChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(
-                          courseSelectionStartsOn: date,
-                        ),
-                      ),
-                    );
-                  },
-                  onEndChanged: (date) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(
-                          courseSelectionEndsOn: date,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const ValueKey('study-course-names'),
-                  initialValue: value.nextSemester.courseNames.join('\n'),
-                  minLines: 2,
-                  maxLines: 12,
-                  decoration: const InputDecoration(
-                    labelText: 'Courses optional',
-                    hintText: 'One unique course name per line · up to 12',
-                  ),
-                  onChanged: (text) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(
-                          courseNames: _listFromText(text),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                SwitchListTile.adaptive(
-                  key: const ValueKey(
-                    'study-course-selection-completed',
-                  ),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Course selection completed'),
-                  subtitle: const Text(
-                    'One status for the full selection window.',
-                  ),
-                  value: value.nextSemester.courseSelectionCompleted,
-                  onChanged: (completed) {
-                    onChanged(
-                      value.copyWith(
-                        nextSemester: value.nextSemester.copyWith(
-                          courseSelectionCompleted: completed,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
+          _SemesterSections(
+            value: value,
+            onChanged: onChanged,
+            showCourses: showCourses,
           ),
         ],
       ],
+    );
+  }
+}
+
+class _SemesterSections extends StatefulWidget {
+  const _SemesterSections({
+    required this.value,
+    required this.onChanged,
+    required this.showCourses,
+  });
+
+  final StudySemesterPlanningDraft value;
+  final ValueChanged<StudySemesterPlanningDraft> onChanged;
+  final bool showCourses;
+
+  @override
+  State<_SemesterSections> createState() => _SemesterSectionsState();
+}
+
+class _SemesterSectionsState extends State<_SemesterSections> {
+  final current = ExpansibleController();
+  final next = ExpansibleController();
+  final courses = ExpansibleController();
+
+  @override
+  void initState() {
+    super.initState();
+    (widget.showCourses ? courses : current).expand();
+  }
+
+  @override
+  void dispose() {
+    current.dispose();
+    next.dispose();
+    courses.dispose();
+    super.dispose();
+  }
+
+  Widget _section({
+    required ExpansibleController controller,
+    required IconData icon,
+    required String title,
+    required String summary,
+    required List<Widget> children,
+  }) => ListenableBuilder(
+    listenable: controller,
+    builder: (_, _) => _SetupDisclosure(
+      controller: controller,
+      title: title,
+      icon: icon,
+      summary: controller.isExpanded ? null : summary,
+      onExpansionChanged: (expanded) {
+        if (!expanded) return;
+        for (final other in [current, next, courses]) {
+          if (other != controller) other.collapse();
+        }
+      },
+      children: children,
+    ),
+  );
+
+  String _summary(DateTime? start, DateTime? end, {String? name}) {
+    return [
+      if (name != null && name.trim().isNotEmpty) name.trim(),
+      if (start != null || end != null)
+        '${start == null ? 'Not set' : _dateLabel(start)} – ${end == null ? 'Not set' : _dateLabel(end)}'
+      else if (name != null && name.trim().isEmpty)
+        'Add name and dates'
+      else
+        'Add dates',
+    ].join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value;
+    final onChanged = widget.onChanged;
+    return _Panel(
+      rows: [
+        _section(
+          controller: current,
+          title: 'Current semester',
+          icon: AppIcons.calendarTodayOutlined,
+          summary: _summary(
+            value.currentSemester.startsOn,
+            value.currentSemester.endsOn,
+            name: value.currentSemester.name,
+          ),
+          children: [
+            TextFormField(
+              key: const ValueKey('study-current-semester-name'),
+              initialValue: value.currentSemester.name,
+              maxLength: 120,
+              decoration: _plain('Name'),
+              onChanged: (name) {
+                onChanged(
+                  value.copyWith(
+                    currentSemester: value.currentSemester.copyWith(name: name),
+                  ),
+                );
+              },
+            ),
+            _StudyDateButtons(
+              startKey: const ValueKey('study-current-semester-start'),
+              endKey: const ValueKey('study-current-semester-end'),
+              startLabel: 'Starts',
+              endLabel: 'Ends',
+              start: value.currentSemester.startsOn,
+              end: value.currentSemester.endsOn,
+              onStartChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    currentSemester: value.currentSemester.copyWith(
+                      startsOn: date,
+                    ),
+                  ),
+                );
+              },
+              onEndChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    currentSemester: value.currentSemester.copyWith(
+                      endsOn: date,
+                    ),
+                  ),
+                );
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'Dates apply to new commitments only.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: _SetupColors.muted(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+        _section(
+          controller: next,
+          title: 'Next semester',
+          icon: AppIcons.calendarMonthOutlined,
+          summary: _summary(
+            value.nextSemester.startsOn,
+            value.nextSemester.endsOn,
+            name: value.nextSemester.name,
+          ),
+          children: [
+            TextFormField(
+              key: const ValueKey('study-next-semester-name'),
+              initialValue: value.nextSemester.name,
+              maxLength: 120,
+              decoration: _plain('Name'),
+              onChanged: (name) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(name: name),
+                  ),
+                );
+              },
+            ),
+            _StudyDateButtons(
+              startKey: const ValueKey('study-next-semester-start'),
+              endKey: const ValueKey('study-next-semester-end'),
+              startLabel: 'Starts',
+              endLabel: 'Ends',
+              start: value.nextSemester.startsOn,
+              end: value.nextSemester.endsOn,
+              onStartChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(startsOn: date),
+                  ),
+                );
+              },
+              onEndChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(endsOn: date),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        _section(
+          controller: courses,
+          title: 'Course selection window',
+          icon: AppIcons.schoolOutlined,
+          summary: [
+            _summary(
+              value.nextSemester.courseSelectionStartsOn,
+              value.nextSemester.courseSelectionEndsOn,
+            ),
+            if (value.nextSemester.courseSelectionCompleted) 'Completed',
+          ].join(' · '),
+          children: [
+            _StudyDateButtons(
+              startKey: const ValueKey('study-course-selection-start'),
+              endKey: const ValueKey('study-course-selection-end'),
+              startLabel: 'Opens',
+              endLabel: 'Closes',
+              start: value.nextSemester.courseSelectionStartsOn,
+              end: value.nextSemester.courseSelectionEndsOn,
+              onStartChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(
+                      courseSelectionStartsOn: date,
+                    ),
+                  ),
+                );
+              },
+              onEndChanged: (date) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(
+                      courseSelectionEndsOn: date,
+                    ),
+                  ),
+                );
+              },
+            ),
+            TextFormField(
+              key: const ValueKey('study-course-names'),
+              initialValue: value.nextSemester.courseNames.join('\n'),
+              minLines: 2,
+              maxLines: 12,
+              decoration: _plain(
+                'Courses optional',
+                hint: 'One per line, up to 12',
+              ),
+              onChanged: (text) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(
+                      courseNames: _listFromText(text),
+                    ),
+                  ),
+                );
+              },
+            ),
+            SwitchListTile.adaptive(
+              key: const ValueKey('study-course-selection-completed'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Course selection completed'),
+              value: value.nextSemester.courseSelectionCompleted,
+              onChanged: (completed) {
+                onChanged(
+                  value.copyWith(
+                    nextSemester: value.nextSemester.copyWith(
+                      courseSelectionCompleted: completed,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SetupDisclosure extends StatelessWidget {
+  const _SetupDisclosure({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.summary,
+    required this.children,
+    this.controller,
+    this.onExpansionChanged,
+    this.initiallyExpanded = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? summary;
+  final List<Widget> children;
+  final ExpansibleController? controller;
+  final ValueChanged<bool>? onExpansionChanged;
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ExpansionTile(
+      controller: controller,
+      initiallyExpanded: initiallyExpanded,
+      onExpansionChanged: onExpansionChanged,
+      expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      leading: MediaQuery.textScalerOf(context).scale(16) > 22
+          ? null
+          : Icon(icon, size: 19, color: theme.colorScheme.primary),
+      title: Text(title, style: theme.textTheme.titleSmall),
+      subtitle: summary == null
+          ? null
+          : Text(
+              summary!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _SetupColors.muted(context),
+              ),
+            ),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     );
   }
 }
@@ -1204,42 +1408,20 @@ class _StudyDateButtons extends StatelessWidget {
   final ValueChanged<DateTime> onEndChanged;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide = constraints.maxWidth >= 260 &&
-            MediaQuery.textScalerOf(context).scale(16) <= 20;
-        final width = sideBySide
-            ? (constraints.maxWidth - AppSpacing.sm) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            for (final (key, label, date, pick) in [
-              (startKey, startLabel, start, () => _pick(context, start ?? end, onStartChanged)),
-              (endKey, endLabel, end, () => _pick(context, end ?? start, onEndChanged)),
-            ])
-              SizedBox(
-                width: width,
-                child: OutlinedButton(
-                  key: key,
-                  onPressed: pick,
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(AppSpacing.sm)),
-                  child: Column(
-                    children: [
-                      Text(label, style: Theme.of(context).textTheme.labelSmall),
-                      Text(date == null ? '—' : _dateLabel(date)),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
+  Widget build(BuildContext context) => _Pair(
+    _DateAction(
+      key: startKey,
+      label: startLabel,
+      value: start,
+      onTap: () => _pick(context, start ?? end, onStartChanged),
+    ),
+    _DateAction(
+      key: endKey,
+      label: endLabel,
+      value: end,
+      onTap: () => _pick(context, end ?? start, onEndChanged),
+    ),
+  );
   Future<void> _pick(
     BuildContext context,
     DateTime? current,
@@ -1270,272 +1452,154 @@ class _CommitmentEditors extends StatelessWidget {
   final StudySemesterDraft? currentSemester;
   final ValueChanged<List<IntakeCommitmentDraft>> onChanged;
 
+  static const days = {
+    1: 'Monday',
+    2: 'Tuesday',
+    3: 'Wednesday',
+    4: 'Thursday',
+    5: 'Friday',
+    6: 'Saturday',
+    7: 'Sunday',
+  };
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Keep these weekly times free from planned work. Without semester dates, they repeat until archived.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: _SetupColors.muted(context)),
+  Widget build(BuildContext context) => _EntryList(
+    ids: [for (final c in commitments) c.key],
+    label: 'Add fixed commitment',
+    note: 'Set dates to limit weekly repeats.',
+    add: commitments.length >= 10
+        ? null
+        : () => onChanged([
+            ...commitments,
+            IntakeCommitmentDraft(
+              key: generateSetupUuid(),
+              title: '',
+              location: null,
+              weekday: null,
+              startsAt: '',
+              endsAt: '',
+              validFrom: currentSemester?.startsOn,
+              validUntil: currentSemester?.endsOn,
+            ),
+          ]),
+    summary: (index) {
+      final c = commitments[index];
+      final when = [
+        days[c.weekday] ?? 'Choose a day',
+        if (c.startsAt.isNotEmpty || c.endsAt.isNotEmpty)
+          '${c.startsAt}\u2013${c.endsAt}',
+        if (c.status == IntakeCommitmentStatus.archived) 'Archived',
+      ];
+      return (
+        c.title.trim().isEmpty ? 'Commitment ${index + 1}' : c.title,
+        when.join(' \u00b7 '),
+      );
+    },
+    editor: (index) {
+      final c = commitments[index];
+      Widget time(bool start) => TextFormField(
+        key: ValueKey('commitment-${start ? 'start' : 'end'}-${c.key}'),
+        initialValue: start ? c.startsAt : c.endsAt,
+        keyboardType: TextInputType.datetime,
+        decoration: _plain(
+          start ? 'Starts' : 'Ends',
+          hint: 'HH:mm',
+          icon: AppIcons.schedule,
         ),
-        const SizedBox(height: AppSpacing.md),
-        for (var index = 0; index < commitments.length; index++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: _EditorCard(
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                    key: ValueKey(
-                      'commitment-title-${commitments[index].key}',
-                    ),
-                    initialValue: commitments[index].title,
-                    decoration: const InputDecoration(labelText: 'Title'),
-                    onChanged: (value) {
-                      _replace(
-                        index,
-                        commitments[index].copyWith(title: value),
-                      );
-                    },
-                  ),
+        onChanged: (v) => _replace(
+          index,
+          start ? c.copyWith(startsAt: v) : c.copyWith(endsAt: v),
+        ),
+      );
+      Widget date(bool start) => _DateAction(
+        key: ValueKey('commitment-valid-${start ? 'from' : 'until'}-${c.key}'),
+        label: start ? 'Valid from' : 'Valid until',
+        value: start ? c.validFrom : c.validUntil,
+        onTap: () => _pickValidityDate(context, index, pickStart: start),
+      );
+      return _Panel(
+        rows: [
+          _EntryTitle(
+            TextFormField(
+              key: ValueKey('commitment-title-${c.key}'),
+              initialValue: c.title,
+              maxLines: null,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
+              decoration: _plain('Title', icon: AppIcons.eventNoteOutlined),
+              onChanged: (v) => _replace(index, c.copyWith(title: v)),
+            ),
+            remove: () => onChanged([...commitments]..removeAt(index)),
+            duplicate: IconButton(
+              key: ValueKey('commitment-duplicate-${c.key}'),
+              tooltip: 'Duplicate for another day',
+              icon: const Icon(AppIcons.copyOutlined, size: 19),
+              onPressed: commitments.length >= 10
+                  ? null
+                  : () => onChanged(
+                      [...commitments]..insert(
+                        index + 1,
+                        c.copyWith(key: generateSetupUuid(), weekday: null),
                       ),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 0,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      IconButton(
-                        tooltip: 'Duplicate for another day',
-                        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                        key: ValueKey(
-                          'commitment-duplicate-${commitments[index].key}',
-                        ),
-                        onPressed: commitments.length >= 10
-                            ? null
-                            : () {
-                                final updated = [...commitments]..insert(
-                                    index + 1,
-                                    commitments[index].copyWith(
-                                      key: generateSetupUuid(),
-                                      weekday: null,
-                                    ),
-                                  );
-                                onChanged(updated);
-                              },
-                        icon: const Icon(AppIcons.copyOutlined),
-                      ),
-                      IconButton(
-                        tooltip: 'Remove from setup',
-                        style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                        onPressed: () {
-                          final updated = [...commitments]..removeAt(index);
-                          onChanged(updated);
-                        },
-                        icon: const Icon(AppIcons.deleteOutline),
-                      ),
-                    ],
-                  ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextFormField(
-                    key: ValueKey(
-                      'commitment-location-${commitments[index].key}',
                     ),
-                    initialValue: commitments[index].location,
-                    decoration: const InputDecoration(
-                      labelText: 'Location optional',
-                    ),
-                    onChanged: (value) {
-                      _replace(
-                        index,
-                        commitments[index].copyWith(location: value),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _NullableSelectField<int>(
-                    label: 'Weekday',
-                    value: commitments[index].weekday,
-                    values: const {
-                      1: 'Monday',
-                      2: 'Tuesday',
-                      3: 'Wednesday',
-                      4: 'Thursday',
-                      5: 'Friday',
-                      6: 'Saturday',
-                      7: 'Sunday',
-                    },
-                    onChanged: (weekday) {
-                      _replace(
-                        index,
-                        commitments[index].copyWith(weekday: weekday),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          key: ValueKey(
-                            'commitment-start-${commitments[index].key}',
-                          ),
-                          initialValue: commitments[index].startsAt,
-                          decoration: const InputDecoration(
-                            labelText: 'Starts',
-                            hintText: 'HH:mm',
-                            floatingLabelBehavior: FloatingLabelBehavior.always,
-                          ),
-                          onChanged: (value) {
-                            _replace(
-                              index,
-                              commitments[index].copyWith(startsAt: value),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: TextFormField(
-                          key: ValueKey(
-                            'commitment-end-${commitments[index].key}',
-                          ),
-                          initialValue: commitments[index].endsAt,
-                          decoration: const InputDecoration(
-                            labelText: 'Ends',
-                            hintText: 'HH:mm',
-                            floatingLabelBehavior: FloatingLabelBehavior.always,
-                          ),
-                          onChanged: (value) {
-                            _replace(
-                              index,
-                              commitments[index].copyWith(endsAt: value),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Semester dates optional',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        OutlinedButton.icon(
-                          key: ValueKey(
-                            'commitment-valid-from-${commitments[index].key}',
-                          ),
-                          onPressed: () => _pickValidityDate(
-                            context,
-                            index,
-                            pickStart: true,
-                          ),
-                          icon: const Icon(AppIcons.dateRangeOutlined),
-                          label: Text(
-                            commitments[index].validFrom == null
-                                ? 'Valid from'
-                                : 'From ${_dateLabel(commitments[index].validFrom!)}',
-                          ),
-                        ),
-                        OutlinedButton.icon(
-                          key: ValueKey(
-                            'commitment-valid-until-${commitments[index].key}',
-                          ),
-                          onPressed: () => _pickValidityDate(
-                            context,
-                            index,
-                            pickStart: false,
-                          ),
-                          icon: const Icon(AppIcons.eventAvailableOutlined),
-                          label: Text(
-                            commitments[index].validUntil == null
-                                ? 'Valid until'
-                                : 'Until ${_dateLabel(commitments[index].validUntil!)}',
-                          ),
-                        ),
-                        if (commitments[index].validFrom != null ||
-                            commitments[index].validUntil != null)
-                          TextButton(
-                            key: ValueKey(
-                              'commitment-clear-validity-${commitments[index].key}',
-                            ),
-                            onPressed: () {
-                              _replace(
-                                index,
-                                commitments[index].copyWith(
-                                  validFrom: null,
-                                  validUntil: null,
-                                ),
-                              );
-                            },
-                            child: const Text('Clear dates'),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _EnumSelectField<IntakeCommitmentStatus>(
-                    label: 'Commitment status',
-                    value: commitments[index].status,
-                    values: {
-                      for (final status in IntakeCommitmentStatus.values)
-                        status: _statusLabel(status.name),
-                    },
-                    onChanged: (status) {
-                      _replace(
-                        index,
-                        commitments[index].copyWith(status: status),
-                      );
-                    },
-                  ),
-                ],
-              ),
             ),
           ),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: commitments.length >= 10
-                ? null
-                : () {
-                    onChanged([
-                      ...commitments,
-                      IntakeCommitmentDraft(
-                        key: generateSetupUuid(),
-                        title: '',
-                        location: null,
-                        weekday: null,
-                        startsAt: '',
-                        endsAt: '',
-                        validFrom: currentSemester?.startsOn,
-                        validUntil: currentSemester?.endsOn,
-                      ),
-                    ]);
-                  },
-            icon: const Icon(AppIcons.add),
-            label: const Text('Add fixed commitment'),
+          _ChoiceRow<int?>(
+            label: 'Weekday',
+            icon: AppIcons.calendarTodayOutlined,
+            value: c.weekday,
+            items: const {null: 'Choose day', ...days},
+            select: (v) => _replace(index, c.copyWith(weekday: v)),
           ),
-        ),
-      ],
-    );
-  }
-
+          _Pair(time(true), time(false)),
+          _SetupDisclosure(
+            title: 'Location, dates & status',
+            icon: AppIcons.tuneOutlined,
+            summary: c.status == IntakeCommitmentStatus.archived
+                ? 'Archived'
+                : null,
+            initiallyExpanded:
+                c.validFrom != null ||
+                c.validUntil != null ||
+                (c.location?.trim().isNotEmpty ?? false) ||
+                c.status == IntakeCommitmentStatus.archived,
+            children: [
+              TextFormField(
+                key: ValueKey('commitment-location-${c.key}'),
+                initialValue: c.location,
+                maxLines: null,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.done,
+                decoration: _plain('Location optional'),
+                onChanged: (v) => _replace(index, c.copyWith(location: v)),
+              ),
+              const Divider(height: 1),
+              _Pair(date(true), date(false)),
+              if (c.validFrom != null || c.validUntil != null)
+                TextButton(
+                  key: ValueKey('commitment-clear-validity-${c.key}'),
+                  onPressed: () => _replace(
+                    index,
+                    c.copyWith(validFrom: null, validUntil: null),
+                  ),
+                  child: const Text('Clear dates'),
+                ),
+              const Divider(height: 1),
+              _ChoiceRow(
+                label: 'Commitment status',
+                icon: AppIcons.checkCircleOutline,
+                value: c.status,
+                items: {
+                  for (final s in IntakeCommitmentStatus.values)
+                    s: _statusLabel(s.name),
+                },
+                select: (v) => _replace(index, c.copyWith(status: v)),
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
   void _replace(int index, IntakeCommitmentDraft value) {
     final updated = [...commitments];
     updated[index] = value;
@@ -1548,12 +1612,14 @@ class _CommitmentEditors extends StatelessWidget {
     required bool pickStart,
   }) async {
     final commitment = commitments[index];
-    final lowerBound =
-        pickStart ? DateTime(2000) : commitment.validFrom ?? DateTime(2000);
+    final lowerBound = pickStart
+        ? DateTime(2000)
+        : commitment.validFrom ?? DateTime(2000);
     final upperBound = pickStart
         ? commitment.validUntil ?? DateTime(2100, 12, 31)
         : DateTime(2100, 12, 31);
-    final initialDate = (pickStart
+    final initialDate =
+        (pickStart
             ? commitment.validFrom ?? commitment.validUntil
             : commitment.validUntil ?? commitment.validFrom) ??
         DateTime.now();
@@ -1565,8 +1631,11 @@ class _CommitmentEditors extends StatelessWidget {
       helpText: pickStart ? 'SELECT FIRST WEEK' : 'SELECT LAST WEEK',
     );
     if (selected == null) return;
-    final normalized =
-        DateTime.utc(selected.year, selected.month, selected.day);
+    final normalized = DateTime.utc(
+      selected.year,
+      selected.month,
+      selected.day,
+    );
     _replace(
       index,
       pickStart
@@ -1576,174 +1645,472 @@ class _CommitmentEditors extends StatelessWidget {
   }
 }
 
-
-class _OptionalSetupSection extends StatelessWidget {
-  const _OptionalSetupSection({
-    super.key,
-    required this.title,
-    required this.icon,
-    required this.subtitle,
-    required this.initiallyExpanded,
-    required this.children,
-  });
-
-  final String title;
-  final IconData icon;
-  final String subtitle;
-  final bool initiallyExpanded;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
-    return ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.all(AppSpacing.md),
-        leading: largeText
-            ? null
-            : ExcludeSemantics(child: AppIconBadge(icon: icon)),
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.xs),
-          child: Text(
-            subtitle,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: _SetupColors.muted(context)),
-          ),
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.md,
-        ),
-        children: children,
-    );
-  }
-}
-
 class _NullableSelectField<T> extends StatelessWidget {
   const _NullableSelectField({
     required this.label,
+    required this.icon,
     required this.value,
     required this.values,
     required this.onChanged,
-    this.icon,
   });
-
   final String label;
+  final IconData icon;
   final T? value;
   final Map<T, String> values;
   final ValueChanged<T?> onChanged;
-  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => _ChoiceRow<T?>(
+    label: label,
+    icon: icon,
+    value: value,
+    items: {null: 'None', ...values},
+    select: onChanged,
+  );
+}
+
+// Flat rows share a single glass surface. Long labels stack on small displays.
+InputDecoration _plain(String label, {String? hint, IconData? icon}) =>
+    InputDecoration(
+      labelText: label,
+      hintText: hint,
+      counterText: '',
+      filled: false,
+      isDense: true,
+      prefixIcon: icon == null ? null : Icon(icon, size: 19),
+      prefixIconConstraints: const BoxConstraints(minWidth: 32),
+      floatingLabelBehavior: hint == null
+          ? FloatingLabelBehavior.auto
+          : FloatingLabelBehavior.always,
+      contentPadding: const EdgeInsets.symmetric(vertical: 13, horizontal: 2),
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+    );
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.rows});
+  final List<Widget> rows;
+  @override
+  Widget build(BuildContext context) => AppSurface(
+    radius: AppRadii.xl,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) const Divider(height: 1),
+          row,
+        ],
+      ],
+    ),
+  );
+}
+
+class _Pair extends StatelessWidget {
+  const _Pair(this.first, this.second);
+  final Widget first, second;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, c) {
+      if (c.maxWidth < 258 || MediaQuery.textScalerOf(context).scale(16) > 20) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [first, const Divider(height: 1), second],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: 16),
+          Expanded(child: second),
+        ],
+      );
+    },
+  );
+}
+
+class _ChoiceRow<T> extends StatefulWidget {
+  const _ChoiceRow({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.items,
+    required this.select,
+  });
+  final String label;
+  final IconData icon;
+  final T value;
+  final Map<T, String> items;
+  final ValueChanged<T> select;
 
   @override
+  State<_ChoiceRow<T>> createState() => _ChoiceRowState<T>();
+}
+
+class _ChoiceRowState<T> extends State<_ChoiceRow<T>> {
+  @override
   Widget build(BuildContext context) {
-    final hasUnsupportedValue = value != null && !values.containsKey(value);
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
-        floatingLabelBehavior: icon == null
-            ? null
-            : FloatingLabelBehavior.always,
-        prefixIcon: icon == null ? null : Icon(icon),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          hint: const Text('Select'),
-          items: [
-            DropdownMenuItem<T>(value: null, child: Text('—')),
-            if (hasUnsupportedValue)
-              DropdownMenuItem<T>(
-                value: value as T,
-                child: Text('Unsupported: $value'),
-              ),
-            ...values.entries.map(
-              (entry) => DropdownMenuItem<T>(
-                value: entry.key,
-                child: Text(entry.value),
+    final colors = Theme.of(context).colorScheme;
+    final label = widget.label;
+    final entries = widget.items.entries.toList();
+    final index = entries.indexWhere((e) => e.key == widget.value);
+    final name = widget.items[widget.value] ?? widget.value.toString();
+    Future<void> openMenu() async {
+      final row = context.findRenderObject()! as RenderBox;
+      final overlay =
+          Navigator.of(context).overlay!.context.findRenderObject()!
+              as RenderBox;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      // Anchor the popup to the chevron, even when the row spans the
+      // center of the screen. The whole row remains a single tap target.
+      RelativeRect anchor() {
+        final edge = Offset(rtl ? 0 : row.size.width, row.size.height + 3);
+        final point = row.localToGlobal(edge, ancestor: overlay);
+        return RelativeRect.fromSize(point & Size.zero, overlay.size);
+      }
+
+      var position = anchor();
+      final viewport = MediaQuery.sizeOf(context);
+      final below =
+          overlay.size.height -
+          position.top -
+          MediaQuery.paddingOf(context).bottom -
+          10;
+      final limit = below >= 200 ? below : viewport.height * .55;
+      final selected = await showMenu<int>(
+        context: context,
+        semanticLabel: label,
+        positionBuilder: (_, _) {
+          if (row.attached && overlay.attached && row.hasSize) {
+            position = anchor();
+          }
+          return position;
+        },
+        clipBehavior: Clip.antiAlias,
+        initialValue: index < 0 ? null : index,
+        constraints: BoxConstraints(
+          minWidth: 156,
+          maxWidth: 280,
+          maxHeight: limit.clamp(144.0, 400.0),
+        ),
+        popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : AnimationStyle(duration: context.motionTokens.state),
+        menuPadding: const EdgeInsets.symmetric(vertical: 4),
+        elevation: 2,
+        color: context.visualTokens.surfaceRaised,
+        shadowColor: context.visualTokens.shadow,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.onSurface.withValues(alpha: .12)),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+        ),
+        items: [
+          for (final (i, e) in entries.indexed)
+            PopupMenuItem<int>(
+              value: i,
+              height: 48,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      e.value,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (i == index)
+                    Icon(AppIcons.check, size: 17, color: colors.primary)
+                  else
+                    const SizedBox(width: 17),
+                ],
               ),
             ),
-          ],
-          onChanged: onChanged,
+        ],
+      );
+      if (!mounted || selected == null) return;
+      // Text edits may rebuild the draft while the menu is open. Apply
+      // the selected key through the latest callback, never a stale draft.
+      final key = entries[selected].key;
+      if (key != widget.value && widget.items.containsKey(key)) {
+        widget.select(key);
+      }
+    }
+
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: openMenu,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Icon(widget.icon, size: 19, color: colors.primary),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 10,
+                    runSpacing: 3,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      Text(
+                        name,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleSmall?.copyWith(color: colors.primary),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  AppIcons.expandMore,
+                  size: 16,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _EnumSelectField<T> extends StatelessWidget {
-  const _EnumSelectField({
+class _AddRow extends StatelessWidget {
+  const _AddRow(this.label, this.action, {super.key});
+  final String label;
+  final VoidCallback? action;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: action,
+      icon: const Icon(AppIcons.add, size: 19),
+      label: Text(label),
+    ),
+  );
+}
+
+/// Only the expanded item's controls are mounted. Stable draft ids keep edits
+/// attached to the correct item across insertion, deletion and duplication.
+class _EntryList extends StatefulWidget {
+  const _EntryList({
+    required this.ids,
+    required this.summary,
+    required this.editor,
+    required this.add,
+    required this.label,
+    required this.note,
+  });
+  final List<String> ids;
+  final (String, String) Function(int) summary;
+  final Widget Function(int) editor;
+  final VoidCallback? add;
+  final String label, note;
+  @override
+  State<_EntryList> createState() => _EntryListState();
+}
+
+class _EntryListState extends State<_EntryList> {
+  String? active;
+  final anchor = GlobalKey();
+  @override
+  void initState() {
+    super.initState();
+    active = widget.ids.firstOrNull;
+  }
+
+  @override
+  void didUpdateWidget(_EntryList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final added = widget.ids
+        .where((id) => !oldWidget.ids.contains(id))
+        .firstOrNull;
+    if (added != null) {
+      active = added;
+      _reveal();
+    } else if (active != null && !widget.ids.contains(active)) {
+      active = widget.ids.lastOrNull;
+    }
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final target = anchor.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: .12);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = widget.ids;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          widget.note,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: _SetupColors.muted(context)),
+        ),
+        const SizedBox(height: 12),
+        for (final (i, id) in ids.indexed) ...[
+          if (id == active)
+            KeyedSubtree(
+              key: ValueKey(id),
+              child: Column(
+                children: [
+                  SizedBox(key: anchor, height: 1),
+                  widget.editor(i),
+                ],
+              ),
+            )
+          else
+            _summary(i, id),
+          const SizedBox(height: 6),
+        ],
+        _AddRow(widget.label, widget.add),
+      ],
+    );
+  }
+
+  Widget _summary(int i, String id) {
+    final (title, details) = widget.summary(i);
+    return Material(
+      key: ValueKey('summary-$id'),
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .045),
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+        ),
+
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          details,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: _SetupColors.muted(context)),
+        ),
+        trailing: const Icon(AppIcons.editOutlined, size: 18),
+        onTap: () {
+          setState(() => active = id);
+          _reveal();
+        },
+      ),
+    );
+  }
+}
+
+class _EntryTitle extends StatelessWidget {
+  const _EntryTitle(this.field, {required this.remove, this.duplicate});
+  final Widget field;
+  final VoidCallback remove;
+  final Widget? duplicate;
+  @override
+  Widget build(BuildContext context) {
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?duplicate,
+        IconButton(
+          onPressed: remove,
+          tooltip: 'Remove from setup',
+          icon: const Icon(AppIcons.deleteOutline, size: 19),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (_, c) =>
+          (c.maxWidth < 278 && duplicate != null ||
+              MediaQuery.textScalerOf(context).scale(16) > 22)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [field, actions],
+            )
+          : Row(
+              children: [
+                Expanded(child: field),
+                actions,
+              ],
+            ),
+    );
+  }
+}
+
+class _DateAction extends StatelessWidget {
+  const _DateAction({
+    super.key,
     required this.label,
     required this.value,
-    required this.values,
-    required this.onChanged,
+    required this.onTap,
   });
-
   final String label;
-  final T value;
-  final Map<T, String> values;
-  final ValueChanged<T> onChanged;
-
+  final DateTime? value;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) {
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+  Widget build(BuildContext context) => TextButton(
+    style: TextButton.styleFrom(
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          items: values.entries
-              .map(
-                (entry) => DropdownMenuItem<T>(
-                  value: entry.key,
-                  child: Text(entry.value),
-                ),
-              )
-              .toList(growable: false),
-          onChanged: (value) {
-            if (value != null) {
-              onChanged(value);
-            }
-          },
+    ),
+    onPressed: onTap,
+    child: Row(
+      children: [
+        const Icon(AppIcons.calendarTodayOutlined, size: 18),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.labelSmall),
+              Text(value == null ? 'Not set' : _dateLabel(value!)),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
-class _EditorCard extends StatelessWidget {
-  const _EditorCard({required this.child});
-
-  final Widget child;
-
+class _EditorHeading extends StatelessWidget {
+  const _EditorHeading(this.icon, this.title);
+  final IconData icon;
+  final String title;
   @override
-  Widget build(BuildContext context) {
-    return AppSurface(
-      variant: AppSurfaceVariant.plain,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SetupSurface extends StatelessWidget {
-  const _SetupSurface({
-    required this.child,
-    this.padding = const EdgeInsets.all(AppSpacing.md),
-  });
+  const _SetupSurface({required this.child});
 
   final Widget child;
-  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -1756,7 +2123,6 @@ class _SetupSurface extends StatelessWidget {
       child: AppSurface(
         variant: AppSurfaceVariant.subtle,
         radius: AppRadii.xl,
-        padding: padding,
         child: child,
       ),
     );
@@ -1771,8 +2137,9 @@ class _LoadingSetupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar:
-          editing ? AppBar(title: const Text('Setup and commitments')) : null,
+      appBar: editing
+          ? AppBar(title: const Text('Setup and commitments'))
+          : null,
       body: const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1849,28 +2216,6 @@ class _SetupLoadErrorPage extends StatelessWidget {
   }
 }
 
-class _InlineSetupError extends StatelessWidget {
-  const _InlineSetupError({required this.error});
-
-  final Object error;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurface(
-      variant: AppSurfaceVariant.danger,
-      child: Text(
-        setupUserMessage(
-          error,
-          operation: SetupFailureOperation.save,
-        ),
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onErrorContainer,
-            ),
-      ),
-    );
-  }
-}
-
 class _PendingSetupNotice extends StatelessWidget {
   const _PendingSetupNotice({
     required this.requestId,
@@ -1882,8 +2227,8 @@ class _PendingSetupNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
-      variant: AppSurfaceVariant.accent,
+    return Semantics(
+      liveRegion: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1894,8 +2239,9 @@ class _PendingSetupNotice extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            retryLocked
+          JourneyNotice(
+            isError: false,
+            message: retryLocked
                 ? 'Your answers are still here and locked for a safe retry. Retry unchanged or load the latest saved Setup.'
                 : 'Your previous save may have worked. These answers stay locked until the app can confirm the result safely.',
           ),
@@ -1938,7 +2284,6 @@ String _statusLabel(String value) {
 }
 
 String _dateLabel(DateTime value) => DateFormat.yMMMd().format(value);
-
 
 class _SetupColors {
   const _SetupColors._();

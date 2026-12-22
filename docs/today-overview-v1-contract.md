@@ -236,7 +236,15 @@ refreshes coalesce; Task/Habit writes and projection reconciliation prevent a
 competing read. It neither regenerates a Snapshot nor replays a mutation, and
 existing stale/error states remain visible on failure.
 
-The primary Today order is:
+At 1200 logical pixels and above with scaled 16px text below 24px, progress
+sits beside check-ins and the agenda beside tasks and habits. The desktop ring
+shows the whole percent rounded down (zero for a zero total), retaining the
+exact completion count next to it and the same unavailable state. The lower sections
+span both columns. An empty, available agenda shows `No events today`. Only a
+current account view offers `Add event` to open the existing Planner commitment
+dialog. Unavailable sources retain their warning instead of asserting an empty day.
+
+The single-column Today order is:
 
 1. Today title with optional unread-Coach and Settings actions aligned
    top-right, then the profile-local date; no redundant account/source Info;

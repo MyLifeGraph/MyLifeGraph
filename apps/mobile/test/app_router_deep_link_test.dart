@@ -23,143 +23,199 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('a direct Today to Planner tab jump skips Insights reads until visited', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({'app_theme_mode': 'liquidGlass'});
-    final repository = _DelayedAuthRepository(
-      Future.value(AppSession.guest(_guestProfile)),
-    );
-    var insightsReads = 0;
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(_testConfig),
-        authRepositoryProvider.overrideWithValue(repository),
-        insightsProvider.overrideWith((ref) async {
-          insightsReads++;
-          return const [];
-        }),
-      ],
-      child: const PersonalOptimizationApp(),
-    ));
-    await tester.pumpAndSettle();
-    final router = ProviderScope.containerOf(
-      tester.element(find.byType(PersonalOptimizationApp)),
-    ).read(appRouterProvider);
-    router.go(AppRoutes.dashboard);
-    await tester.pumpAndSettle();
-    for (final target in [
-      AppRoutes.planner,
-      AppRoutes.dashboard,
-      AppRoutes.planner,
-    ]) {
-      router.go(target);
+  testWidgets(
+    'a direct Today to Planner tab jump skips Insights reads until visited',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({'app_theme_mode': 'liquidGlass'});
+      final repository = _DelayedAuthRepository(
+        Future.value(AppSession.guest(_guestProfile)),
+      );
+      var insightsReads = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appConfigProvider.overrideWithValue(_testConfig),
+            authRepositoryProvider.overrideWithValue(repository),
+            insightsProvider.overrideWith((ref) async {
+              insightsReads++;
+              return const [];
+            }),
+          ],
+          child: const PersonalOptimizationApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = ProviderScope.containerOf(
+        tester.element(find.byType(PersonalOptimizationApp)),
+      ).read(appRouterProvider);
+      router.go(AppRoutes.dashboard);
+      await tester.pumpAndSettle();
+      for (final target in [
+        AppRoutes.planner,
+        AppRoutes.dashboard,
+        AppRoutes.planner,
+      ]) {
+        router.go(target);
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+        expect(router.routeInformationProvider.value.uri.path, target);
+        expect(insightsReads, 0);
+      }
+      router.go(AppRoutes.insights);
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
-      expect(router.routeInformationProvider.value.uri.path, target);
-      expect(insightsReads, 0);
-    }
-    router.go(AppRoutes.insights);
-    await tester.pumpAndSettle(const Duration(milliseconds: 16));
-    expect(insightsReads, 1);
-    expect(find.text('Overview'), findsWidgets);
-    expect(tester.takeException(), isNull);
-  });
+      expect(insightsReads, 1);
+      expect(find.text('Overview'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('root pager keeps imperative Planner push and Settings back intact', (tester) async {
-    final repository = _DelayedAuthRepository(Future.value(AppSession.guest(_guestProfile)));
-    await tester.pumpWidget(ProviderScope(overrides: [
-      appConfigProvider.overrideWithValue(_testConfig),
-      authRepositoryProvider.overrideWithValue(repository),
-    ], child: const PersonalOptimizationApp()));
-    await tester.pumpAndSettle();
-    final router = ProviderScope.containerOf(tester.element(find.byType(PersonalOptimizationApp)))
-        .read(appRouterProvider);
-    router.go(AppRoutes.dashboard);
-    await tester.pumpAndSettle();
-    await tester.dragFrom(const Offset(350, 160), const Offset(-220, 0));
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.insights);
-    router.go(AppRoutes.dashboard);
-    await tester.pumpAndSettle();
-    router.push(AppRoutes.planner);
-    await tester.pumpAndSettle();
-    expect(router.canPop(), isTrue);
-    expect(tester.takeException(), isNull);
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.dashboard);
-    router.go(AppRoutes.planner);
-    await tester.pumpAndSettle();
-    router.push(AppRoutes.settings);
-    await tester.pumpAndSettle();
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.planner);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'root pager keeps imperative Planner push and Settings back intact',
+    (tester) async {
+      final repository = _DelayedAuthRepository(
+        Future.value(AppSession.guest(_guestProfile)),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appConfigProvider.overrideWithValue(_testConfig),
+            authRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const PersonalOptimizationApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final router = ProviderScope.containerOf(
+        tester.element(find.byType(PersonalOptimizationApp)),
+      ).read(appRouterProvider);
+      router.go(AppRoutes.dashboard);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(const Offset(350, 160), const Offset(-220, 0));
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        AppRoutes.insights,
+      );
+      router.go(AppRoutes.dashboard);
+      await tester.pumpAndSettle();
+      router.push(AppRoutes.planner);
+      await tester.pumpAndSettle();
+      expect(router.canPop(), isTrue);
+      expect(tester.takeException(), isNull);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        AppRoutes.dashboard,
+      );
+      router.go(AppRoutes.planner);
+      await tester.pumpAndSettle();
+      router.push(AppRoutes.settings);
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, AppRoutes.planner);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('optional hosted confirmation is reachable without gating product routes', (tester) async {
-    const profile = AppProfile(
-      id: 'pilot-user', email: 'person@example.test', name: 'Pilot User',
-      timezone: 'UTC', role: AppRole.user, onboardingDone: true,
-      authProvider: 'email',
-    );
-    final repository = _DelayedAuthRepository(Future.value(AppSession.authenticated(profile)));
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(const AppConfig(
-          environment: 'pilot',
-          supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co',
-          supabasePublishableKey: 'sb_publishable_test',
-          pilotSupabaseProjectRef: 'abcdefghijklmnopqrst',
-          stagingSupabaseProjectRef: 'zyxwvutsrqponmlkjihg',
-          aiServiceBaseUrl: 'https://api.example.test',
-          useMockData: false, pilotParticipationRequired: false,
-          pilotContactEmail: 'contact@example.test',
-        )),
-        authRepositoryProvider.overrideWithValue(repository),
-        supabaseClientProvider.overrideWithValue(null),
-      ],
-      child: const PersonalOptimizationApp(),
-    ));
-    await tester.pumpAndSettle();
-    final container = ProviderScope.containerOf(tester.element(find.byType(PersonalOptimizationApp)));
-    final router = container.read(appRouterProvider);
-    router.go(AppRoutes.calendarIntegration);
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.calendarIntegration);
-    router.go(AppRoutes.pilotParticipation);
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.pilotParticipation);
-    expect(find.text('Optional. You can use the app without this confirmation.'), findsOneWidget);
-    router.go(AppRoutes.calendarIntegration);
-    await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, AppRoutes.calendarIntegration);
-  });
+  testWidgets(
+    'optional hosted confirmation is reachable without gating product routes',
+    (tester) async {
+      const profile = AppProfile(
+        id: 'pilot-user',
+        email: 'person@example.test',
+        name: 'Pilot User',
+        timezone: 'UTC',
+        role: AppRole.user,
+        onboardingDone: true,
+        authProvider: 'email',
+      );
+      final repository = _DelayedAuthRepository(
+        Future.value(AppSession.authenticated(profile)),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appConfigProvider.overrideWithValue(
+              const AppConfig(
+                environment: 'pilot',
+                supabaseUrl: 'https://abcdefghijklmnopqrst.supabase.co',
+                supabasePublishableKey: 'sb_publishable_test',
+                pilotSupabaseProjectRef: 'abcdefghijklmnopqrst',
+                stagingSupabaseProjectRef: 'zyxwvutsrqponmlkjihg',
+                aiServiceBaseUrl: 'https://api.example.test',
+                useMockData: false,
+                pilotParticipationRequired: false,
+                pilotContactEmail: 'contact@example.test',
+              ),
+            ),
+            authRepositoryProvider.overrideWithValue(repository),
+            supabaseClientProvider.overrideWithValue(null),
+          ],
+          child: const PersonalOptimizationApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PersonalOptimizationApp)),
+      );
+      final router = container.read(appRouterProvider);
+      router.go(AppRoutes.calendarIntegration);
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        AppRoutes.calendarIntegration,
+      );
+      router.go(AppRoutes.pilotParticipation);
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        AppRoutes.pilotParticipation,
+      );
+      expect(
+        find.text('Optional. You can use the app without this confirmation.'),
+        findsOneWidget,
+      );
+      router.go(AppRoutes.calendarIntegration);
+      await tester.pumpAndSettle();
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        AppRoutes.calendarIntegration,
+      );
+    },
+  );
 
-  testWidgets('startup hides both sign-in and private tabs until verified',
-      (tester) async {
+  testWidgets('startup hides both sign-in and private tabs until verified', (
+    tester,
+  ) async {
     final pending = Completer<AppSession?>();
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(_testConfig),
-        authRepositoryProvider.overrideWithValue(_DelayedAuthRepository(pending.future)),
-      ],
-      child: const PersonalOptimizationApp(),
-    ));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appConfigProvider.overrideWithValue(_testConfig),
+          authRepositoryProvider.overrideWithValue(
+            _DelayedAuthRepository(pending.future),
+          ),
+        ],
+        child: const PersonalOptimizationApp(),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Sign in with Google'), findsNothing);
+    expect(find.text('Continue with Google'), findsNothing);
     expect(find.text('Today'), findsNothing);
     pending.complete(null);
     await tester.pumpAndSettle();
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Today'), findsNothing);
   });
 
-  testWidgets('deep link survives asynchronous guest session restoration',
-      (tester) async {
+  testWidgets('deep link survives asynchronous guest session restoration', (
+    tester,
+  ) async {
     final restoredSession = Completer<AppSession?>();
     final repository = _DelayedAuthRepository(restoredSession.future);
 
@@ -191,10 +247,7 @@ void main() {
     router.go(AppRoutes.calendarIntegration);
     await tester.pump();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AppRoutes.auth,
-    );
+    expect(router.routeInformationProvider.value.uri.path, AppRoutes.auth);
     expect(
       router.routeInformationProvider.value.uri.queryParameters['continue'],
       AppRoutes.calendarIntegration,
@@ -242,14 +295,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      router.routeInformationProvider.value.uri.path,
-      AppRoutes.dashboard,
-    );
+    expect(router.routeInformationProvider.value.uri.path, AppRoutes.dashboard);
   });
 
-  testWidgets('Exam balance deep link keeps its owner-scoped balance id',
-      (tester) async {
+  testWidgets('Exam balance deep link keeps its owner-scoped balance id', (
+    tester,
+  ) async {
     final repository = _DelayedAuthRepository(
       Future.value(AppSession.guest(_guestProfile)),
     );
@@ -306,14 +357,14 @@ const _guestProfile = AppProfile(
 
 class _DelayedAuthRepository extends AuthRepository {
   _DelayedAuthRepository(this.session)
-      : super(
-          SupabaseClient(
-            'http://localhost:54321',
-            'test-anon-key',
-            authOptions: const AuthClientOptions(autoRefreshToken: false),
-          ),
-          useMockData: true,
-        );
+    : super(
+        SupabaseClient(
+          'http://localhost:54321',
+          'test-anon-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+        useMockData: true,
+      );
 
   final Future<AppSession?> session;
 

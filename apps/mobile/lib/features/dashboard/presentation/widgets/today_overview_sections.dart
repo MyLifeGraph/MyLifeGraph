@@ -31,7 +31,7 @@ class TodayOverviewActions {
   final ValueChanged<String> onStartPreparationFocus;
 }
 
-/// Capture actions and the agenda precede supporting progress information.
+/// Keep the phone reading order and pair related desktop cards.
 class TodayOverviewSections extends StatelessWidget {
   const TodayOverviewSections({
     super.key,
@@ -58,51 +58,68 @@ class TodayOverviewSections extends StatelessWidget {
       onOpenPreparationPlan: actions.onOpenPreparationPlan,
       onStartPreparationFocus: actions.onStartPreparationFocus,
     );
-    final progress = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _TodayProgressCard(snapshot: snapshot),
-        if (activities != null) ...[
-          const SizedBox(height: AppSpacing.lg),
-          activities!,
-        ],
-      ],
+    final progress = _TodayProgressCard(snapshot: snapshot);
+    final checkIn = _CheckInStreakCard(
+      snapshot: snapshot,
+      latest: (streak) => switch (latestCheckInSource) {
+        final source? => Consumer(
+          builder: (_, ref, _) =>
+              _LatestCheckInInset(streak: streak, value: ref.watch(source)),
+        ),
+        null => _LatestCheckInInset(
+          streak: streak,
+          value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
+        ),
+      },
+      onAddMorning: actions.onAddMorning,
+      onAddEvening: actions.onAddEvening,
     );
-    final wide =
-        MediaQuery.sizeOf(context).width >= 1200 &&
-        MediaQuery.textScalerOf(context).scale(16) < 24;
+    if (useWideTodayLayout(context)) {
+      return Table(
+        columnWidths: const {
+          0: FlexColumnWidth(13),
+          1: FixedColumnWidth(AppSpacing.md),
+          2: FlexColumnWidth(10),
+        },
+        children: [
+          TableRow(
+            children: [
+              checkIn,
+              const SizedBox.shrink(),
+              TableCell(
+                verticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
+                child: progress,
+              ),
+            ],
+          ),
+          const TableRow(
+            children: [
+              SizedBox(height: AppSpacing.md),
+              SizedBox.shrink(),
+              SizedBox.shrink(),
+            ],
+          ),
+          TableRow(
+            children: [
+              agenda,
+              const SizedBox.shrink(),
+              activities ?? const SizedBox.shrink(),
+            ],
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _CheckInStreakCard(
-          snapshot: snapshot,
-          latest: (streak) => switch (latestCheckInSource) {
-            final source? => Consumer(
-              builder: (_, ref, _) =>
-                  _LatestCheckInInset(streak: streak, value: ref.watch(source)),
-            ),
-            null => _LatestCheckInInset(
-              streak: streak,
-              value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
-            ),
-          },
-          onAddMorning: actions.onAddMorning,
-          onAddEvening: actions.onAddEvening,
-        ),
+        checkIn,
         const SizedBox(height: AppSpacing.md),
-        if (wide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 13, child: agenda),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(flex: 10, child: progress),
-            ],
-          )
-        else ...[
-          agenda,
-          const SizedBox(height: AppSpacing.md),
-          progress,
+        agenda,
+        const SizedBox(height: AppSpacing.md),
+        progress,
+        if (activities != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          activities!,
         ],
       ],
     );
@@ -133,6 +150,7 @@ class _CheckInStreakCard extends StatelessWidget {
         (MediaQuery.sizeOf(context).width < 600 ||
             MediaQuery.sizeOf(context).width >= 1200) &&
         MediaQuery.textScalerOf(context).scale(16) <= 20;
+    final desktop = useWideTodayLayout(context);
     final days = checkIns?.completedDaysStreak ?? 0;
     final streak = TodayInfoDisclosure(
       topic: 'Check-in streak',
@@ -142,25 +160,51 @@ class _CheckInStreakCard extends StatelessWidget {
           ? latest(
               AppInfoHeading(
                 interactive: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      AppIcons.localFireDepartmentOutlined,
-                      color: context.visualTokens.attention,
-                      size: 20,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Streak',
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    Text(
-                      '$days ${days == 1 ? "day" : "days"}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
-                ),
+                child: desktop
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AppIcons.localFireDepartmentOutlined,
+                            size: 24,
+                            color: context.visualTokens.attention,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Streak',
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                '$days ${days == 1 ? "day" : "days"}',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ],
+                          ),
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AppIcons.localFireDepartmentOutlined,
+                            color: context.visualTokens.attention,
+                            size: 20,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Streak',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                          Text(
+                            '$days ${days == 1 ? "day" : "days"}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
               ),
             )
           : Row(
@@ -238,7 +282,9 @@ class _CheckInStreakCard extends StatelessWidget {
             ),
     );
     return AppCard(
-      padding: EdgeInsets.all(compact ? 12 : AppSpacing.md),
+      padding: desktop && compact
+          ? const EdgeInsets.fromLTRB(20, 18, 20, 8)
+          : EdgeInsets.all(compact ? 12 : AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -255,7 +301,7 @@ class _CheckInStreakCard extends StatelessWidget {
           if (!compact || unavailable) const SizedBox(height: AppSpacing.sm),
           if (!compact || unavailable) latest(null),
           if (violet)
-            const Divider(height: 20)
+            Divider(height: desktop ? 24 : 20)
           else
             const SizedBox(height: AppSpacing.md),
           LayoutBuilder(
@@ -287,7 +333,13 @@ class _CheckInStreakCard extends StatelessWidget {
               return Row(
                 children: [
                   Expanded(child: morning),
-                  const SizedBox(width: AppSpacing.sm),
+                  if (desktop && violet)
+                    const SizedBox(
+                      height: 20,
+                      child: VerticalDivider(width: 16),
+                    )
+                  else
+                    const SizedBox(width: AppSpacing.sm),
                   Expanded(child: evening),
                 ],
               );
@@ -308,11 +360,26 @@ class _LatestCheckInInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return value.when(
-      loading: () => _fallback(const Text('Loading latest check-in…')),
-      error: (_, __) => _fallback(const Text('Latest check-in unavailable.')),
+      loading: () => _fallback(context, const Text('Loading latest check-in…')),
+      error: (_, __) =>
+          _fallback(context, const Text('Latest check-in unavailable.')),
       data: (checkIn) {
         if (checkIn == null) {
-          return _fallback(const Text('No saved check-in yet.'));
+          return _fallback(context, const Text('No saved check-in yet.'));
+        }
+        if (streak != null && useWideTodayLayout(context)) {
+          return _desktopSummary(
+            context,
+            Column(
+              key: const ValueKey('beat-yesterday'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _heading(context, checkIn),
+                const SizedBox(height: AppSpacing.sm),
+                _latestValues(context, checkIn),
+              ],
+            ),
+          );
         }
         return Column(
           key: const ValueKey('beat-yesterday'),
@@ -358,21 +425,48 @@ class _LatestCheckInInset extends StatelessWidget {
     return label;
   }
 
-  Widget _fallback(Widget message) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (streak != null) streak!,
-      const Text('Last check-in'),
-      message,
-    ],
-  );
+  Widget _fallback(BuildContext context, Widget message) {
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Last check-in', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        DefaultTextStyle.merge(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: context.visualTokens.textSecondary,
+          ),
+          child: message,
+        ),
+      ],
+    );
+    if (streak == null) return summary;
+    if (useWideTodayLayout(context)) return _desktopSummary(context, summary);
+    return Row(
+      children: [
+        SizedBox(width: 88, child: streak),
+        const SizedBox(width: 16),
+        Expanded(child: summary),
+      ],
+    );
+  }
+
+  Widget _desktopSummary(BuildContext context, Widget summary) {
+    return Row(
+      children: [
+        streak!,
+        const SizedBox(height: 40, child: VerticalDivider(width: 40)),
+        Expanded(child: summary),
+      ],
+    );
+  }
 
   Widget _latestValues(BuildContext context, DashboardCheckIn checkIn) {
+    final inlineStreak = streak != null && !useWideTodayLayout(context);
     final metrics = _beatYesterdayMetrics(checkIn);
     if (metrics.isEmpty) {
       return Column(
         children: [
-          if (streak != null) streak!,
+          if (inlineStreak) streak!,
           const Text('No core values saved.'),
         ],
       );
@@ -380,9 +474,14 @@ class _LatestCheckInInset extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(16);
-        final columns = constraints.maxWidth >= 760 && scale < 22
-            ? (streak == null ? 5 : 6)
-            : streak != null && constraints.maxWidth >= 255
+        final columns = streak != null && !inlineStreak
+            ? (constraints.maxWidth / (78 * scale / 16)).floor().clamp(
+                1,
+                metrics.length,
+              )
+            : constraints.maxWidth >= 760 && scale < 22
+            ? (inlineStreak ? 6 : 5)
+            : inlineStreak && constraints.maxWidth >= 255
             ? 3
             : scale > 25
             ? 1
@@ -398,7 +497,7 @@ class _LatestCheckInInset extends StatelessWidget {
                 width: width,
                 child: _BeatYesterdayMetric(metric: metric),
               ),
-            if (streak != null) SizedBox(width: width, child: streak),
+            if (inlineStreak) SizedBox(width: width, child: streak),
           ],
         );
       },
@@ -423,6 +522,8 @@ class _BeatYesterdayMetric extends StatelessWidget {
       _ => (AppIcons.infoOutline, tokens.textSecondary),
     };
     final textTheme = Theme.of(context).textTheme;
+    final desktop = useWideTodayLayout(context);
+    final value = Text(metric.value, style: textTheme.titleMedium);
     return Semantics(
       label: '${metric.label}: ${metric.value}',
       child: ExcludeSemantics(
@@ -431,6 +532,7 @@ class _BeatYesterdayMetric extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: color),
             const SizedBox(height: 4),
+            if (desktop) value,
             Text(
               metric.label,
               textAlign: TextAlign.center,
@@ -438,11 +540,7 @@ class _BeatYesterdayMetric extends StatelessWidget {
                 color: tokens.textSecondary,
               ),
             ),
-            Text(
-              metric.value,
-              textAlign: TextAlign.center,
-              style: textTheme.titleMedium,
-            ),
+            if (!desktop) value,
           ],
         ),
       ),
@@ -593,12 +691,17 @@ class _TodayProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = snapshot.progress;
+    final wide = useWideTodayLayout(context);
+    final percent = progress == null || progress.total == 0
+        ? 0
+        : (100 * progress.completed ~/ progress.total).clamp(0, 100);
     return AppCard(
+      padding: EdgeInsets.all(wide ? 20 : AppSpacing.md),
       child: Row(
         children: [
           if (progress != null) ...[
             SizedBox.square(
-              dimension: 64,
+              dimension: wide ? 76 : 64,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: progress.ratio),
                 duration: context.motionTokens.emphasisFor(context),
@@ -622,7 +725,9 @@ class _TodayProgressCard extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(8),
                           child: Text(
-                            '${progress.completed}/${progress.total}',
+                            wide
+                                ? '$percent%'
+                                : '${progress.completed}/${progress.total}',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
@@ -636,6 +741,7 @@ class _TodayProgressCard extends StatelessWidget {
           ],
           Expanded(
             child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TodayInfoDisclosure(
@@ -735,27 +841,64 @@ class _TodayAgendaState extends State<_TodayAgenda> {
             .whereType<String>()
             .toList(growable: false) ??
         const <String>[];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final wide = useWideTodayLayout(context);
+    final unavailable =
+        snapshot.sourceStates?.timelineStates.any(
+          (state) => state.status == TodaySourceStatus.unavailable,
+        ) ??
+        false;
+    final heading = DashboardSectionTitle(
+      title: 'Today\'s schedule',
+      subtitle: 'Today\'s scheduled time blocks, in order.',
+      tapForInfo: AppLiquidGlass.violetOf(context),
+      icon: AppLiquidGlass.violetOf(context) ? null : AppIcons.schedule,
+      compactTrailing: true,
+      trailing: widget.canExecute && AppLiquidGlass.violetOf(context)
+          ? TextButton.icon(
+              onPressed: () => context.push(AppRoutes.planner),
+              label: const Text('Planner'),
+              icon: const Icon(AppIcons.openInNew, size: 16),
+              iconAlignment: IconAlignment.end,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+            )
+          : null,
+    );
+    final items = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DashboardSectionTitle(
-          title: 'Today\'s schedule',
-          subtitle: 'Today\'s scheduled time blocks, in order.',
-          tapForInfo: AppLiquidGlass.violetOf(context),
-          icon: AppLiquidGlass.violetOf(context) ? null : AppIcons.schedule,
-          compactTrailing: true,
-          trailing: widget.canExecute && AppLiquidGlass.violetOf(context)
-              ? TextButton.icon(
-                  onPressed: () => context.push(AppRoutes.planner),
-                  label: const Text('Planner'),
-                  icon: const Icon(AppIcons.openInNew, size: 16),
-                  iconAlignment: IconAlignment.end,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                )
-              : null,
-        ),
+        for (final item in _showAll ? active : active.take(3)) ...[
+          if (item != active.first)
+            const Divider(height: 1, indent: 8, endIndent: 8),
+          _item(item),
+        ],
+        if (active.length > 3)
+          TextButton.icon(
+            iconAlignment: IconAlignment.end,
+            onPressed: () => setState(() => _showAll = !_showAll),
+            icon: Icon(_showAll ? AppIcons.expandLess : AppIcons.expandMore),
+            label: Text(_showAll ? 'Show less' : 'Show all (${active.length})'),
+          ),
+        if (completed.isNotEmpty)
+          DashboardInlineExpansionCard(
+            title: 'Completed (${completed.length})',
+            expanded: _showCompleted,
+            onToggle: () => setState(() => _showCompleted = !_showCompleted),
+            child: Column(children: completed.map(_item).toList()),
+          ),
+      ],
+    );
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: wide && snapshot.timeline.isEmpty && !unavailable
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.start,
+      crossAxisAlignment: wide
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
+      children: [
+        if (wide) Semantics(container: true, child: heading) else heading,
         if (sourceErrors.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           DashboardInlineMessage(
@@ -765,48 +908,67 @@ class _TodayAgendaState extends State<_TodayAgenda> {
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
-        if (snapshot.timeline.isEmpty)
+        if (snapshot.timeline.isNotEmpty)
+          if (wide)
+            items
+          else
+            AppCard(
+              padding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.xs,
+                horizontal: AppSpacing.sm,
+              ),
+              child: items,
+            )
+        else if (!wide)
           const DashboardEmptySectionCard(
             icon: AppIcons.calendarTodayOutlined,
             message: 'Nothing timed on the calendar today.',
           )
-        else
-          AppCard(
-            padding: const EdgeInsets.symmetric(
-              vertical: AppSpacing.xs,
-              horizontal: AppSpacing.sm,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final item in _showAll ? active : active.take(3)) ...[
-                  if (item != active.first)
-                    const Divider(height: 1, indent: 8, endIndent: 8),
-                  _item(item),
+        else if (!unavailable)
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: widget.canExecute ? 16 : 40),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppIcons.calendarTodayOutlined,
+                    size: 30,
+                    color: context.visualTokens.brand,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No events today',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: context.visualTokens.textSecondary,
+                    ),
+                  ),
+                  if (widget.canExecute)
+                    TextButton.icon(
+                      onPressed: () => context.push(
+                        AppRoutes.planner,
+                        extra: AppRoutes.addPlannerCommitment,
+                      ),
+                      icon: const Icon(AppIcons.add, size: 18),
+                      label: const Text('Add event'),
+                    ),
                 ],
-                if (active.length > 3)
-                  TextButton.icon(
-                    iconAlignment: IconAlignment.end,
-                    onPressed: () => setState(() => _showAll = !_showAll),
-                    icon: Icon(
-                      _showAll ? AppIcons.expandLess : AppIcons.expandMore,
-                    ),
-                    label: Text(
-                      _showAll ? 'Show less' : 'Show all (${active.length})',
-                    ),
-                  ),
-                if (completed.isNotEmpty)
-                  DashboardInlineExpansionCard(
-                    title: 'Completed (${completed.length})',
-                    expanded: _showCompleted,
-                    onToggle: () =>
-                        setState(() => _showCompleted = !_showCompleted),
-                    child: Column(children: completed.map(_item).toList()),
-                  ),
-              ],
+              ),
             ),
-          ),
+          )
+        else if (sourceErrors.isEmpty)
+          const Text('Schedule unavailable'),
       ],
+    );
+    if (!wide) return content;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: snapshot.timeline.isEmpty && !unavailable
+          ? ConstrainedBox(constraints: todayPanelConstraints, child: content)
+          : content,
     );
   }
 }

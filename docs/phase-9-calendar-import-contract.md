@@ -401,7 +401,7 @@ conflict rather than permission to reinterpret the earlier request.
 
 ## UI And Product Isolation
 
-Settings exposes `Calendar import (optional)` for every session. Guest/demo
+Settings > Connections exposes optional `Calendar import` (.ics) for every session. Guest/demo
 opens an honest local page with no network access. A real account sees:
 
 - not connected;

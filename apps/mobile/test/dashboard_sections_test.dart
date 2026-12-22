@@ -20,6 +20,32 @@ import 'package:my_life_graph/features/dashboard/presentation/widgets/today_over
 import 'support/dashboard_full_week_fixture.dart';
 
 void main() {
+  for (final width in [390.0, 1200.0]) {
+    for (final enabled in [false, true]) {
+      testWidgets('Today empty layout at $width, can execute $enabled', (tester) async {
+        await _pump(tester, TodayOverviewSections(
+          snapshot: _snapshot(),
+          canExecute: enabled,
+          actions: TodayOverviewActions(
+            onAddMorning: () {}, onAddEvening: () {},
+            onOpenPreparationPlan: (_) {}, onStartPreparationFocus: (_) {},
+          ),
+          activities: const Text('Activities'),
+        ), size: Size(width, 1200), theme: AppTheme.dark);
+        final wide = width >= 1200;
+        expect(find.text('Add event'), wide && enabled ? findsOneWidget : findsNothing);
+        expect(find.text(wide ? 'No events today' : 'Nothing timed on the calendar today.'), findsOneWidget);
+        final schedule = tester.getTopLeft(find.text("Today's schedule"));
+        final progress = tester.getTopLeft(find.text('2/4 completed'));
+        final activities = tester.getTopLeft(find.text('Activities'));
+        expect(progress.dy, wide ? lessThan(schedule.dy) : greaterThan(schedule.dy));
+        expect(activities.dy, greaterThan(progress.dy));
+        if (wide) expect(activities.dx, greaterThan(schedule.dx));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   for (final width in [390.0, 900.0]) {
     testWidgets('check-in button styling matches at width $width', (
       tester,
@@ -540,6 +566,14 @@ void main() {
       await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
       await tester.pumpAndSettle();
       expect(find.text("Today's scheduled time blocks, in order."), findsOneWidget);
+      final openHeading = tester.getSemantics(schedule);
+      expect(openHeading.label, "Today's schedule");
+      expect(openHeading.hint, "Hide information about Today's schedule");
+      expect(openHeading.rect.size, bounds.size);
+      expect(
+        tester.getSemantics(find.text("Today's progress")).label,
+        "Today's progress",
+      );
       await tester.tap(find.byTooltip("Hide information about Today's schedule"));
       await tester.pumpAndSettle();
       expect(find.text("Today's scheduled time blocks, in order."), findsNothing);
