@@ -34,17 +34,19 @@ function execute(program, args, options) {
   if (result.status !== 0) throw new Error('Local command failed. No cleanup performed.');
 }
 
-function gradleLauncher(shared) {
+export function gradleLauncher(shared) {
   // The wrapper uses base36(MD5(distribution URL)) for its directory name.
   // This is a path lookup, not an integrity check. Keep the repo's wrapper pins.
-  const url = 'https://services.gradle.org/distributions/gradle-8.14-all.zip';
-  const id = BigInt('0x' + createHash('md5').update(url).digest('hex')).toString(36);
-  const dist = join(shared, 'wrapper', 'dists', 'gradle-8.14-all', id);
-  const lib = join(dist, 'gradle-8.14', 'lib');
-  const main = join(lib, 'gradle-gradle-cli-main-8.14.jar');
-  const agent = join(lib, 'agents', 'gradle-instrumentation-agent-8.14.jar');
-  if (existsSync(join(dist, 'gradle-8.14-all.zip.ok')) && existsSync(main) && existsSync(agent)) {
-    return ['-javaagent:' + agent, '-jar', main];
+  for (const name of ['gradle-8.14-bin', 'gradle-8.14-all']) {
+    const url = `https://services.gradle.org/distributions/${name}.zip`;
+    const id = BigInt('0x' + createHash('md5').update(url).digest('hex')).toString(36);
+    const dist = join(shared, 'wrapper', 'dists', name, id);
+    const lib = join(dist, 'gradle-8.14', 'lib');
+    const main = join(lib, 'gradle-gradle-cli-main-8.14.jar');
+    const agent = join(lib, 'agents', 'gradle-instrumentation-agent-8.14.jar');
+    if (existsSync(join(dist, name + '.zip.ok')) && existsSync(main) && existsSync(agent)) {
+      return ['-javaagent:' + agent, '-jar', main];
+    }
   }
   return ['-jar', join(android, 'gradle', 'wrapper', 'gradle-wrapper.jar')];
 }

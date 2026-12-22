@@ -289,7 +289,7 @@ Android Focus Protection uses compile/target SDK 36 and minSdk 24. Keep the
 official command-line SDK, Platform Tools, platform 36, and build tools 36 in
 the ignored `.tools/android-sdk`; ignored `apps/mobile/android/local.properties`
 points `sdk.dir` there. The repository tracks the Gradle 8.14 launcher scripts
-and wrapper JAR. Its properties pin the official distribution checksum, and
+and wrapper JAR. Its properties pin the official binary-only distribution checksum, and
 `npm run verify:android-release` checks both that checksum and Gradle's
 published wrapper-JAR checksum. The guard parses one unique active value for
 every wrapper property; comments, duplicate keys, and extra properties cannot
@@ -1380,8 +1380,8 @@ The temporary emulator command uses the Android SDK's `-read-only` and
 `-no-snapshot-save` flags. Changes in that session are disposable. Use
 Android Studio's usual launch for persistent data. No AVD is reset or removed.
 
-The local debug launcher reuses the installed pinned Gradle distribution when
-available, otherwise it runs the checked wrapper. The project Gradle home is
+The local debug launcher prefers the installed Gradle 8.14 binary package,
+then an existing 8.14 full installation and finally the checked wrapper. The project Gradle home is
 `.tools/android-gradle`. Existing downloaded dependencies are exposed there
 through Gradle's read-only dependency cache. Gradle's normal maintenance can
 expire unused created resources after five days and unused build-cache entries

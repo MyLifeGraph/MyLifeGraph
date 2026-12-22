@@ -12,7 +12,7 @@ const readBytes = (path) => readFileSync(resolve(root, path));
 const gradleWrapperJarSha256 =
   '7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172';
 const gradleDistributionSha256 =
-  'efe9a3d147d948d7528a9887fa35abcf24ca1a43ad06439996490f77569b02d1';
+  '61ad310d3c7d3e5da131b76bbf22b5a4c0786e9d892dae8c1658d4b484de3caa';
 
 function requireText(source, value, label) {
   if (!source.includes(value)) {
@@ -148,7 +148,7 @@ export function checkAndroidReleaseConfig() {
       distributionPath: 'wrapper/dists',
       distributionSha256Sum: gradleDistributionSha256,
       distributionUrl:
-        'https\\://services.gradle.org/distributions/gradle-8.14-all.zip',
+        'https\\://services.gradle.org/distributions/gradle-8.14-bin.zip',
       networkTimeout: '10000',
       validateDistributionUrl: 'true',
       zipStoreBase: 'GRADLE_USER_HOME',

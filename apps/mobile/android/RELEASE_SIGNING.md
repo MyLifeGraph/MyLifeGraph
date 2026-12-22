@@ -6,10 +6,11 @@ Signed workflows use a separate cache namespace from PR verification. Gradle
 download keys follow build scripts, wrapper, SDK and package inputs. Tag jobs
 only restore Gradle and Pub downloads seeded by on-demand signed Main builds.
 A cache miss downloads dependencies normally. Do not start a build just to
-populate a cache. The verified Gradle wrapper can fetch its distribution
-during Flutter checks, before signing secrets are loaded. Independent Gradle
-projects can run in parallel. Every
-candidate is compiled for its current SHA/tag/build number and certificate
+populate a cache. Both signed jobs run Gradle `help` with the pinned 8.14 binary
+distribution during Flutter analysis and tests. Each waits for successful
+plugin configuration before loading signing material. The daemon stays
+on that disposable runner. Independent Gradle projects can run in parallel.
+Every candidate is compiled for its current SHA/tag/build number and certificate
 verified before upload. Use the manual testing workflow's `no_cache` input or
 repository variable `CI_NO_CACHE=true` (also for tag builds) for a fresh build
 without cache restore/save. Tests, release guards, SBOM and signing checks
