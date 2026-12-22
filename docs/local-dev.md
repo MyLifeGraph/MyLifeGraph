@@ -1440,17 +1440,17 @@ cannot run positively without the protected keystore secrets. See
 `apps/mobile/android/RELEASE_SIGNING.md`. Installing a release also requires
 the remote Supabase redirect allowlist entry described above.
 
-The retained `staging-debug-apk.yml` workflow now prepares signed release-mode
-testing APKs automatically on protected `main`, using the same Pilot public
-defines and long-lived signing key. Both automatic and tagged workflows use
+The retained `staging-debug-apk.yml` workflow prepares signed release-mode
+testing APKs only on manual dispatch on protected `main`, using the same Pilot public
+defines and long-lived signing key. Both manual and tagged workflows use
 the full first-parent commit count for the shared Android update sequence.
-Only verified APK/checksum/public-identity files become automatic artifacts;
+Only verified APK/checksum/public-identity files become manual test artifacts;
 private signing material is removed in an always-run cleanup step.
 
 CI and both signed APK workflows install `platform-tools` explicitly, then the
 unchanged pinned SDK 36 platform/build tools; they do not request the obsolete
 `tools` package. Both signed workflows require the protected
-`FIREBASE_ANDROID_CONFIG_BASE64` public client configuration, so an automatic
+`FIREBASE_ANDROID_CONFIG_BASE64` public client configuration, so a manual
 Main build cannot silently omit Android push configuration.
 
 ## Supabase

@@ -4,7 +4,7 @@ CI caches only SDKs and public dependency downloads, never APKs, Gradle build
 outputs, credentials, Firebase configuration, private keystores or Dart defines.
 Signed workflows use a separate cache namespace from PR verification. Every
 candidate is compiled for its current SHA/tag/build number and certificate
-verified before upload. Use the automatic workflow's `no_cache` input or
+verified before upload. Use the manual testing workflow's `no_cache` input or
 repository variable `CI_NO_CACHE=true` (also for tag builds) for a fresh build
 without cache restore/save. Tests, release guards, SBOM and signing checks
 remain mandatory. The reusable debug web verification bundle is not a release
@@ -27,16 +27,16 @@ key. Store its normalized lowercase hexadecimal value as the protected GitHub
 environment variable `ANDROID_SIGNING_CERT_SHA256`. The release workflow
 rejects an APK whose verified signer differs.
 
-The existing automatic workflow (`staging-debug-apk.yml`, filename retained)
-now produces a signed release-mode testing APK on each protected `main` push,
-or a manual dispatch on `main` only. It uses `main-<SHA>` build identity, the
+The on-demand workflow (`staging-debug-apk.yml`, filename retained)
+produces a signed test APK by manual dispatch on protected `main` only.
+A Main push never starts another signed build. It uses `main-<SHA>` build identity, the
 same Pilot backend and protected signing environment, checks the certificate,
 and uploads only the APK, checksum, fingerprint and source SHA. Missing signing
 values fail closed; there is no debug-key fallback or signing on pull requests.
 The annotated-RC workflow remains the separate fully attested candidate path
 with SBOM. Neither workflow publishes a release or installs an APK.
 
-Both CI paths derive `versionCode` as 10,000,000 plus the full first-parent
+Both signing paths derive `versionCode` as 10,000,000 plus the full first-parent
 commit count, keeping main builds and later tags on one update sequence. Main
 must not be force-rewritten. A tag on the same commit retains that version code;
 its tag supplies `versionName`. Tagged candidates must lie on main's first-parent

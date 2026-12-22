@@ -1,5 +1,6 @@
 """Read-only Main versus running pilot comparison. Never builds or promotes."""
 import argparse
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -140,6 +141,7 @@ def check_ci(sha, needs_build):
     return run['id']
 
 
+@lru_cache(maxsize=2)  # Git objects only. Never cache refs, CI or host state.
 def runtime(sha):
     if git('ls-tree', '--name-only', sha, '--', POLICY):
         if tuple(git('show', sha + ':' + POLICY).splitlines()) != INPUTS:

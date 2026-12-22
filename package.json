@@ -19,6 +19,7 @@
     "build:storage": "node scripts/local_build_storage.mjs",
     "verify:build-cache": "node --test scripts/web_build_cache.test.mjs scripts/local_build_storage.test.mjs",
     "verify:release-cleanup": "node --test scripts/local_release_retention.test.mjs",
+    "release:ship": "node scripts/release_ship.mjs",
     "release:stage-local": "node scripts/local_release_retention.mjs stage",
     "release:plan-vps": "python3 -IB scripts/vps_plan.py",
     "release:transfer-vps": "python3 -IB scripts/vps_transfer.py",

@@ -1,8 +1,6 @@
-name: Automatic signed pilot APK
+name: On-demand signed pilot APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       no_cache:

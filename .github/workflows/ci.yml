@@ -6,6 +6,10 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
+      reuse_pr:
+        description: Check merged PR evidence for this exact Main tree
+        type: boolean
+        default: false
       no_cache:
         description: Run without restoring or saving caches
         type: boolean
@@ -24,8 +28,14 @@ concurrency:
 jobs:
   changes:
     name: Classify changed paths
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     outputs:
+      mobile: ${{ steps.classify.outputs.mobile }}
+      reuse_browser: ${{ steps.classify.outputs.reuse_browser }}
       web: ${{ steps.classify.outputs.web }}
       db: ${{ steps.classify.outputs.db }}
       full_e2e: ${{ steps.classify.outputs.full_e2e }}
@@ -40,9 +50,17 @@ jobs:
         with:
           node-version: 20
 
+      - name: Record checked-out tree
+        id: tree
+        run: echo "oid=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
+      - name: Checked tree ${{ steps.tree.outputs.oid }}
+        run: test -n "${{ steps.tree.outputs.oid }}"
+
       - name: Classify affected paths
         id: classify
         env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE: ${{ inputs.reuse_pr == true && github.ref == 'refs/heads/main' }}
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -52,17 +70,23 @@ jobs:
               echo "db=true"
               echo "full_e2e=true"
             } >> "$GITHUB_OUTPUT"
+            if [[ "$REUSE" == true && "$CI_NO_CACHE" != true ]]; then
+              node scripts/release_evidence.mjs >> "$GITHUB_OUTPUT"
+            else
+              echo "mobile=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           if [[ "$EVENT_NAME" == "schedule" ]]; then
             {
+              echo "mobile=true"
               echo "web=false"
               echo "db=false"
               echo "full_e2e=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git diff --name-only --diff-filter=ACMRD "$PR_BASE_SHA...HEAD" \
+          git diff --no-renames --name-only --diff-filter=ACMRD "$PR_BASE_SHA...HEAD" \
             | sed '/^$/d' \
             | sort -u \
             | node scripts/verify_affected.mjs --ci \
@@ -89,8 +113,51 @@ jobs:
           DOCS_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: npm run verify:source
 
-  flutter:
-    name: Flutter and Android verification
+  flutter-tests:
+    name: flutter-tests (${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.0
+          cache: ${{ env.CI_NO_CACHE != 'true' }}
+          pub-cache: false
+          cache-key: 'verify-flutter-:os:-:arch:-:version:-:hash:'
+
+      - name: Cache public Flutter packages
+        if: env.CI_NO_CACHE != 'true'
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        with:
+          path: |
+            ~/.pub-cache/hosted
+            ~/.pub-cache/hosted-hashes
+          key: verify-pub-v1-${{ runner.os }}-${{ runner.arch }}-flutter3.44.0-${{ hashFiles('apps/mobile/pubspec.*') }}
+
+      - name: Resolve Flutter dependencies
+        working-directory: apps/mobile
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze Flutter
+        if: matrix.shard == 0
+        working-directory: apps/mobile
+        run: flutter analyze --no-pub
+
+      - name: Run Flutter shard
+        working-directory: apps/mobile
+        run: flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.shard }}
+
+  android:
+    name: android
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -138,17 +205,28 @@ jobs:
         working-directory: apps/mobile
         run: flutter pub get --enforce-lockfile
 
-      - name: Analyze Flutter
-        working-directory: apps/mobile
-        run: flutter analyze --no-pub
-
-      - name: Run all Flutter tests
-        working-directory: apps/mobile
-        run: flutter test --no-pub
-
       - name: Run Android JVM tests and lint
         working-directory: apps/mobile/android
-        run: ./gradlew testDebugUnitTest lintDebug
+        run: bash ../../../scripts/gradle_ci.sh ./gradlew testDebugUnitTest lintDebug
+
+  flutter:
+    name: Flutter and Android verification
+    needs: [changes, flutter-tests, android]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both suites or verified exemption
+        env:
+          CLASSIFIED: ${{ needs.changes.result }}
+          MOBILE: ${{ needs.changes.outputs.mobile }}
+          FLUTTER: ${{ needs.flutter-tests.result }}
+          ANDROID: ${{ needs.android.result }}
+        run: |
+          test "$CLASSIFIED" = success
+          case "$MOBILE:$FLUTTER:$ANDROID" in
+            true:success:success|false:skipped:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
 
   backend:
     name: Complete FastAPI test suite
@@ -262,13 +340,13 @@ jobs:
       - name: Apply the fresh migration chain and run all pgTAP assertions
         run: npm run verify:db
 
-  full-e2e:
-    name: Full browser E2E
+  browser:
+    name: Browser regression
     permissions:
       contents: read
       packages: read
     needs: changes
-    if: needs.changes.outputs.full_e2e == 'true'
+    if: needs.changes.outputs.full_e2e == 'true' && needs.changes.outputs.reuse_browser != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -339,3 +417,16 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+  full-e2e:
+    name: Full browser E2E
+    if: always() && needs.changes.outputs.full_e2e == 'true'
+    needs: [changes, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require browser success or exact PR evidence
+        env:
+          BROWSER: ${{ needs.browser.result }}
+          REUSE: ${{ needs.changes.outputs.reuse_browser }}
+        run: |
+          [[ "$BROWSER" == success || ( "$REUSE" == true && "$BROWSER" == skipped ) ]]
