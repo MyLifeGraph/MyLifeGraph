@@ -30,6 +30,7 @@ class AppPage extends StatelessWidget {
     this.compactHeader = false,
     this.bottomPanel,
     this.viewportBody,
+    this.viewportBottomPadding,
     this.outlineBody = false,
     this.outlineStartKey,
     this.backFallback,
@@ -50,6 +51,7 @@ class AppPage extends StatelessWidget {
 
   /// Opt-in bounded content below a fixed header; ordinary pages still scroll.
   final Widget? viewportBody;
+  final double? viewportBottomPadding;
   final bool outlineBody;
   final GlobalKey? outlineStartKey;
   final String? backFallback;
@@ -87,7 +89,8 @@ class AppPage extends StatelessWidget {
                       horizontalPadding,
                       AppSpacing.md,
                       horizontalPadding,
-                      desktopShell ? AppSpacing.md : AppSpacing.xl,
+                      viewportBottomPadding ??
+                          (desktopShell ? AppSpacing.md : AppSpacing.xl),
                     ),
                     child: Center(
                       child: ConstrainedBox(

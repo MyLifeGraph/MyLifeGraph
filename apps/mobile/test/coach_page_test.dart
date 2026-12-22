@@ -454,6 +454,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Coach groups only explicit timed rows and keeps delete confirmation',
+      (tester) async {
+    await _pumpPage(tester, _FakeCoachRepository(historyTurns: [
+      {
+        'request_id': coachRequestId,
+        'message': 'Plan my afternoon',
+        'response': coachResponseJson(
+          reply: 'Intro\n\n**25 min**   Read\n**5 min**   Rest\n\nKeep this detail.',
+        ),
+        'created_at': '2026-07-26T10:15:01Z',
+      },
+    ]), theme: AppTheme.liquidGlass);
+    expect(find.text('This describes recorded sessions only.'),findsOneWidget);
+    final details = find.text('Details');
+    await tester.ensureVisible(details);
+    await tester.pumpAndSettle();
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(find.text('Snapshot source coverage'),findsOneWidget);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    for (final text in ['Intro', '25 min', 'Read', '5 min', 'Rest', 'Keep this detail.']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    final delete = find.byTooltip('Delete conversation');
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete conversation?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plan my afternoon'), findsOneWidget);
+    expect(find.byKey(const Key('coach-model-button')), findsOneWidget);
+    expect(find.byKey(const Key('coach-message-field')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chat opens at newest message; outline, provider and composer stay fixed',
       (tester) async {
     final repository = _FakeCoachRepository(historyTurns: [
@@ -761,7 +799,7 @@ void main() {
 }
 
 Future<void> _pumpPage(WidgetTester tester, CoachRepository repository,
-    {bool allowLocalDictation = false}) async {
+    {bool allowLocalDictation = false, ThemeData? theme}) async {
   final credentials = CoachCredentialsController(
     store: PlatformCoachCredentialStore(web: true),
     api: CoachApiDataSource(ApiClient(Dio())),
@@ -787,7 +825,7 @@ Future<void> _pumpPage(WidgetTester tester, CoachRepository repository,
         ),
         coachCredentialsProvider.overrideWith((ref) => credentials),
       ],
-      child: const MaterialApp(home: Scaffold(body: CoachPage())),
+      child: MaterialApp(theme: theme, home: const Scaffold(body: CoachPage())),
     ),
   );
   await tester.pumpAndSettle();

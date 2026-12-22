@@ -194,6 +194,7 @@ class DashboardSectionTitle extends StatelessWidget {
     this.iconColor,
     this.trailing,
     this.compactTrailing = false,
+    this.tapForInfo = false,
   });
 
   final String title;
@@ -203,6 +204,7 @@ class DashboardSectionTitle extends StatelessWidget {
   final Color? iconColor;
   final Widget? trailing;
   final bool compactTrailing;
+  final bool tapForInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -222,11 +224,12 @@ class DashboardSectionTitle extends StatelessWidget {
           ],
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              padding: EdgeInsets.only(top: tapForInfo ? 0 : AppSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AppInfoHeading(
+                    interactive: tapForInfo,
                     child: Text(
                       title,
                       style: Theme.of(context).textTheme.titleLarge,
@@ -245,7 +248,7 @@ class DashboardSectionTitle extends StatelessWidget {
               ),
             ),
           ),
-          infoButton,
+          if (!tapForInfo) infoButton,
         ],
       ),
     );

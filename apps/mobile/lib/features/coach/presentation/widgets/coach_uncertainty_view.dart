@@ -7,7 +7,12 @@ import '../../domain/coach.dart';
 
 /// Presents uncertainty, not a guarantee of correctness, for current and saved turns.
 class CoachUncertaintyView extends StatelessWidget {
-  const CoachUncertaintyView({required this.uncertainty, super.key});
+  const CoachUncertaintyView({
+    required this.uncertainty,
+    this.labelOnly = false,
+    super.key,
+  });
+  final bool labelOnly;
 
   final CoachUncertainty uncertainty;
 
@@ -31,6 +36,7 @@ class CoachUncertaintyView extends StatelessWidget {
         AppStatusTone.attention,
       ),
     };
+    if (labelOnly) return AppStatusPill(label: label, icon: icon, tone: tone);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

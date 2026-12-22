@@ -242,10 +242,11 @@ The primary Today order is:
    top-right, then the profile-local date; no redundant account/source Info;
 2. Check-in streak with Morning and Evening save state/actions;
 3. `Today's schedule` vertical agenda;
-4. Today progress bar;
-5. `Today & overdue`, followed by collapsed `All tasks`, with compact task rows
-   directly inside and a header-adjacent Planner icon, without a nested heading;
-6. `Habits for today`;
+4. Today progress ring and completion count when progress is available, with an explicit unavailable state otherwise,
+5. `Today & overdue` and the collapsed `All tasks` controls. Liquid Glass
+   places the toggle in the heading, with the Planner shortcut beside the
+   agenda and in the expanded task history when execution is enabled.
+6. `Habits for today` shares a card with the task rows in Liquid Glass.
 7. a direct `Weekly review` navigation entry, followed by the independently
    collapsed `Full week` section. The Weekly Review entry is omitted when its
    existing capability is unavailable.
@@ -254,9 +255,10 @@ The Android-only, synced-account header includes an App blocking shield before
 Settings; unsupported/guest/mock surfaces do not show it. Its dedicated device
 tool owns its four-tab navigation without changing Today content or data.
 
-The compact streak card puts directly visible `Last check-in` values below the
-streak heading, with the saved date in parentheses. Morning/Evening actions follow
-the values, preserving the original read-then-capture order.
+The Liquid Glass check-in card groups streak and the most recent saved
+metrics beside the saved date on phones
+and wide screens at standard text sizes. Other layouts keep the streak heading
+above the values. Morning/Evening actions follow the values in both layouts.
 There is no expansion step; loading/empty/error states stay visible. It independently
 loads the latest saved check-in at or before the displayed profile-local Today
 date and shows that row's date plus only values actually present among Mood,

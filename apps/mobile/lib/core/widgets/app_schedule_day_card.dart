@@ -9,6 +9,65 @@ import '../theme/app_liquid_glass.dart';
 import '../theme/app_visual_tokens.dart';
 import 'app_card.dart';
 
+// Only the narrow time marker carries category colour on glass.
+Color scheduleAccent(BuildContext context, AppCategory category) {
+  final tokens = context.visualTokens;
+  if (!AppLiquidGlass.violetOf(context)) {
+    return category.visual(context).foreground;
+  }
+  return switch (category) {
+    AppCategory.task => tokens.success,
+    AppCategory.habit => tokens.dataBlue,
+    AppCategory.setup => tokens.info,
+    AppCategory.fixedCommitment => tokens.attention,
+    AppCategory.preparation || AppCategory.focus => tokens.dataViolet,
+    _ => category.visual(context).foreground,
+  };
+}
+
+class ScheduleAccent extends StatelessWidget {
+  const ScheduleAccent(this.category, {super.key});
+  final AppCategory category;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 3,
+    height: 42,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadii.pill),
+      color: scheduleAccent(context, category),
+    ),
+  );
+}
+
+/// Time ranges share an aligned clock column in Today and both Planner layouts.
+class ScheduleTimeLabel extends StatelessWidget {
+  const ScheduleTimeLabel(this.label, {super.key});
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    final parts = label.split('–');
+    final theme = Theme.of(context).textTheme;
+    return SizedBox(
+      width: MediaQuery.textScalerOf(context).scale(52).clamp(52, 86),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(parts.first, style: theme.labelLarge, textAlign: TextAlign.end),
+          if (parts.length > 1)
+            Text(
+              parts.skip(1).join('–'),
+              style: theme.bodySmall?.copyWith(
+                color: context.visualTokens.textSecondary,
+              ),
+              textAlign: TextAlign.end,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 enum AppScheduleItemStatus { notApplicable, open, completed, fullyRated }
 
 class AppScheduleDayItem {
@@ -69,12 +128,17 @@ class AppScheduleDayCard extends StatelessWidget {
           if (items.isEmpty)
             Text(emptyLabel)
           else
-            for (final item in items)
+            for (final item in items) ...[
+              if (timelineStyle &&
+                  item != items.first &&
+                  AppLiquidGlass.violetOf(context))
+                const Divider(height: 1),
               _ScheduleItemRow(
                 item: item,
                 timelineStyle: timelineStyle,
                 onTap: () => onItemTap(item),
               ),
+            ],
         ],
       ),
     );
@@ -126,34 +190,29 @@ class _ScheduleItemRowState extends State<_ScheduleItemRow> {
     final largeTimeline =
         timeline && MediaQuery.textScalerOf(context).scale(16) >= 24;
     final splitTime =
-        timeline &&
-        MediaQuery.sizeOf(context).width >= 900 &&
-        MediaQuery.textScalerOf(context).scale(16) < 24 &&
-        item.detail.length < 25;
+        timeline && glass && !largeTimeline && item.detail.length < 25;
     final action = item.actionable ? _activate : null;
     final statusLabel = item.status == null ? null : _statusLabel(item.status!);
     final semanticsLabel =
         '${[item.title, item.detail, appearance.label, if (statusLabel != null) statusLabel].join('. ')}.';
     return Container(
       key: ValueKey('schedule-day-item-${item.id}'),
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      margin: timeline && glass
+          ? null
+          : const EdgeInsets.only(bottom: AppSpacing.xs),
       padding: timeline && !glass ? const EdgeInsets.only(left: 3) : null,
-      decoration: timeline
+      decoration: timeline && !glass
           ? BoxDecoration(
-              // Glass must reveal the backdrop, not a solid category fill.
-              color: glass ? null : appearance.foreground,
-              border: glass
-                  ? Border(
-                      left: BorderSide(color: appearance.foreground, width: 3),
-                    )
-                  : null,
+              color: appearance.foreground,
               borderRadius: BorderRadius.circular(AppRadii.sm),
             )
           : null,
       child: Material(
         key: ValueKey('schedule-day-item-material-${item.id}'),
         color: timeline
-            ? tokens.surfaceRaised.withValues(alpha: glass ? 0.45 : 1)
+            ? glass
+                  ? Colors.transparent
+                  : tokens.surfaceRaised
             : appearance.background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.sm),
@@ -202,8 +261,12 @@ class _ScheduleItemRowState extends State<_ScheduleItemRow> {
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: timeline ? AppSpacing.md : AppSpacing.sm,
-                    vertical: timeline ? AppSpacing.md : AppSpacing.sm,
+                    horizontal: timeline && glass ? 2 : AppSpacing.sm,
+                    vertical: timeline && glass
+                        ? 12
+                        : timeline
+                        ? 10
+                        : AppSpacing.sm,
                   ),
                   child: largeTimeline
                       ? Column(
@@ -245,15 +308,11 @@ class _ScheduleItemRowState extends State<_ScheduleItemRow> {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             if (splitTime) ...[
-                              SizedBox(
-                                width: 106,
-                                child: Text(
-                                  item.detail,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
+                              ScheduleTimeLabel(item.detail),
+                              const SizedBox(width: 12),
                             ],
+                            if (timeline && glass)
+                              ScheduleAccent(item.category),
                             if (item.status case final status?) ...[
                               _ScheduleStatusBox(
                                 itemId: item.id,
@@ -262,53 +321,36 @@ class _ScheduleItemRowState extends State<_ScheduleItemRow> {
                               ),
                               const SizedBox(width: AppSpacing.sm),
                             ],
-                            Container(
-                              padding: timeline
-                                  ? const EdgeInsets.all(10)
-                                  : EdgeInsets.zero,
-                              decoration: timeline
-                                  ? BoxDecoration(
-                                      color: appearance.background,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.sm,
-                                      ),
-                                    )
-                                  : null,
-                              child: Icon(
+                            if (!timeline)
+                              Icon(
                                 item.icon ?? appearance.icon,
                                 size: 22,
                                 color: appearance.foreground,
                               ),
+                            SizedBox(
+                              width: timeline && glass ? 12 : AppSpacing.sm,
                             ),
-                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     item.title,
-                                    style:
-                                        (splitTime
-                                                ? Theme.of(
-                                                    context,
-                                                  ).textTheme.titleLarge
-                                                : Theme.of(
-                                                    context,
-                                                  ).textTheme.titleMedium)
-                                            ?.copyWith(
-                                              color: timeline
-                                                  ? tokens.textPrimary
-                                                  : appearance.foreground,
-                                            ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: timeline
+                                              ? tokens.textPrimary
+                                              : appearance.foreground,
+                                        ),
                                   ),
                                   const SizedBox(height: AppSpacing.xs),
                                   Text(
                                     splitTime
                                         ? appearance.label
                                         : '${item.detail} · ${appearance.label}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
+                                    style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           color: timeline
                                               ? tokens.textSecondary
@@ -318,7 +360,15 @@ class _ScheduleItemRowState extends State<_ScheduleItemRow> {
                                 ],
                               ),
                             ),
-                            if (action != null) ...[
+                            if (timeline && (glass || action == null)) ...[
+                              const SizedBox(width: 8),
+                              Icon(
+                                appearance.icon,
+                                size: 19,
+                                color: tokens.textSecondary,
+                              ),
+                            ],
+                            if (action != null && !(timeline && glass)) ...[
                               const SizedBox(width: AppSpacing.sm),
                               Icon(
                                 AppIcons.chevronRight,

@@ -23,7 +23,7 @@ says `Focus changed or is refreshing. Review it and try again.` It must not impl
 that an abandoned session or emergency release was committed.
 
 Task scheduling is labelled `Plan time` / `Preview only`, with
-`Off: save without a schedule.` when disabled. Habit cadence is `Repeat *`, retaining
+`Save without a schedule.` when disabled. Habit cadence is `Repeat *`, retaining
 `Daily`, `Selected weekdays` and `Times per week` and no implicit choice.
 Calendar status groups `Read-only · No sync`; exact all-day exclusivity remains
 explicit as `Ends before …`. Speech says `Requires 64-bit Android` and
@@ -462,8 +462,10 @@ alter Today at a glance.
 The redundant Today source/update line and All tasks explanation are omitted.
 All tasks expands directly to task rows without a second Tasks heading.
 Ordinary explanations for streak, progress, agenda, due tasks, Habits, and
-the Full-week accordion start hidden. Their adjacent circled
-information controls use the exact semantics and tooltip labels
+the Full-week accordion start hidden. In Liquid Glass the compact streak
+metric and progress, schedule, task and habit headings are tappable and
+keyboard accessible. Long press opens the same details in a dialog.
+Other layouts keep their adjacent icons. All use the tooltip labels
 `Show information about <heading>` and `Hide information about <heading>`.
 Opening information reveals the existing English copy; it does not replace or
 delay an error, loading, unavailable, result, action, count, or empty-state
@@ -535,8 +537,9 @@ Mobile/tablet Planner keeps its This week/Planning toggle unchanged and an outli
 in the calendar heading; Planning retains a compact Add button. This week shows the
 calendar; Planning retains `Needs attention`, `Ongoing preparation`, optional
 `Pending previews`, collapsed `Habits`, `Unscheduled Tasks`, and collapsed history
-under `planner-overview-v2`. Desktop combines the calendar and Add new/preferences
-on the left with the existing summaries on the right, without that toggle.
+under `planner-overview-v2`. Desktop shows the calendar and summaries together.
+In Liquid Glass, `Add` in the `Planning` heading opens the same five choices.
+Other themes keep creation controls below the calendar.
 `Days` and `List` remain labelled toggle actions at all widths. No sample
 appointment is added to fill the Days frame. Its empty label remains
 `No planned or fixed items.`; all items scroll with the page. No

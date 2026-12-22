@@ -406,6 +406,57 @@ void main() {
     expect(backend.requests, isEmpty);
   });
 
+  testWidgets('all seven days fit the narrow phone at normal text size',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _pumpPlanner(tester, backend: _PlannerBackend(),
+        preview: true, theme: AppTheme.liquidGlass);
+    final first = find.byKey(const ValueKey('planner-day-chip-0'));
+    final last = find.byKey(const ValueKey('planner-day-chip-6'));
+    final strip = tester.getRect(find.byKey(const ValueKey('planner-seven-days')));
+    expect(tester.getTopLeft(first).dx, greaterThanOrEqualTo(strip.left));
+    expect(tester.getTopRight(last).dx, lessThanOrEqualTo(strip.right + .1));
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('Monday, Jul 27'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('glass desktop keeps both calendars and the five guarded creation paths',
+      (tester) async {
+    tester.view.physicalSize = const Size(1360, 868);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final backend = _PlannerBackend();
+    await _pumpPlanner(tester, backend: backend, theme: AppTheme.liquidGlass);
+    final add = find.byKey(const ValueKey('planner-add-new-button'));
+    expect(add.hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('planner-calendar-consent')), findsOneWidget);
+    expect(find.byKey(const ValueKey('planner-day-viewport')), findsOneWidget);
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('List'));
+    await tester.pumpAndSettle();
+    expect(find.text('Monday, Jul 27'), findsOneWidget);
+    await tester.tap(find.byTooltip('Days'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Wednesday, Jul'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    for (final action in ['task', 'habit', 'exam', 'assignment', 'commitment']) {
+      expect(find.byKey(ValueKey('planner-add-$action')).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add new'), findsNothing);
+    expect(backend.requests.where((r) => r.method != 'GET'), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Planner renders the agreed sections and all five create flows',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 5000);
@@ -3511,6 +3562,7 @@ Future<PlannerController> _pumpPlanner(
   Future<ExamWeekOutlook?> Function()? outlookLoader,
   bool settle = true,
   bool preview = false,
+  ThemeData? theme,
 }) async {
   final controller = PlannerController(
     api: PlannerApiDataSource(ApiClient(backend.dio)),
@@ -3535,7 +3587,7 @@ Future<PlannerController> _pumpPlanner(
         examPlanHealthProvider.overrideWith((ref) async => null),
       ],
       child: MaterialApp(
-        theme: preview ? AppTheme.dark : null,
+        theme: theme ?? (preview ? AppTheme.dark : null),
         home: preview ? const RepaintBoundary(key: Key('planner-preview'),
           child: MainShell(currentPath: '/planner', child: PlannerPage()))
           : Scaffold(body: PlannerPage(preview: tabPreview)),

@@ -112,12 +112,12 @@ preference; availability warnings remain visible in either view when needed.
 A deliberate upward touch swipe starting on the bottom navigation opens the
 same menu while Planner is current and mutable. Page scrolling does not open it;
 loading, locked, in-flight and stale mutation guards are unchanged.
-Desktop (1280px and above, text scale below 150%) restores the pre-split layout
-from `593ea22`: calendar first in the main left column, then the existing five
-Add new actions, preferences, warnings/retries and pending/outlook sections.
-The right column contains attention/preparation/habits/unscheduled/history and
-retains its original 29% width clamped to 280–360px. Desktop has no This week /
-Planning toggle or duplicate calendar Plus. Narrower/tablet and enlarged-text
+Desktop (1280px and above, text scale below 150%) places the calendar on
+the left. In Liquid Glass the right column (40%, clamped to 345–480px) starts
+with `Planning`, a single `Add` button for all five creation actions and calendar
+preferences above the summaries. Other themes retain the five actions and
+preferences below the calendar and the 29% summary column (280–360px).
+Desktop has no This week / Planning toggle or duplicate calendar Plus. Narrower/tablet and enlarged-text
 layouts retain the two-view presentation unchanged. Warnings and retries stay
 visible; pending previews remain available in Planning with a toggle badge.
 The mobile `Add new` sheet scrolls when height or enlarged text would otherwise
@@ -131,8 +131,11 @@ when switching views and supports arrows, weekday chips and horizontal swipe.
 The calendar keeps its view and selected day while scrolled offscreen and back;
 lazy page rendering must not reset it to Days.
 Days/List also survives leaving and returning through shell navigation within
-the app session. This display preference retains no account records.
-Desktop chips include dates; narrow/large-text chips scroll instead of squeezing.
+the app session. An explicit Days/List choice persists on this device per account or guest.
+No date, event or draft is stored. A delayed read never overrides a newer
+choice. Without local storage the choice remains valid for the session.
+Days is the initial view until a view is chosen. Date chips include weekday
+and date. The strip scrolls when the chips cannot fit at the chosen text scale.
 Days keeps all appointments inside a softly outlined, content-height frame.
 There is no appointment limit or nested vertical scroller: the page scrolls
 the complete day, including four or more rows. Empty days retain a small honest
@@ -701,7 +704,7 @@ or that imported Calendar data is complete availability.
 ## Visual presentation
 
 Task's `Plan time` switch is grouped with an icon and `Preview only`; when off,
-`Off: save without a schedule.` describes the unchanged unscheduled command.
+`Save without a schedule.` describes the unchanged unscheduled command.
 Habit's `Repeat *` group exposes the existing three mutually exclusive cadences
 as radio rows, with no new default. Weekday and weekly-count inputs, optional/new
 versus required/existing duration, Setup-owned read-only definitions and every
@@ -716,7 +719,7 @@ Capacity status stays visible once; transport errors remain distinct from unknow
 
 Task/Habit descriptions start at one line and grow to three, retaining the
 same character limits and full editable text. Compact fields retain every
-action; Habit cadence is labelled `How often?`, and fixed-commitment time rows
+action; Habit cadence is labelled `Repeat *`, and fixed-commitment time rows
 use an edit-calendar icon. These changes do not alter draft or scheduling rules.
 
 Planner uses the shared [Frontend Visual System V2](frontend-visual-system-v2.md).

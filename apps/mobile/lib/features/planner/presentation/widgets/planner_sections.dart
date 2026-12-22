@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../composition/planner_view_preferences.dart';
 import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/time/profile_timezone.dart';
 import '../../../../core/theme/app_category_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_schedule_day_card.dart';
@@ -296,39 +298,76 @@ Future<void> _openPlannerAddNewSheet(
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Add new',
+                        style: Theme.of(sheetContext).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        sheetContext,
+                      ).closeButtonTooltip,
+                      icon: const Icon(AppIcons.close),
+                      onPressed: () => Navigator.pop(sheetContext),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.md,
-                  0,
-                  AppSpacing.md,
                   AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.lg,
                 ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Add new',
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppSpacing.xs,
+                    horizontal: AppSpacing.xs,
+                  ),
+                  child: Column(
+                    children: [
+                      for (final option in options) ...[
+                        if (option != options.first)
+                          const Divider(
+                            height: 1,
+                            indent: 52,
+                            endIndent: AppSpacing.md,
+                          ),
+                        ListTile(
+                          key: ValueKey(option.key),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.xs,
+                          ),
+                          leading: Icon(
+                            option.icon,
+                            color: scheduleAccent(
+                              sheetContext,
+                              option.category,
+                            ),
+                            size: 23,
+                          ),
+                          title: Text(option.label),
+                          trailing: Icon(
+                            AppIcons.chevronRight,
+                            size: 18,
+                            color: sheetContext.visualTokens.textSecondary,
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            option.onSelect();
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-              for (final option in options)
-                ListTile(
-                  key: ValueKey(option.key),
-                  leading: CircleAvatar(
-                    backgroundColor: option.category
-                        .visual(sheetContext)
-                        .background,
-                    foregroundColor: option.category
-                        .visual(sheetContext)
-                        .foreground,
-                    child: Icon(option.icon),
-                  ),
-                  title: Text(option.label),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    option.onSelect();
-                  },
-                ),
-              const SizedBox(height: AppSpacing.sm),
             ],
           ),
         ),
@@ -358,7 +397,7 @@ class _CreateButton extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         foregroundColor: visual.foreground,
         backgroundColor: visual.background,
-        side: BorderSide(color: visual.foreground.withValues(alpha: 0.45)),
+        side: BorderSide.none,
       ),
       onPressed: onPressed,
       icon: Icon(icon),
@@ -982,11 +1021,6 @@ Color _plannerExamHealthColor(
 
 enum _SevenDayView { swipe, list }
 
-// Only a display preference; no saved account data is retained here.
-final _calendarViewProvider = StateProvider<_SevenDayView>(
-  (_) => _SevenDayView.swipe,
-);
-
 class PlannerSevenDaySection extends ConsumerStatefulWidget {
   const PlannerSevenDaySection({
     super.key,
@@ -1017,9 +1051,11 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
   @override
   bool get wantKeepAlive => true;
 
-  _SevenDayView get _view => ref.watch(_calendarViewProvider);
-  set _view(_SevenDayView value) =>
-      ref.read(_calendarViewProvider.notifier).state = value;
+  _SevenDayView get _view =>
+      ref.watch(plannerListProvider) ? _SevenDayView.list : _SevenDayView.swipe;
+  set _view(_SevenDayView value) => ref
+      .read(plannerListProvider.notifier)
+      .select(value == _SevenDayView.list);
   late int _page;
 
   @override
@@ -1060,7 +1096,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
                         : Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                if (wide)
+                if (wide && _view == _SevenDayView.swipe)
                   TextButton(
                     onPressed: widget.days.isEmpty
                         ? null
@@ -1081,6 +1117,11 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
                     icon: const Icon(AppIcons.add, size: 20),
                     label: const Text('Add'),
                     style: OutlinedButton.styleFrom(
+                      backgroundColor: AppLiquidGlass.violetOf(context)
+                          ? AppLiquidGlass.controlTint
+                          : context.visualTokens.brand.withValues(alpha: .16),
+                      foregroundColor: context.visualTokens.textPrimary,
+                      side: BorderSide.none,
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.sm,
@@ -1091,7 +1132,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
                   ),
                   const SizedBox(width: AppSpacing.sm),
                 ],
-                if (wide) ...[
+                if (wide && _view == _SevenDayView.swipe) ...[
                   IconButton(
                     tooltip: 'Previous day',
                     onPressed: _page > 0 ? () => _goTo(_page - 1) : null,
@@ -1118,7 +1159,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
               _sevenDayPager(context, wide: wide),
           ],
         );
-        return wide ? AppCard(child: content) : content;
+        return content;
       },
     );
   }
@@ -1167,36 +1208,48 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
       key: key,
       tooltip: tooltip,
       isSelected: selected,
-      visualDensity: VisualDensity.compact,
+      visualDensity: VisualDensity.standard,
       onPressed: onPressed,
-      icon: Icon(icon, color: selected ? tokens.brand : tokens.textSecondary),
+      icon: Icon(
+        icon,
+        size: 19,
+        color: selected ? tokens.textPrimary : tokens.textSecondary,
+      ),
       style: IconButton.styleFrom(
-        backgroundColor: selected ? tokens.brand.withValues(alpha: 0.14) : null,
+        shape: const StadiumBorder(),
+        backgroundColor: selected
+            ? (AppLiquidGlass.violetOf(context)
+                  ? AppLiquidGlass.controlTint
+                  : tokens.brand.withValues(alpha: 0.22))
+            : null,
       ),
     );
   }
+
+  Widget _dayCard(PlannerDay day, {required bool showDate}) =>
+      AppScheduleDayCard(
+        timelineStyle: true,
+        localDate: day.localDate,
+        showDate: showDate,
+        items: day.items
+            .map(
+              (item) => _plannerDayItemView(
+                item,
+                enabled: widget.enabled,
+                timezone: widget.timezone,
+              ),
+            )
+            .toList(growable: false),
+        emptyLabel: 'No planned or fixed items.',
+        onItemTap: (view) => widget.onItemTap(view.payload! as PlannerDayItem),
+      );
 
   Widget _sevenDayList() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final day in widget.days) ...[
-          AppScheduleDayCard(
-            timelineStyle: true,
-            localDate: day.localDate,
-            items: day.items
-                .map(
-                  (item) => _plannerDayItemView(
-                    item,
-                    enabled: widget.enabled,
-                    timezone: widget.timezone,
-                  ),
-                )
-                .toList(growable: false),
-            emptyLabel: 'No planned or fixed items.',
-            onItemTap: (view) =>
-                widget.onItemTap(view.payload! as PlannerDayItem),
-          ),
+          _dayCard(day, showDate: true),
           if (day != widget.days.last) const SizedBox(height: AppSpacing.sm),
         ],
       ],
@@ -1243,9 +1296,13 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
           ),
         LayoutBuilder(
           builder: (context, constraints) {
-            final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
+            final scaled = MediaQuery.textScalerOf(context).scale(16);
             final dayWidth = (constraints.maxWidth / widget.days.length).clamp(
-              largeText ? 72.0 : 48.0,
+              scaled >= 24
+                  ? 76.0
+                  : scaled > 18
+                  ? 44.0
+                  : 40.0,
               double.infinity,
             );
             final chips = Row(
@@ -1260,68 +1317,46 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
                         'EEEE, MMMM d',
                       ).format(widget.days[index].localDate),
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: wide ? 4 : 0),
-                        child: InkWell(
-                          key: ValueKey('planner-day-chip-$index'),
-                          borderRadius: BorderRadius.circular(AppRadii.sm),
-                          onTap: () => _goTo(index),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            padding: EdgeInsets.symmetric(
-                              vertical: wide ? 12 : 10,
-                            ),
-                            decoration: wide
-                                ? BoxDecoration(
-                                    color: index == _page
-                                        ? tokens.brand.withValues(alpha: .12)
-                                        : tokens.surfaceRaised,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadii.sm,
-                                    ),
-                                    border: Border.all(
-                                      color: index == _page
-                                          ? tokens.brand
-                                          : tokens.outlineSoft,
-                                    ),
-                                  )
-                                : BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        width: 2,
-                                        color: index == _page
-                                            ? tokens.brand
-                                            : Colors.transparent,
-                                      ),
-                                    ),
-                                  ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  DateFormat(
-                                    'E',
-                                  ).format(widget.days[index].localDate),
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        color: index == _page
-                                            ? tokens.brand
-                                            : tokens.textSecondary,
-                                      ),
-                                ),
-                                if (wide) ...[
-                                  const SizedBox(height: AppSpacing.xs),
+                        padding: EdgeInsets.symmetric(horizontal: wide ? 4 : 1),
+                        child: Material(
+                          color: index == _page
+                              ? AppLiquidGlass.violetOf(context)
+                                    ? AppLiquidGlass.controlTint
+                                    : tokens.brand.withValues(alpha: .36)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: ValueKey('planner-day-chip-$index'),
+                            onTap: () => _goTo(index),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Column(
+                                children: [
                                   Text(
-                                    DateFormat.MMMd().format(
-                                      widget.days[index].localDate,
-                                    ),
-                                    style: Theme.of(context).textTheme.bodySmall
+                                    DateFormat(
+                                      'E',
+                                    ).format(widget.days[index].localDate),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
                                         ?.copyWith(
                                           color: index == _page
-                                              ? tokens.brand
+                                              ? tokens.textPrimary
                                               : tokens.textSecondary,
                                         ),
                                   ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    DateFormat.d().format(
+                                      widget.days[index].localDate,
+                                    ),
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleLarge,
+                                  ),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -1367,23 +1402,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
                       ),
                     ),
                   )
-                : AppScheduleDayCard(
-                    timelineStyle: true,
-                    localDate: day.localDate,
-                    showDate: false,
-                    items: day.items
-                        .map(
-                          (item) => _plannerDayItemView(
-                            item,
-                            enabled: widget.enabled,
-                            timezone: widget.timezone,
-                          ),
-                        )
-                        .toList(growable: false),
-                    emptyLabel: 'No planned or fixed items.',
-                    onItemTap: (view) =>
-                        widget.onItemTap(view.payload! as PlannerDayItem),
-                  ),
+                : _dayCard(day, showDate: false),
           ),
         ),
       ],
@@ -1395,15 +1414,7 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
       key: const ValueKey('planner-day-viewport'),
       constraints: const BoxConstraints(minHeight: 96),
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: context.visualTokens.surfaceSubtle,
-        border: Border.all(color: context.visualTokens.outlineSoft),
-        borderRadius: BorderRadius.circular(AppRadii.md),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.md - 1),
-        child: child,
-      ),
+      child: child,
     );
   }
 
@@ -1496,7 +1507,9 @@ class PlannerPreparationSection extends StatelessWidget {
           for (final plan in plans)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.schoolOutlined),
+              leading: AppLiquidGlass.violetOf(context)
+                  ? null
+                  : const Icon(AppIcons.schoolOutlined),
               title: Text(plan.title),
               subtitle: Text(
                 '${_minutes(plan.remainingMinutes)} remaining · '
@@ -1774,14 +1787,16 @@ class _PlannerSummaryIcon extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(AppRadii.sm),
-    ),
-    child: Icon(icon, size: 22, color: color),
-  );
+  Widget build(BuildContext context) => AppLiquidGlass.violetOf(context)
+      ? Icon(icon, size: 22, color: color)
+      : Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+          ),
+          child: Icon(icon, size: 22, color: color),
+        );
 }
 
 class _PlannerSectionHeading extends StatelessWidget {

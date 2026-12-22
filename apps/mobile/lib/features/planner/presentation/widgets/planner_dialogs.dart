@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -174,7 +175,11 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.initial?.targetId == null ? 'Add Task' : 'Plan Task'),
+    insetPadding: const EdgeInsets.all(AppSpacing.md),
+    title: _PlannerFormTitle(
+      AppIcons.taskAltOutlined,
+      widget.initial?.targetId == null ? 'Add Task' : 'Plan Task',
+    ),
     content: SizedBox(
       width: 520,
       child: SingleChildScrollView(
@@ -229,24 +234,11 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
                   if (!value) _useStudyRhythm = false;
                 }),
                 title: const Text('Plan time'),
-                subtitle: const Text('Preview only'),
+                subtitle: Text(
+                  _schedule ? 'Preview only' : 'Save without a schedule.',
+                ),
               ),
             ),
-            if (!_schedule) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  const Icon(AppIcons.infoOutline, size: 18),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Off: save without a schedule.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ],
             if (_schedule) ...[
               SwitchListTile.adaptive(
                 key: const ValueKey('planner-task-study-rhythm'),
@@ -256,16 +248,15 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
                   setState(() => _useStudyRhythm = value);
                 },
                 title: const Text('Use study rhythm'),
-                subtitle: const Text(
-                  'Uses the exact Focus length and reserves the full recovery buffer from Settings. Habits never use this rule.',
-                ),
+                subtitle: const Text('Focus and recovery from Settings.'),
               ),
               TextField(
                 key: const ValueKey('planner-task-duration'),
                 controller: _duration,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Total duration in minutes *',
+                  labelText: 'Total minutes *',
+                  prefixIcon: Icon(AppIcons.schedule),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -274,7 +265,8 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
                 controller: _session,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Preferred session in minutes *',
+                  labelText: 'Session length (min) *',
+                  prefixIcon: Icon(AppIcons.timerOutlined),
                 ),
               ),
               ListTile(
@@ -454,7 +446,11 @@ class _HabitDialogState extends State<PlannerHabitDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.initial?.targetId == null ? 'Add Habit' : 'Plan Habit'),
+    insetPadding: const EdgeInsets.all(AppSpacing.md),
+    title: _PlannerFormTitle(
+      AppIcons.repeatOutlined,
+      widget.initial?.targetId == null ? 'Add Habit' : 'Plan Habit',
+    ),
     content: SizedBox(
       width: 520,
       child: SingleChildScrollView(
@@ -599,8 +595,9 @@ class _HabitDialogState extends State<PlannerHabitDialog> {
             ),
             if (!_withoutPlan) ...[
               const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'The same weekly time is checked across the next four weeks. Later conflicts appear under Needs attention.',
+              Text(
+                'Checks the next four weeks. Later conflicts appear in Needs attention.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
             if (_error != null) ...[
@@ -739,6 +736,43 @@ String _habitCadenceLabel(PlannerHabitDraft habit) =>
       _ => '${habit.weeklyTarget} times per week',
     };
 
+class _PlannerFormTitle extends StatelessWidget {
+  const _PlannerFormTitle(this.icon, this.title);
+  final IconData icon;
+  final String title;
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(child: Text(title)),
+    ],
+  );
+}
+
+class _TimeChoice extends StatelessWidget {
+  const _TimeChoice({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => ListTile(
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    leading: const Icon(AppIcons.schedule, size: 20),
+    title: Text(label),
+    subtitle: Text(value),
+    trailing: const Icon(AppIcons.editCalendarOutlined, size: 20),
+    onTap: onTap,
+  );
+}
+
 class PlannerCommitmentDialog extends StatefulWidget {
   const PlannerCommitmentDialog({
     super.key,
@@ -797,107 +831,97 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add fixed commitment'),
+    insetPadding: const EdgeInsets.all(AppSpacing.md),
+    title: _PlannerFormTitle(
+      AppIcons.eventBusyOutlined,
+      widget.initial == null ? 'Add fixed commitment' : 'Edit fixed commitment',
+    ),
     scrollable: true,
     content: SizedBox(
       width: 520,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('planner-commitment-title'),
-              controller: _title,
-              maxLength: 160,
-              decoration: const InputDecoration(
-                labelText: 'Title *',
-                counterText: '',
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('planner-commitment-title'),
+            controller: _title,
+            maxLength: 160,
+            decoration: const InputDecoration(
+              labelText: 'Title *',
+              counterText: '',
             ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _location,
-              maxLength: 300,
-              decoration: const InputDecoration(
-                labelText: 'Location (optional)',
-                counterText: '',
-              ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _location,
+            maxLength: 300,
+            decoration: const InputDecoration(
+              labelText: 'Location (optional)',
+              counterText: '',
             ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<String>(
-              initialValue: _recurrence,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          DropdownButtonFormField<String>(
+            initialValue: _recurrence,
+            isExpanded: true,
+            itemHeight: null,
+            decoration: const InputDecoration(
+              labelText: 'Repeats *',
+              prefixIcon: Icon(AppIcons.repeatOutlined),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'one_off', child: Text('One time')),
+              DropdownMenuItem(value: 'weekly', child: Text('Every week')),
+            ],
+            onChanged: (value) => setState(() => _recurrence = value),
+          ),
+          if (_recurrence == 'weekly') ...[
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<int>(
+              initialValue: _weekday,
               isExpanded: true,
               itemHeight: null,
-              decoration: const InputDecoration(labelText: 'Repeats *'),
-              items: const [
-                DropdownMenuItem(value: 'one_off', child: Text('One time')),
-                DropdownMenuItem(value: 'weekly', child: Text('Every week')),
+              decoration: const InputDecoration(labelText: 'Weekday *'),
+              items: [
+                for (var day = 1; day <= 7; day++)
+                  DropdownMenuItem(value: day, child: Text(_weekdayLabel(day))),
               ],
-              onChanged: (value) => setState(() => _recurrence = value),
+              onChanged: (value) => setState(() => _weekday = value),
             ),
-            if (_recurrence == 'one_off') ...[
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Starts *'),
-                subtitle: Text(
-                  _startsAt == null
-                      ? 'Not selected'
-                      : DateFormat.yMMMd().add_Hm().format(_startsAt!),
-                ),
-                onTap: () => _pickOneOff(start: true),
-                trailing: const Icon(AppIcons.editCalendarOutlined),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Ends *'),
-                subtitle: Text(
-                  _endsAt == null
-                      ? 'Not selected'
-                      : DateFormat.yMMMd().add_Hm().format(_endsAt!),
-                ),
-                onTap: () => _pickOneOff(start: false),
-                trailing: const Icon(AppIcons.editCalendarOutlined),
-              ),
-            ],
-            if (_recurrence == 'weekly') ...[
-              DropdownButtonFormField<int>(
-                initialValue: _weekday,
-                isExpanded: true,
-                itemHeight: null,
-                decoration: const InputDecoration(labelText: 'Weekday *'),
-                items: [
-                  for (var day = 1; day <= 7; day++)
-                    DropdownMenuItem(
-                      value: day,
-                      child: Text(_weekdayLabel(day)),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _weekday = value),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Starts *'),
-                subtitle: Text(_weeklyStart?.format(context) ?? 'Not selected'),
-                onTap: () => _pickWeekly(start: true),
-                trailing: const Icon(AppIcons.editCalendarOutlined),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Ends *'),
-                subtitle: Text(_weeklyEnd?.format(context) ?? 'Not selected'),
-                onTap: () => _pickWeekly(start: false),
-                trailing: const Icon(AppIcons.editCalendarOutlined),
-              ),
-            ],
-            if (_error != null)
-              Text(
-                _error!,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
-              ),
           ],
-        ),
+          if (_recurrence == 'one_off' || _recurrence == 'weekly') ...[
+            const SizedBox(height: AppSpacing.md),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (final start in [true, false]) ...[
+                    if (!start)
+                      const Divider(
+                        height: 1,
+                        indent: AppSpacing.md,
+                        endIndent: AppSpacing.md,
+                      ),
+                    _TimeChoice(
+                      label: start ? 'Starts *' : 'Ends *',
+                      value: _timeLabel(context, start),
+                      onTap: () => _recurrence == 'weekly'
+                          ? _pickWeekly(start: start)
+                          : _pickOneOff(start: start),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (_error != null)
+            Text(
+              _error!,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+        ],
       ),
     ),
     actions: [
@@ -912,6 +936,17 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
       ),
     ],
   );
+
+  String _timeLabel(BuildContext context, bool start) {
+    if (_recurrence == 'weekly') {
+      return (start ? _weeklyStart : _weeklyEnd)?.format(context) ??
+          'Not selected';
+    }
+    final value = start ? _startsAt : _endsAt;
+    return value == null
+        ? 'Not selected'
+        : DateFormat.yMMMd().add_Hm().format(value);
+  }
 
   Future<void> _pickOneOff({required bool start}) async {
     final current = start ? _startsAt : _endsAt;

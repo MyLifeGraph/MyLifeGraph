@@ -152,6 +152,10 @@ class _AppSurfaceState extends State<AppSurface> {
         widget.variant != AppSurfaceVariant.danger;
     final content = AnimatedContainer(
       key: const ValueKey('app-surface-visual'),
+      // Clip ink from edge-to-edge children to the same shape as the glass rim.
+      clipBehavior: violet && widget.padding.horizontal <= AppSpacing.sm
+          ? Clip.antiAlias
+          : Clip.none,
       duration: _pressed
           ? motion.selectionFor(context)
           : motion.stateFor(context),

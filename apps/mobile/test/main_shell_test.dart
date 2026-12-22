@@ -99,6 +99,51 @@ void main() {
     expect(container.read(plannerAddRequestProvider), 2);
   });
 
+  testWidgets('raised glass Plus stays reachable without overlapping tab controls',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final router = _router(initialLocation: AppRoutes.planner);
+    addTearDown(router.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appSurfaceCapabilitiesProvider.overrideWithValue(
+        const AppSurfaceCapabilities(isLocalDemo: false,
+          canUseSyncedHabits: true, canUseSyncedExecution: true, canShowCoachSurface: true),
+      )],
+      child: MaterialApp.router(theme: AppTheme.liquidGlass, routerConfig: router),
+    ));
+    final container = ProviderScope.containerOf(tester.element(find.byType(MainShell)));
+    final plus = find.byKey(const ValueKey('main-shell-add-signal-control'));
+    for (final width in [320.0, 360.0, 390.0, 430.0, 768.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byKey(const ValueKey('mobile-navigation-material')));
+      final button = tester.getRect(plus);
+      expect(bar.top - button.top, closeTo(20, .1));
+      expect(button.center.dx, closeTo(bar.center.dx, .1));
+      expect(button.bottom, greaterThan(bar.top));
+      expect(button.width, greaterThanOrEqualTo(48));
+      for (final tab in ['today', 'insights', 'planner', 'coach']) {
+        final control = find.byKey(ValueKey('main-nav-$tab-control'));
+        final face = find.byKey(ValueKey('main-nav-$tab-glow'));
+        final shape = tester.widget<AnimatedContainer>(face).decoration! as BoxDecoration;
+        expect(tester.widget<InkWell>(control).borderRadius, shape.borderRadius);
+        expect(tester.getRect(control).overlaps(button), isFalse,
+            reason: '$tab at $width meets $button');
+      }
+      expect(tester.takeException(), isNull);
+    }
+    final top = tester.getRect(plus).topCenter + const Offset(0, 4);
+    await tester.dragFrom(top, const Offset(0, -135));
+    await tester.pumpAndSettle();
+    expect(container.read(plannerAddRequestProvider), 1);
+    await tester.tapAt(top);
+    await tester.pumpAndSettle();
+    expect(find.text('Quick action destination'), findsOneWidget);
+  });
+
   group('shell destination descriptors', () {
     test('own one unique route and presentation definition per destination',
         () {

@@ -22,6 +22,7 @@ enum PersonalPatternsStatus {
 class PersonalPatterns {
   const PersonalPatterns({
     this.skillsetPoints = const [],
+    this.watchAssociations = const [],
     this.supportsSkillsetCapture = false,
     required this.status,
     required this.summary,
@@ -51,6 +52,9 @@ class PersonalPatterns {
     }
     return PersonalPatterns(
       skillsetPoints: parseSkillsetPoints(json),
+      watchAssociations: json['status'] == 'disabled'
+          ? const []
+          : WatchAssociation.parse(json['watch_associations']),
       supportsSkillsetCapture:
           json['skillset_capture_version'] == skillsetCaptureVersion,
       status: PersonalPatternsStatus.parse(json['status']),
@@ -88,6 +92,7 @@ class PersonalPatterns {
   }
 
   final PersonalPatternsStatus status;
+  final List<WatchAssociation> watchAssociations;
   final List<CorrelationDataPoint> skillsetPoints;
   final bool supportsSkillsetCapture;
   final String summary;
@@ -323,12 +328,9 @@ class PersonalPatternCorrelationPoint {
       localDate: _localDate(json, 'local_date'),
       focusQuality: _integer(json, 'focus_quality', minimum: 1, maximum: 5),
       usefulProgress: _integer(json, 'useful_progress', minimum: 1, maximum: 5),
-      plannedFocusMinutes: json['planned_focus_minutes'] == null ? null : _integer(
-        json,
-        'planned_focus_minutes',
-        minimum: 5,
-        maximum: 240,
-      ),
+      plannedFocusMinutes: json['planned_focus_minutes'] == null
+          ? null
+          : _integer(json, 'planned_focus_minutes', minimum: 5, maximum: 240),
       actualFocusMinutes: _integer(json, 'actual_focus_minutes', minimum: 0),
       completed: _integer(json, 'completed', minimum: 0, maximum: 1),
       sleepHours: _optionalNumber(json, 'sleep_hours'),
@@ -516,3 +518,55 @@ String _dateKey(DateTime value) =>
     '${value.year.toString().padLeft(4, '0')}-'
     '${value.month.toString().padLeft(2, '0')}-'
     '${value.day.toString().padLeft(2, '0')}';
+
+class WatchAssociation {
+  const WatchAssociation(
+    this.label,
+    this.days,
+    this.count,
+    this.r,
+    this.consistent,
+  );
+  final String label;
+  final int days;
+  final int count;
+  final double r;
+  final bool consistent;
+
+  static List<WatchAssociation> parse(Object? rows) {
+    if (rows is! List || rows.length > 16) return const [];
+    const labels = {
+      'steps_mood': 'Steps & mood',
+      'rest_energy': 'Resting heart rate & energy',
+      'steps_sleep': 'Steps & next night’s sleep quality',
+      'sleep_progress': 'Daily sleep & rated study progress',
+    };
+    final result = <WatchAssociation>[];
+    for (final row in rows) {
+      if (row is! Map) continue;
+      final label = labels[row['pair']];
+      final days = row['days'], count = row['count'], r = row['coefficient'];
+      if (label == null ||
+          days is! int ||
+          !insightsWindowDayOptions.contains(days) ||
+          count is! int ||
+          count < 7 ||
+          count > days ||
+          r is! num ||
+          !r.isFinite ||
+          r.abs() > 1) {
+        continue;
+      }
+      result.add(
+        WatchAssociation(
+          label,
+          days,
+          count,
+          r.toDouble(),
+          count >= 14 && r.abs() >= .5 && row['consistent'] == true,
+        ),
+      );
+    }
+    return result;
+  }
+}

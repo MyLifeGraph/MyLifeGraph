@@ -889,9 +889,12 @@ Color, typography, icons, and surface treatments stay consistent between mobile
 and desktop; responsive positioning and layout may differ. Today uses one
 1080-pixel maximum content width, including Weekly review and Full week.
 
-Planner uses the supplied mobile/desktop references through existing tokens:
-mobile weekday underlines, desktop date chips, wide event rows, compact icon-led
-summary cards. `This week` shows the calendar and Days/List; `Planning` shows
+The Liquid Glass mobile dock uses adaptive side insets and centres a 52px
+Quick actions button 20px above the top edge of the glass. Its entire hit
+region stays inside the navigation stack. Touch feedback follows each
+control's visible outline. Desktop uses the same destinations in the sidebar.
+Planner uses rounded weekday/date chips, a shared agenda row treatment for
+Days and List, and compact icon-led summaries. `This week` shows the calendar and Days/List; `Planning` shows
 supporting sections, with a desktop creation/summary split. Both use the existing
 segmented-control vocabulary and preserve the calendar's selected date/view.
 Existing shell navigation/FAB remains authoritative; large mobile text gets

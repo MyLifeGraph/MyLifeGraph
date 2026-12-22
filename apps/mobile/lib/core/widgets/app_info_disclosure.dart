@@ -13,9 +13,14 @@ typedef AppInfoHeaderBuilder =
 enum AppInfoDisclosureLayout { standard, compact }
 
 /// Apply only to a heading, never a card containing other controls.
-/// Visible information buttons remain the primary, discoverable access.
+/// When the heading replaces the information button it also handles taps.
 class AppInfoHeading extends StatelessWidget {
-  const AppInfoHeading({required this.child, super.key});
+  const AppInfoHeading({
+    required this.child,
+    this.interactive = false,
+    super.key,
+  });
+  final bool interactive;
 
   final Widget child;
 
@@ -23,6 +28,32 @@ class AppInfoHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final disclosure = context
         .findAncestorStateOfType<_AppInfoDisclosureState>();
+    if (interactive && disclosure != null) {
+      final label =
+          '${disclosure._expanded ? "Hide" : "Show"} information about ${disclosure.widget.topic}';
+      return Semantics(
+        button: true,
+        hint:label,
+        expanded: disclosure._expanded,
+        child: Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            onTap: disclosure._toggle,
+            onLongPress: () => disclosure._showDetails(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: disclosure == null

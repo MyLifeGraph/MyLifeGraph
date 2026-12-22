@@ -94,6 +94,7 @@ class _SparseInsightsHome extends StatelessWidget {
     required this.advancedPane,
     required this.onPaneSelected,
     required this.skillsetCard,
+    required this.watchCard,
     required this.windowSelector,
     required this.isMobile,
     required this.report,
@@ -108,6 +109,7 @@ class _SparseInsightsHome extends StatelessWidget {
   final _AdvancedPane advancedPane;
   final ValueChanged<_AdvancedPane> onPaneSelected;
   final Widget skillsetCard;
+  final Widget? watchCard;
   final Widget windowSelector;
   final bool isMobile;
   final CorrelationReport report;
@@ -167,6 +169,10 @@ class _SparseInsightsHome extends StatelessWidget {
                               skillsetCard
                             else if (advancedPane == _AdvancedPane.past)
                               const PeriodComparisonCard()
+                            else if (advancedPane ==
+                                    _AdvancedPane.topPatterns &&
+                                watchCard != null)
+                              watchCard!
                             else
                               _InsightsPanel(
                                 child: Column(
@@ -348,22 +354,72 @@ class _OverviewObservationContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             observation.title,
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: AppSpacing.xs),
-          for (final bullet in observation.bullets)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: _OverviewMetricLine(
-                text: bullet,
-                isCorrelation: observation.isCorrelation,
-              ),
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '${observation.label}${early || supported ? ' · ${observation.observedDays} observed days' : ''}',
-            style: Theme.of(context).textTheme.bodySmall,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final bullets = observation.bullets;
+              final tiles =
+                  bullets.length == 2 &&
+                  !observation.isCorrelation &&
+                  constraints.maxWidth >= 265 &&
+                  MediaQuery.textScalerOf(context).scale(16) < 21 &&
+                  bullets.every(
+                    (b) => b.endsWith(' median') && b.contains(' · '),
+                  );
+              final metrics = [
+                for (final bullet in bullets)
+                  _OverviewMetricLine(
+                    text: bullet,
+                    isCorrelation: observation.isCorrelation,
+                    tile: tiles,
+                  ),
+              ];
+              if (tiles) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: metrics.first),
+                          const SizedBox(width: 12),
+                          Expanded(child: metrics.last),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        'Median · ${observation.observedDays} observed days',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.visualTokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final metric in metrics)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: metric,
+                    ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    '${observation.label}${early || supported ? ' · ${observation.observedDays} observed days' : ''}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              );
+            },
           ),
+          const SizedBox(height: AppSpacing.sm),
+          const Divider(height: 1),
           ExpansionTile(
             title: const Text('Details'),
             tilePadding: EdgeInsets.zero,
@@ -460,7 +516,12 @@ class _OverviewObservationContent extends StatelessWidget {
 }
 
 class _OverviewMetricLine extends StatelessWidget {
-  const _OverviewMetricLine({required this.text, required this.isCorrelation});
+  const _OverviewMetricLine({
+    required this.text,
+    required this.isCorrelation,
+    required this.tile,
+  });
+  final bool tile;
 
   final String text;
   final bool isCorrelation;
@@ -489,6 +550,36 @@ class _OverviewMetricLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final metricIcon = icon;
     if (metricIcon == null) return Text(text);
+    if (tile) {
+      final theme = Theme.of(context).textTheme;
+      final tokens = context.visualTokens;
+      final divider = text.indexOf(' · ');
+      final label = text.substring(0, divider);
+      final value = text.substring(divider + 3, text.length - ' median'.length);
+      final color = switch (label) {
+        'Energy' => tokens.info,
+        'Mood' => tokens.success,
+        'Sleep duration' => tokens.dataViolet,
+        _ => tokens.brand,
+      };
+      return Semantics(
+        label: text,
+        excludeSemantics: true,
+        child: Column(
+          key: ValueKey('overview-metric-$text'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(metricIcon, color: color, size: 24),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: theme.bodySmall?.copyWith(color: tokens.textSecondary),
+            ),
+            Text(value, style: theme.titleLarge),
+          ],
+        ),
+      );
+    }
     return Row(
       key: ValueKey('overview-metric-$text'),
       crossAxisAlignment: CrossAxisAlignment.start,

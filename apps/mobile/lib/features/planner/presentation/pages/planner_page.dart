@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../composition/projection_refresh_providers.dart';
 import '../../../../composition/today_command_providers.dart';
 import '../../../../core/capabilities/app_surface_capabilities.dart';
+import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/tab_preview.dart';
@@ -125,38 +126,46 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         preview?.clear();
       }
     }
-    final overview = current ??
+    final overview =
+        current ??
         (state.operation == PlannerOperation.loading ? preview?.current : null);
-    final desktop = MediaQuery.sizeOf(context).width >= 1280 &&
+    final desktop =
+        MediaQuery.sizeOf(context).width >= 1280 &&
         MediaQuery.textScalerOf(context).scale(16) < 24;
     final availabilityIncomplete =
         overview != null && _availabilityIsIncomplete(overview);
+    final glassDesktop = desktop && AppLiquidGlass.violetOf(context);
     final addSection = PlannerAddNewSection(
-        showCreationActions: desktop,
-        busy: !state.canMutate,
-        calendarPreference: desktop || _showPlanning ? overview?.preferences : null,
-        availabilityIncomplete: availabilityIncomplete,
-        onTask: _createTask,
-        onHabit: _createHabit,
-        onExam: () => _openPreparationCreation('exam'),
-        onAssignment: () => _openPreparationCreation('assignment'),
-        onCommitment: () => _createCommitment(overview),
-        onReviewSetup: () => context.push('${AppRoutes.onboarding}?edit=1'),
-        onCalendarPreference: overview == null
-            ? null
-            : (value) async {
-                final saved = await controller.updateCalendarPreference(value);
-                if (!mounted) return;
-                if (saved) {
-                  await _afterPlannerMutation();
-                } else {
-                  _showFailure();
-                }
-              },
-      );
+      showCreationActions: desktop && !glassDesktop,
+      busy: !state.canMutate,
+      calendarPreference: desktop || _showPlanning
+          ? overview?.preferences
+          : null,
+      availabilityIncomplete: availabilityIncomplete,
+      onTask: _createTask,
+      onHabit: _createHabit,
+      onExam: () => _openPreparationCreation('exam'),
+      onAssignment: () => _openPreparationCreation('assignment'),
+      onCommitment: () => _createCommitment(overview),
+      onReviewSetup: () => context.push('${AppRoutes.onboarding}?edit=1'),
+      onCalendarPreference: overview == null
+          ? null
+          : (value) async {
+              final saved = await controller.updateCalendarPreference(value);
+              if (!mounted) return;
+              if (saved) {
+                await _afterPlannerMutation();
+              } else {
+                _showFailure();
+              }
+            },
+    );
     ref.listen(plannerAddRequestProvider, (previous, next) async {
-      if (previous == next || _addMenuOpen || !state.canMutate ||
-          overview == null || ModalRoute.of(context)?.isCurrent != true) {
+      if (previous == next ||
+          _addMenuOpen ||
+          !state.canMutate ||
+          overview == null ||
+          ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
       _addMenuOpen = true;
@@ -167,8 +176,12 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       }
     });
     final children = <Widget>[
-      if (desktop || availabilityIncomplete || (_showPlanning && overview != null)) addSection,
-      if (overview != null && state.loadError != null &&
+      if (desktop ||
+          availabilityIncomplete ||
+          (_showPlanning && overview != null))
+        addSection,
+      if (overview != null &&
+          state.loadError != null &&
           state.projectionStatus != PlannerProjectionStatus.staleAfterMutation)
         PlannerLoadError(onRetry: controller.load),
     ];
@@ -190,8 +203,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                     Text(
                       'Change saved. Planner could not reload.',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     const Text(
@@ -305,12 +318,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         actions: [
           AppHeaderActions(
             pageActions: [
-              if (MediaQuery.sizeOf(context).width >= 600) IconButton(
-                tooltip: 'Reload Planner',
-                onPressed:
-                    state.isBusy ? null : () => _reloadPlannerFromHeader(state),
-                icon: const Icon(AppIcons.refresh),
-              ),
+              if (MediaQuery.sizeOf(context).width >= 600)
+                IconButton(
+                  tooltip: 'Reload Planner',
+                  onPressed: state.isBusy
+                      ? null
+                      : () => _reloadPlannerFromHeader(state),
+                  icon: const Icon(AppIcons.refresh),
+                ),
             ],
           ),
         ],
@@ -336,7 +351,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         days: overview.days,
         timezone: overview.timezone,
         onItemTap: (item) => _openDayItem(item, overview),
-        onAdd: state.canMutate ? () => addSection.openCreationMenu(context) : null,
+        onAdd: state.canMutate
+            ? () => addSection.openCreationMenu(context)
+            : null,
         showAddButton: !desktop,
         enabled: state.canMutate,
       ),
@@ -394,8 +411,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         child is PlannerHabitsSection ||
         child is PlannerUnscheduledTasksSection ||
         child is PlannerHistorySection ||
-        (!desktop && (child is PlannerPendingPreviewsSection ||
-            child is PlannerExamWeekOutlookSection));
+        (!desktop &&
+            (child is PlannerPendingPreviewsSection ||
+                child is PlannerExamWeekOutlookSection));
     final visible = children
         .where(
           (child) => child == agenda
@@ -422,13 +440,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       actions: [
         AppHeaderActions(
           pageActions: [
-            if (MediaQuery.sizeOf(context).width >= 600) IconButton(
-              tooltip: 'Reload Planner',
-              onPressed: state.isBusy
-                  ? null
-                  : () => _reloadPlannerFromHeader(state),
-              icon: const Icon(AppIcons.refresh),
-            ),
+            if (MediaQuery.sizeOf(context).width >= 600)
+              IconButton(
+                tooltip: 'Reload Planner',
+                onPressed: state.isBusy
+                    ? null
+                    : () => _reloadPlannerFromHeader(state),
+                icon: const Icon(AppIcons.refresh),
+              ),
             IconButton(
               key: const ValueKey('planner-import-calendar'),
               tooltip: 'Import calendar (.ics)',
@@ -438,75 +457,116 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
           ],
         ),
       ],
-      children: desktop ? [
-        LayoutBuilder(builder: (context, constraints) => Row(
-          key: const ValueKey('planner-desktop-columns'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: stack([
-              agenda,
-              ...children.where((child) => !isSummary(child) && child != agenda),
-            ])),
-            const SizedBox(width: AppSpacing.lg),
-            SizedBox(
-              width: (constraints.maxWidth * .29).clamp(280.0, 360.0),
-              child: stack(children.where(isSummary).toList()),
-            ),
-          ],
-        )),
-      ] : [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: SegmentedButton<bool>(
-          expandedInsets: EdgeInsets.zero,
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-            side: BorderSide.none,
-            padding: const EdgeInsets.all(AppSpacing.sm),
-          ),
-          segments: [
-            const ButtonSegment(
-              value: false,
-              icon: Icon(AppIcons.calendarViewWeekOutlined),
-              label: Text('This week'),
-            ),
-            ButtonSegment(
-              value: true,
-              icon: Badge(
-                isLabelVisible:
-                    overview.needsAttention.isNotEmpty ||
-                    pendingPlans.isNotEmpty,
-                child: const Icon(AppIcons.tuneOutlined),
+      children: desktop
+          ? [
+              LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  key: const ValueKey('planner-desktop-columns'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: stack([
+                        agenda,
+                        ...children.where(
+                          (child) =>
+                              !isSummary(child) &&
+                              child != agenda &&
+                              !(glassDesktop && child == addSection),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    SizedBox(
+                      width: glassDesktop
+                          ? (constraints.maxWidth * .40).clamp(345.0, 480.0)
+                          : (constraints.maxWidth * .29).clamp(280.0, 360.0),
+                      child: stack([
+                        if (glassDesktop) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Planning',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineSmall,
+                                ),
+                              ),
+                              addSection.buildCreationButton(context),
+                            ],
+                          ),
+                          addSection,
+                        ],
+                        ...children.where(isSummary),
+                      ]),
+                    ),
+                  ],
+                ),
               ),
-              label: const Text('Planning'),
-            ),
-          ],
-          selected: {_showPlanning},
-          onSelectionChanged: (values) =>
-              setState(() => _showPlanning = values.single),
-            ),
-          ),
-        ),
-        if (_showPlanning)
-          if (MediaQuery.sizeOf(context).width < 600)
-            SizedBox(width: double.infinity,
-              child: addSection.buildCreationButton(context))
-          else
-            Align(alignment: Alignment.centerRight,
-              child: addSection.buildCreationButton(context)),
-        ...visible,
-        if (MediaQuery.sizeOf(context).width < 1100 &&
-            MediaQuery.textScalerOf(context).scale(16) >= 24)
-          SizedBox(height: MediaQuery.textScalerOf(context).scale(72)),
-      ],
+            ]
+          : [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: AppLiquidGlass.binaryPicker(
+                    context,
+                    SegmentedButton<bool>(
+                      expandedInsets: EdgeInsets.zero,
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        side: BorderSide.none,
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                      ),
+                      segments: [
+                        const ButtonSegment(
+                          value: false,
+                          icon: Icon(AppIcons.calendarViewWeekOutlined),
+                          label: Text('This week'),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          icon: Badge(
+                            isLabelVisible:
+                                overview.needsAttention.isNotEmpty ||
+                                pendingPlans.isNotEmpty,
+                            child: const Icon(AppIcons.tuneOutlined),
+                          ),
+                          label: const Text('Planning'),
+                        ),
+                      ],
+                      selected: {_showPlanning},
+                      onSelectionChanged: (values) =>
+                          setState(() => _showPlanning = values.single),
+                    ),
+                  ),
+                ),
+              ),
+              if (_showPlanning)
+                if (MediaQuery.sizeOf(context).width < 600)
+                  SizedBox(
+                    width: double.infinity,
+                    child: addSection.buildCreationButton(context),
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: addSection.buildCreationButton(context),
+                  ),
+              ...visible,
+              if (MediaQuery.sizeOf(context).width < 1100 &&
+                  MediaQuery.textScalerOf(context).scale(16) >= 24)
+                SizedBox(height: MediaQuery.textScalerOf(context).scale(72)),
+            ],
     );
     return TabReadGuard(previewing: current == null, child: page);
   }
 
   Future<void> _reloadPlannerFromHeader(PlannerState state) async {
-    if (ref.read(plannerControllerProvider).isBusy || _updatingTaskIds.isNotEmpty) return;
+    if (ref.read(plannerControllerProvider).isBusy ||
+        _updatingTaskIds.isNotEmpty) {
+      return;
+    }
     ref.invalidate(examWeekOutlookProvider);
     ref.invalidate(examPlanHealthProvider);
     final controller = ref.read(plannerControllerProvider.notifier);
@@ -535,8 +595,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   Future<void> _finishUnscheduledTask(
     PlannerUnscheduledTask task, {
     required bool remove,
-  }) =>
-      _finishTask(task.id, task.title, remove: remove);
+  }) => _finishTask(task.id, task.title, remove: remove);
 
   Future<void> _finishTask(
     String taskId,
@@ -714,8 +773,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       retainedOwner: definitionReadOnly
           ? _RetainedDraftOwner.setupTarget
           : draft.targetId == null
-              ? _RetainedDraftOwner.newHabit
-              : _RetainedDraftOwner.habitTarget,
+          ? _RetainedDraftOwner.newHabit
+          : _RetainedDraftOwner.habitTarget,
       retainedKey: draft.targetId,
     );
     if (!mounted || plan == null) {
@@ -953,8 +1012,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     );
     if (!_deepJsonEquals(expected, body)) return false;
     return switch (attempt.draft) {
-      final PlannerTaskDraft task => _sameTaskDraft(task, revision?.targetTaskDraft),
-      final PlannerHabitDraft habit => _sameHabitDraft(habit, revision?.targetHabitDraft),
+      final PlannerTaskDraft task => _sameTaskDraft(
+        task,
+        revision?.targetTaskDraft,
+      ),
+      final PlannerHabitDraft habit => _sameHabitDraft(
+        habit,
+        revision?.targetHabitDraft,
+      ),
     };
   }
 
@@ -1000,7 +1065,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         _continuedWithoutAvailability) {
       return true;
     }
-    final accepted = await showDialog<bool>(
+    final accepted =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             key: const ValueKey('planner-availability-review-dialog'),
@@ -1039,7 +1105,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         _pendingPreviewNeedsReplacement(plan, overview)) {
       return _replacePendingPreview(plan, overview);
     }
-    final accepted = await showDialog<bool>(
+    final accepted =
+        await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (_) => PlannerPlanPreviewDialog(plan: plan),
@@ -1050,8 +1117,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       ref.read(plannerControllerProvider.notifier).clearPreview();
       return false;
     }
-    final saved =
-        await ref.read(plannerControllerProvider.notifier).confirm(plan);
+    final saved = await ref
+        .read(plannerControllerProvider.notifier)
+        .confirm(plan);
     if (mounted) {
       if (saved) {
         _completePreviewConfirmation(
@@ -1099,7 +1167,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final pending = stalePlan.pendingRevision;
     if (pending == null) return false;
     final isCreate = pending.targetOperation == 'create';
-    final replace = await showDialog<bool>(
+    final replace =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Create a new preview?'),
@@ -1132,8 +1201,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       final current = isCreate
           ? _localTaskDraft(pending.targetTaskDraft)
           : savedTask == null
-              ? null
-              : _taskDraftFromSummary(savedTask);
+          ? null
+          : _taskDraftFromSummary(savedTask);
       if (current == null) {
         _showMessage(
           'Current Task details are unavailable. Reload Planner before creating a new preview.',
@@ -1174,13 +1243,13 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       final item = isCreate
           ? null
           : overview.habits
-              .where((value) => value.id == stalePlan.targetId)
-              .firstOrNull;
+                .where((value) => value.id == stalePlan.targetId)
+                .firstOrNull;
       final current = isCreate
           ? pending.targetHabitDraft
           : item == null
-              ? null
-              : _habitDraftFromSummary(item);
+          ? null
+          : _habitDraftFromSummary(item);
       if (current == null) {
         _showMessage(
           'Current Habit details are unavailable. Reload Planner before creating a new preview.',
@@ -1217,8 +1286,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       final sourceKey = _previewDraftKey(stalePlan);
       replacement = await _submitProposal(
         draft,
-        retainedOwner:
-            definitionReadOnly ? _RetainedDraftOwner.setupTarget : null,
+        retainedOwner: definitionReadOnly
+            ? _RetainedDraftOwner.setupTarget
+            : null,
         retainedKey: definitionReadOnly ? draft.targetId : null,
         sourceReplacementKey: sourceKey,
       );
@@ -1244,15 +1314,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final retained = _retainedTaskReplacementDrafts[key];
     if (retained == null) return current;
     final isCreate = stalePlan.pendingRevision?.targetOperation == 'create';
-    final valid = retained.sourceTargetId == stalePlan.targetId &&
+    final valid =
+        retained.sourceTargetId == stalePlan.targetId &&
         (isCreate
             ? retained.draft.targetId == null &&
-                retained.draft.expectedUpdatedAt == null
+                  retained.draft.expectedUpdatedAt == null
             : retained.draft.targetId == current.targetId &&
-                _sameVersion(
-                  retained.draft.expectedUpdatedAt,
-                  current.expectedUpdatedAt,
-                ));
+                  _sameVersion(
+                    retained.draft.expectedUpdatedAt,
+                    current.expectedUpdatedAt,
+                  ));
     if (!valid) {
       _retainedTaskReplacementDrafts.remove(key);
       return current;
@@ -1269,15 +1340,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final retained = _retainedHabitReplacementDrafts[key];
     if (retained == null) return current;
     final isCreate = stalePlan.pendingRevision?.targetOperation == 'create';
-    final valid = retained.sourceTargetId == stalePlan.targetId &&
+    final valid =
+        retained.sourceTargetId == stalePlan.targetId &&
         (isCreate
             ? retained.draft.targetId == null &&
-                retained.draft.expectedUpdatedAt == null
+                  retained.draft.expectedUpdatedAt == null
             : retained.draft.targetId == current.targetId &&
-                _sameVersion(
-                  retained.draft.expectedUpdatedAt,
-                  current.expectedUpdatedAt,
-                ));
+                  _sameVersion(
+                    retained.draft.expectedUpdatedAt,
+                    current.expectedUpdatedAt,
+                  ));
     if (!valid) {
       _retainedHabitReplacementDrafts.remove(key);
       return current;
@@ -1303,7 +1375,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final retained = targetId == null
         ? null
         : _retainedSetupHabitDrafts[targetId] ??
-            (pending?.targetId == targetId ? pending : null);
+              (pending?.targetId == targetId ? pending : null);
     if (retained == null) return current;
     return PlannerHabitDraft(
       title: current.title,
@@ -1392,7 +1464,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     if (!mounted || draft == null) return;
     _retainedCommitmentDraft = draft;
     final conflicts = _overlappingTitles(draft, overview);
-    final accepted = await showDialog<bool>(
+    final accepted =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Save fixed commitment?'),
@@ -1715,9 +1788,11 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
             ?.habits
             .where((item) => item.id == plan.targetId)
             .firstOrNull;
-        context.push(habit?.ownership == 'setup'
-            ? '${AppRoutes.onboarding}?edit=1'
-            : AppRoutes.habitManagement);
+        context.push(
+          habit?.ownership == 'setup'
+              ? '${AppRoutes.onboarding}?edit=1'
+              : AppRoutes.habitManagement,
+        );
       }
       return false;
     }
@@ -1726,7 +1801,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         action != 'release') {
       return action == 'start' && ref.read(plannerControllerProvider).canMutate;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed =
+        await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('Cancel future reservations?'),
@@ -1747,8 +1823,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         ) ??
         false;
     if (!mounted || !confirmed) return false;
-    final saved =
-        await ref.read(plannerControllerProvider.notifier).cancelPlan(plan);
+    final saved = await ref
+        .read(plannerControllerProvider.notifier)
+        .cancelPlan(plan);
     if (mounted) {
       if (saved) {
         await _afterPlannerMutation();
@@ -1810,14 +1887,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       state.requiresExactRetry
           ? 'The result is unknown. Retry the exact change or reload before doing anything else.'
           : state.reloadSuggested
-              ? 'Planner changed. Reload and create a new preview.'
-              : 'Planner could not save that change. Your entered values are retained.',
+          ? 'Planner changed. Reload and create a new preview.'
+          : 'Planner could not save that change. Your entered values are retained.',
     );
   }
 
   Future<void> _afterPlannerMutation() {
     final localDate = ref.read(plannerControllerProvider).overview?.localDate;
-    return ref.read(projectionRefreshCoordinatorProvider).plannerChanged(
+    return ref
+        .read(projectionRefreshCoordinatorProvider)
+        .plannerChanged(
           targetDate: localDate == null ? null : localDateKey(localDate),
         );
   }
@@ -1892,7 +1971,7 @@ bool _availabilityIsIncomplete(PlannerOverview overview) {
   });
   final hasConsentedCalendarBusyTime =
       overview.preferences.useCalendarBusyTime &&
-          overview.preferences.calendarAvailable;
+      overview.preferences.calendarAvailable;
   return !hasVisibleSetupCommitment &&
       !hasCurrentManualCommitment &&
       !hasConsentedCalendarBusyTime;
@@ -1936,19 +2015,21 @@ bool _weeklyCommitmentOverlaps(
   final startClock = draft.localStartsAt!.split(':');
   final endClock = draft.localEndsAt!.split(':');
   final lastDay = DateTime(ends.year, ends.month, ends.day);
-  for (var day = DateTime(starts.year, starts.month, starts.day);
-      !day.isAfter(lastDay);
-      day = DateTime(day.year, day.month, day.day + 1)) {
+  for (
+    var day = DateTime(starts.year, starts.month, starts.day);
+    !day.isAfter(lastDay);
+    day = DateTime(day.year, day.month, day.day + 1)
+  ) {
     if (day.weekday != draft.weekday) continue;
     try {
       DateTime boundary(List<String> clock) => profileDateTimeFromComponents(
-            year: day.year,
-            month: day.month,
-            day: day.day,
-            hour: int.parse(clock[0]),
-            minute: int.parse(clock[1]),
-            timezoneName: timezone,
-          );
+        year: day.year,
+        month: day.month,
+        day: day.day,
+        hour: int.parse(clock[0]),
+        minute: int.parse(clock[1]),
+        timezoneName: timezone,
+      );
       if (boundary(startClock).isBefore(ends) &&
           boundary(endClock).isAfter(starts)) {
         return true;
