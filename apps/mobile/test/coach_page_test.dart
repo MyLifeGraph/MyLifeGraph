@@ -472,9 +472,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(details);
     await tester.pumpAndSettle();
-    expect(find.text('Snapshot source coverage'),findsOneWidget);
+    expect(find.text('Snapshot source coverage'), findsOneWidget);
+    await tester.ensureVisible(details);
+    await tester.pumpAndSettle();
     await tester.tap(details);
     await tester.pumpAndSettle();
+    expect(find.text('Snapshot source coverage'), findsNothing);
     for (final text in ['Intro', '25 min', 'Read', '5 min', 'Rest', 'Keep this detail.']) {
       expect(find.text(text), findsOneWidget);
     }

@@ -78,29 +78,29 @@ test('@auth-capture-today signs in, persists Evening, and renders Today', async 
   await expect(
     page.getByText(agendaInformation, { exact: true }),
   ).toHaveCount(0);
-  const showAgendaInformation = page.getByRole('button', {
-    name: "Show information about Today's schedule",
+  // The default Liquid Glass theme makes the heading itself the help button.
+  // Icon variants still have their exact 44px geometry covered by widget tests.
+  const agendaHeading = page.getByRole('button', {
+    name: "Today's schedule",
     exact: true,
   });
-  const closedHitTargetBounds = await showAgendaInformation.boundingBox();
+  await expect(agendaHeading).toHaveAttribute('aria-expanded', 'false');
+  const closedHitTargetBounds = await agendaHeading.boundingBox();
   expect(closedHitTargetBounds).not.toBeNull();
-  expect(closedHitTargetBounds.width).toBe(44);
-  expect(closedHitTargetBounds.height).toBe(44);
-  // Flutter exposes the real semantics target to the browser; the centered
-  // 24px visual frame remains covered by the exact widget geometry test.
-  await showAgendaInformation.click({
+  expect(closedHitTargetBounds.width).toBeGreaterThan(44);
+  expect(closedHitTargetBounds.height).toBeGreaterThanOrEqual(44);
+  await agendaHeading.click({
     position: { x: 2, y: closedHitTargetBounds.height / 2 },
   });
   await expectFlutterText(page, agendaInformation);
-  const hideAgendaInformation = page.getByRole('button', {
-    name: "Hide information about Today's schedule",
-    exact: true,
-  });
-  await expect(hideAgendaInformation).toBeVisible();
-  const openHitTargetBounds = await hideAgendaInformation.boundingBox();
+  await expect(agendaHeading).toHaveAttribute('aria-expanded', 'true');
+  const openHitTargetBounds = await agendaHeading.boundingBox();
   expect(openHitTargetBounds).not.toBeNull();
-  expect(openHitTargetBounds.width).toBe(44);
-  expect(openHitTargetBounds.height).toBe(44);
+  expect(openHitTargetBounds.width).toBe(closedHitTargetBounds.width);
+  expect(openHitTargetBounds.height).toBe(closedHitTargetBounds.height);
+  await agendaHeading.click();
+  await expect(agendaHeading).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText(agendaInformation, { exact: true })).toHaveCount(0);
   await expectFlutterText(page, "Today's progress");
   await expectFlutterText(page, 'Mood: 7/10');
   await expectFlutterText(page, 'Energy: 6/10');

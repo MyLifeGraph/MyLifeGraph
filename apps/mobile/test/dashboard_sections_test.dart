@@ -517,6 +517,32 @@ void main() {
       expect(tester.getSize(find.textContaining('48 hours')).width, greaterThan(200));
       await tester.tap(find.byTooltip('Hide information about Check-in streak'));
       await tester.pumpAndSettle();
+      final schedule = find.text("Today's schedule");
+      await tester.ensureVisible(schedule);
+      await tester.pumpAndSettle();
+      final toggle = find.byTooltip("Show information about Today's schedule");
+      final bounds = tester.getRect(toggle);
+      expect(bounds.width, greaterThan(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
+      expect(
+        tester.getSemantics(schedule),
+        isSemantics(
+          isFocusable: true,
+          hasLongPressAction: true,
+          label: "Today's schedule",
+          hint: "Show information about Today's schedule",
+          isButton: true,
+          hasTapAction: true,
+          hasExpandedState: true,
+          isExpanded: false,
+        ),
+      );
+      await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's scheduled time blocks, in order."), findsOneWidget);
+      await tester.tap(find.byTooltip("Hide information about Today's schedule"));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's scheduled time blocks, in order."), findsNothing);
       await tester.tap(find.textContaining('Morning'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
