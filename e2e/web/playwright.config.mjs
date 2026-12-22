@@ -22,6 +22,13 @@ if (journey !== '' && !knownJourneys.has(journey)) {
   throw new Error(`Unknown E2E_JOURNEY: ${journey}`);
 }
 
+// Two isolated CI databases. Never shard a local, smoke or focused run.
+const ciShard = process.env.E2E_CI_SHARD;
+if (ciShard !== undefined && (process.env.GITHUB_ACTIONS !== 'true' ||
+    suite !== 'full' || journey || !['1', '2'].includes(ciShard))) {
+  throw new Error('Invalid full browser CI shard');
+}
+
 const artifactDir = path.resolve(
   process.env.E2E_ARTIFACT_DIR ?? '.tools/e2e/playwright',
 );
@@ -31,6 +38,7 @@ export default defineConfig({
   outputDir: path.join(artifactDir, 'playwright'),
   fullyParallel: false,
   workers: 1,
+  shard: ciShard ? {current: Number(ciShard), total: 2} : undefined,
   retries: 0,
   timeout: 30 * 60 * 1000,
   globalTimeout: 45 * 60 * 1000,

@@ -363,7 +363,9 @@ for separate preparation and promotion.
 Independent recovery, client, migration and host-maintenance gates still apply.
 
 The authorized `npm run release:ship` phases are documented in
-`docs/vps-pilot-release-plan.md` under Release identity. Only release tags
+`docs/vps-pilot-release-plan.md` under Release identity. For guide-only PRs
+use `docs` in place of the tag for `pr` and `merge` and stop after the protected
+merge. No APK, Main dispatch or publication is needed. Only release tags
 automatically build signed APKs. Main test APKs are manual. The seven required
 checks stay in force. Main may verify identical PR test evidence per
 `docs/verification.md`. This does not replace live checks or authorize hosting.

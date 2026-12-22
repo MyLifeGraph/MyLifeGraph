@@ -12,7 +12,7 @@ const escalationCategories = new Set([
 
 export function classifyPath(path) {
   if (
-    /^(?:README\.md|AGENTS\.md|docs\/|.*\.md$)/.test(path) ||
+    /^(?:README\.md$|AGENTS\.md$|docs\/|.*\.md$)/.test(path) ||
     /^scripts\/check_(?:docs_consistency|frontend_visual_contract)(?:\.test)?\.mjs$/.test(
       path,
     )
@@ -134,6 +134,26 @@ function selectLocalCommands(entries, stacks) {
   return ['verify:docs', 'verify:visual'];
 }
 
+// Keep bundled Markdown (e.g. assets/theme/README.md) and runtime inputs out.
+export function guidesOnly(paths) {
+  return paths.length > 0 && paths.every(path =>
+    !path.split('/').includes('..') &&
+    /^(?:README|AGENTS|docs\/[A-Za-z0-9_./-]+|(?:apps\/(?:mobile|website)|services\/(?:ai_service|speech_service)|deploy\/(?:vps|backup))\/README)\.md$/.test(path),
+  );
+}
+
+// Only non-sensitive Dart views can defer native checks to the protected Main run.
+export function mobileGates(result) {
+  const paths = result.paths.map(entry => entry.path);
+  if (guidesOnly(paths)) return {mobile: false, android: false};
+  const viewsOnly = result.classification === 'flutter' && paths.every(path =>
+    guidesOnly([path]) ||
+    /^apps\/mobile\/test\/(?:dashboard|planner|insights|weekly_review|tasks)_[a-z0-9_]+_test\.dart$/.test(path) ||
+    /^apps\/mobile\/lib\/features\/(?:dashboard|planner|insights|weekly_review|tasks)\/presentation\/[a-z0-9_/]+\.dart$/.test(path),
+  );
+  return {mobile: true, android: !viewsOnly};
+}
+
 export function selectCiGates(result) {
   const categories = new Set(result.categories);
   const stacks = new Set(result.stacks);
@@ -193,11 +213,9 @@ function main() {
     }
   } else {
     const gates = selectCiGates(result);
-    // Only skip mobile suites for a non-empty, strictly Markdown-only PR.
-    const docsOnly = result.paths.length > 0 && result.paths.every(
-      ({path}) => /^(?:README|AGENTS|docs\/[A-Za-z0-9_./-]+)\.md$/.test(path),
-    );
-    console.log(`mobile=${!docsOnly}`);
+    const {mobile, android} = mobileGates(result);
+    console.log(`mobile=${mobile}`);
+    console.log(`android=${android}`);
     console.log(`web=${gates.web}`);
     console.log(`db=${gates.db}`);
     console.log(`full_e2e=${gates.fullE2e}`);

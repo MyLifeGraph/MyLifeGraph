@@ -9,7 +9,7 @@ const get = path => JSON.parse(execFileSync('gh', ['api', 'repos/' + repo + '/' 
 // Only a recent same-repo PR run on this merge's second parent can supply evidence.
 // The checked-out PR merge tree (not just the PR head SHA) must also match Main.
 export function evidence({sha, base, head, tree}, api = get, now = Date.now()) {
-  const full = {mobile:true, reuse_browser:false};
+  const full = {mobile:true, android:true, reuse_browser:false};
   if (!head || ![sha,base,head,tree].every(x => /^[0-9a-f]{40}$/.test(x))) return full;
   const pr = api('commits/' + sha + '/pulls').find(p =>
     p.merged_at && p.merge_commit_sha === sha && p.base.ref === 'main' &&
@@ -26,15 +26,16 @@ export function evidence({sha, base, head, tree}, api = get, now = Date.now()) {
   const ok = name => jobs.find(j => j.name === name && j.conclusion === 'success');
   if (!ok('Classify changed paths')?.steps.some(s => s.name === 'Checked tree ' + tree &&
       s.conclusion === 'success') || !ok('Docs and visual contracts')) return full;
-  const mobile = ['Flutter and Android verification','flutter-tests (0)','flutter-tests (1)','android']
-    .every(ok);
-  const browser = ok('Full browser E2E') && ok('Browser regression');
+  const verified = ok('Flutter and Android verification');
+  const flutter = verified && [0,1,2,3,'analyze'].every(i => ok(`flutter-tests (${i})`));
+  const android = verified && ok('android');
+  const browser = ok('Full browser E2E') && [1,2].every(i => ok(`Browser regression (${i})`));
   console.error('Verified PR #' + pr.number + ' run ' + run.id + ' tree ' + tree);
-  return {mobile:!mobile, reuse_browser:Boolean(browser)};
+  return {mobile:!flutter, android:!android, reuse_browser:Boolean(browser)};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let result = {mobile:true, reuse_browser:false};
+  let result = {mobile:true, android:true, reuse_browser:false};
   try {
     const [sha,base,head,extra] = git('rev-list','--parents','-1','HEAD').split(' ');
     if (!extra && process.env.GITHUB_REPOSITORY === repo && process.env.GITHUB_SHA === sha &&

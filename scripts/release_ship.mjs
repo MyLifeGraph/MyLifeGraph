@@ -4,6 +4,7 @@ import {mkdtempSync, mkdirSync} from 'node:fs';
 import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readBundle, REPOSITORY} from './local_release_retention.mjs';
+import {guidesOnly} from './verify_affected.mjs';
 import {finalizePublished} from './finalize_published_release.mjs';
 
 const run = (bin, ...args) => execFileSync(bin, args, {encoding:'utf8', windowsHide:true}).trim();
@@ -19,9 +20,16 @@ export function validateMerge(pr, main, head) {
     'Only the reviewed PR at the protected Main tip is eligible');
 }
 
+function docDiff(base, head) {
+  const paths = execFileSync('git', ['--no-replace-objects','diff','--no-renames',
+    '--name-only','-z',base,head], {encoding:'utf8', windowsHide:true}).split('\0');
+  return paths.pop() === '' && guidesOnly(paths);
+}
+
 export async function ship([phase, tag, ref, arg, ...rest]) {
-  check(/^v0\.1\.0-pilot\.1-rc\.[1-9]\d*$/.test(tag) && !rest.length,
-    'Usage: release:ship -- pr TAG TITLE | merge TAG PR | publish TAG PR CLEAN_OUTPUT_DIR');
+  const docs = tag === 'docs' && ['pr','merge'].includes(phase);
+  check((docs || /^v0\.1\.0-pilot\.1-rc\.[1-9]\d*$/.test(tag)) && !rest.length,
+    'Usage: release:ship -- pr TAG|docs TITLE | merge TAG|docs PR | publish TAG PR CLEAN_OUTPUT_DIR');
   check(git('remote','get-url','origin') === 'https://github.com/' + REPOSITORY + '.git' &&
     !git('status','--porcelain'), 'Use clean MyLifeGraph HTTPS checkout');
   const head = git('rev-parse','HEAD');
@@ -34,12 +42,14 @@ export async function ship([phase, tag, ref, arg, ...rest]) {
   };
   if (phase === 'pr') {
     check(ref && !arg, 'Supply a PR title');
-    git('merge-base','--is-ancestor',tip(),head);
-    git('diff','--check','origin/main...HEAD');
+    const base = tip();
+    git('merge-base','--is-ancestor',base,head);
+    if (docs) check(docDiff(base,head), 'Expected only documentation changes');
+    git('diff','--check',base,head);
     git('push','origin','HEAD:refs/heads/' + branch);
     const existing = JSON.parse(gh('pr','list','--base','main','--head',branch,'--json','url'));
     console.log(existing[0]?.url ?? gh('pr','create','--draft','--base','main','--head',branch,
-      '--title',ref,'--body','Candidate for ' + tag + '. Verify required checks before promotion.'));
+      '--title',ref,'--body',docs ? 'Documentation only.' : 'Candidate for ' + tag + '. Verify required checks before promotion.'));
     return;
   }
   check(['merge','publish'].includes(phase) && /^[1-9]\d*$/.test(ref), 'Expected phase and PR number');
@@ -48,10 +58,14 @@ export async function ship([phase, tag, ref, arg, ...rest]) {
   check(pr.head.repo.full_name === REPOSITORY && pr.head.sha === head &&
     pr.head.ref === branch && pr.base.ref === 'main', 'PR drift');
   if (phase === 'merge' && !pr.merged) {
-    check(!git('ls-remote','origin','refs/tags/' + tag), 'Tag already exists');
-    git('merge-base','--is-ancestor',tip(),head);
+    const base = tip();
+    git('merge-base','--is-ancestor',base,head);
+    const guides = docDiff(base,head);
+    if (docs) check(guides, 'Expected only documentation changes');
+    if (!guides) check(!git('ls-remote','origin','refs/tags/' + tag), 'Tag already exists');
     gh('pr','checks',ref,'--required');
     if (pr.draft) gh('pr','ready',ref);
+    check(tip() === base, 'Main moved before merge');
     gh('pr','merge',ref,'--merge','--match-head-commit',head);
     pr = pull();
   }
@@ -60,6 +74,11 @@ export async function ship([phase, tag, ref, arg, ...rest]) {
   git('fetch','origin','main');
   check(git('rev-parse','origin/main') === main && git('rev-parse', main + '^2') === head &&
     git('rev-parse',main + '^{tree}') === git('rev-parse',head + '^{tree}'), 'Merge tree drift');
+  if (phase === 'merge' && docDiff(main + '^1',main)) {
+    console.log('Documentation merged on protected Main',main,'(no dispatch or tag)');
+    return;
+  }
+  check(!docs, 'Expected only documentation changes');
   const remoteTag = () => git('ls-remote','origin','refs/tags/' + tag, 'refs/tags/' + tag + '^{}');
   const runs = (workflow, event) => api('actions/workflows/' + workflow +
     '/runs?head_sha=' + main + '&event=' + event + '&per_page=30').workflow_runs;

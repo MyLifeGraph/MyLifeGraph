@@ -49,7 +49,7 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: signed-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.java.outputs.version }}-sdk36-build36.0.0-flutter3.44.0-${{ hashFiles('apps/mobile/android/**', 'apps/mobile/pubspec.*', '.github/workflows/*apk.yml') }}
+          key: signed-android-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.java.outputs.version }}-sdk36-build36.0.0-flutter3.44.0-${{ hashFiles('apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/**', 'apps/mobile/android/gradlew*', 'apps/mobile/pubspec.*') }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
@@ -129,6 +129,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           test -n "$FIREBASE_ANDROID_CONFIG_BASE64"
+          # Parallel projects only on this disposable runner. No build-output cache.
+          export GRADLE_OPTS="-Dorg.gradle.parallel=true"
           flutter build apk --release --no-pub \
             --build-name='${{ steps.identity.outputs.build_name }}' \
             --build-number='${{ steps.identity.outputs.build_number }}' \

@@ -14,18 +14,19 @@ function fixture() {
     head_branch:'feature',event:'pull_request',status:'completed',conclusion:'success',
     path:'.github/workflows/ci.yml'};
   const jobs = ['Classify changed paths','Docs and visual contracts','Flutter and Android verification',
-    'flutter-tests (0)','flutter-tests (1)','android','Full browser E2E','Browser regression']
+    'flutter-tests (0)','flutter-tests (1)','android','Full browser E2E',
+    'Browser regression (1)','Browser regression (2)','flutter-tests (2)','flutter-tests (3)','flutter-tests (analyze)']
     .map(name => ({name,conclusion:'success'}));
   jobs[0].steps = [{name:'Checked tree ' + tree,conclusion:'success'}];
   const api = path => path.startsWith('commits/') ? [pr] : path.includes('/runs?')
-    ? {workflow_runs:[run]} : {jobs,total_count:8};
+    ? {workflow_runs:[run]} : {jobs,total_count:12};
   return {pr,run,jobs,read:() => evidence({sha,head,base,tree},api,now)};
 }
 test('only identical merged and fully verified PR suites are eligible', () => {
   const {pr,read} = fixture();
   validateMerge(pr,sha,head);
   assert.throws(() => validateMerge(pr,base,head));
-  assert.deepEqual(read(), {mobile:false,reuse_browser:true});
+  assert.deepEqual(read(), {mobile:false,android:false,reuse_browser:true});
   for (const change of [
     f=>f.pr.merge_commit_sha=base, f=>f.pr.merged_at=null, f=>f.run.head_sha=base,
     f=>f.run.head_repository={full_name:'fork'}, f=>f.run.conclusion='failure',
@@ -34,16 +35,26 @@ test('only identical merged and fully verified PR suites are eligible', () => {
     f=>f.jobs[1].conclusion='failure', f=>f.jobs[4].name='flutter-tests (0)',
   ]) {
     const f=fixture(); change(f);
-    assert.deepEqual(f.read(), {mobile:true,reuse_browser:false});
+    assert.deepEqual(f.read(), {mobile:true,android:true,reuse_browser:false});
   }
 });
 test('skipped or missing workers cannot be reused', () => {
   const {jobs,read}=fixture();
-  jobs[4].conclusion='skipped';
-  assert.deepEqual(read(),{mobile:true,reuse_browser:true});
-  jobs[4].conclusion='success';
-  jobs[7].conclusion='skipped';
-  assert.deepEqual(read(),{mobile:false,reuse_browser:false});
+  for (const job of jobs.filter(j => j.name.startsWith('flutter-tests ('))) {
+    job.conclusion='skipped';
+    assert.deepEqual(read(),{mobile:true,android:false,reuse_browser:true});
+    job.conclusion='success';
+  }
+  jobs[5].conclusion='skipped';
+  assert.deepEqual(read(),{mobile:false,android:true,reuse_browser:true});
+  jobs[5].conclusion='success';
+  for (const index of [6,7,8]) {
+    jobs[index].conclusion='skipped';
+    assert.deepEqual(read(),{mobile:false,android:false,reuse_browser:false});
+    jobs[index].conclusion='success';
+  }
+  jobs[2].conclusion='skipped';
+  assert.deepEqual(read(),{mobile:true,android:true,reuse_browser:true});
 });
 test('only narrow Markdown changes skip mobile CI', () => {
   for (const [input,expected] of [['',true],['docs/foo.md',false],['README.md',false],

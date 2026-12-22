@@ -7428,6 +7428,9 @@ Resolved Java, OS/architecture, Android SDK/build-tools, Flutter version, Gradle
 configuration and Pub locks identify Android download caches. Pub caches include
 only hosted packages and their hashes; lock-enforced resolution still runs.
 Python installs remain hash-enforced and npm still uses `npm ci`.
+Only Main saves verification Gradle downloads after tests and lint. PRs
+restore them read-only. CI builds the debug Web bundle on its disposable
+runner without uploading a per-commit cache. Local Web reuse is unchanged.
 
 `scripts/web_build_cache.mjs` optionally reuses the debug verification bundle
 only. Its exact key binds the current commit, tracked/non-ignored mobile inputs,
@@ -7466,14 +7469,18 @@ hosted workflow:
 
 - `docs-visual` always runs the shared source gate, including documentation,
   visual, shell-safety, deployment, and source contract tests;
-- Android and two Flutter shards run concurrently, with one required aggregate
-  that rejects failures or missing workers. Only strictly Markdown-only PRs
-  under docs or the two root guides omit mobile checks. FastAPI still runs.
-  Android retries one transient dependency download, never failed tests.
+- Four Flutter shards, analysis and Android run concurrently. The required aggregate
+  rejects every unexpected skip or failure. Only the explicit Markdown guides
+  in `guidesOnly` skip both suites on PRs. FastAPI and source checks still run.
+  For isolated Dart presentation changes in dashboard, planner, insights,
+  weekly_review or tasks, Android runs on release Main alongside signing.
+  Mixed, native and sensitive paths retain both PR suites. The path selector
+  checks both sides of renames. Android retries one transient download only.
 - Manual Main runs default to full. Opt-in `reuse_pr` accepts a recent (under
   six hours), successful, same-repository merged PR for the exact checked-out
-  tree. Mobile requires both shards, Android and the aggregate. Browser requires
-  both the worker and its aggregate. Missing, stale or ambiguous evidence runs
+  tree. Reuse Flutter only with all four shards plus analysis and Android only with its own
+  successful worker. Both require the mobile aggregate. Browser requires both
+  isolated Playwright shards and its aggregate. Missing or ambiguous evidence runs
   the corresponding suites again. No-cache runs bypass reuse. Source, backend,
   database, web build, signing and deployment checks run independently;
 - path classification adds a web build for Flutter changes;

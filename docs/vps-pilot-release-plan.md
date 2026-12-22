@@ -873,6 +873,12 @@ evidence.
 
 ### Release identity
 
+For an authorized guide-only change use `npm run release:ship -- pr docs "Title"`
+and `npm run release:ship -- merge docs PR_NUMBER`. Both check the exact paths
+against `guidesOnly`. After required checks and merge, the helper stops before
+Main dispatch, tagging or signing even when passed an RC tag for a guides-only
+diff. Bundled Markdown and contract JSON are outside this shortcut.
+
 For an authorized release from a clean HTTPS feature checkout run
 `npm run release:ship -- pr TAG "Title"`, inspect the draft and required checks,
 then `npm run release:ship -- merge TAG PR_NUMBER`. The latter also resumes
