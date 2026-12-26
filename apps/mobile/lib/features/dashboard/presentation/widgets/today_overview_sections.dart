@@ -196,12 +196,14 @@ class _CheckInStreakCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Streak',
-                            style: Theme.of(context).textTheme.labelMedium,
+                            '$days ${days == 1 ? "day" : "days"}',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
                           Text(
-                            '$days ${days == 1 ? "day" : "days"}',
-                            style: Theme.of(context).textTheme.titleMedium,
+                            'Streak',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: context.visualTokens.textSecondary),
                           ),
                         ],
                       ),
@@ -307,9 +309,11 @@ class _CheckInStreakCard extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 600;
+              final compactActions = compact && violet &&
+                  constraints.maxWidth < 310 * MediaQuery.textScalerOf(context).scale(14) / 14;
               final morning = _CheckInButton(
                 label: 'Morning check-in',
-                compactLabel: 'Morning Check-in',
+                compactLabel: compactActions ? 'Morning' : 'Morning Check-in',
                 saved: checkIns?.morningSaved == true,
                 icon: AppIcons.wbSunnyOutlined,
                 compact: compact,
@@ -317,31 +321,18 @@ class _CheckInStreakCard extends StatelessWidget {
               );
               final evening = _CheckInButton(
                 label: 'Evening check-in',
-                compactLabel: 'Evening Check-in',
+                compactLabel: compactActions ? 'Evening' : 'Evening Check-in',
                 saved: checkIns?.eveningSaved == true,
                 icon: AppIcons.nightsStayOutlined,
                 compact: compact,
                 onPressed: onAddEvening,
               );
-              if (!compact) {
-                return Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [morning, evening],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: morning),
-                  if (desktop && violet)
-                    const SizedBox(
-                      height: 20,
-                      child: VerticalDivider(width: 16),
-                    )
-                  else
-                    const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: evening),
-                ],
+              return OverflowBar(
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: AppSpacing.sm,
+                overflowSpacing: AppSpacing.sm,
+                children: [morning, evening],
               );
             },
           ),
@@ -388,19 +379,26 @@ class _LatestCheckInInset extends StatelessWidget {
             if (streak == null) ...[
               _heading(context, checkIn),
               const SizedBox(height: AppSpacing.sm),
-            ] else
-              Semantics(
-                label: 'Last check-in',
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: context.visualTokens.textSecondary,
+            ] else ...[
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    Text('Last check-in', style: Theme.of(context).textTheme.titleSmall),
+                    Text(
+                      '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: context.visualTokens.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             _latestValues(context, checkIn),
           ],
         );
@@ -474,15 +472,36 @@ class _LatestCheckInInset extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(16);
-        final columns = streak != null && !inlineStreak
+        if (inlineStreak) {
+          final cells = [
+            for (final metric in metrics) _BeatYesterdayMetric(metric: metric),
+            Center(child: streak!),
+          ];
+          final columns = constraints.maxWidth >= 255 * scale / 16 &&
+                  cells.length != 4 ? 3 : 2;
+          return Column(
+            children: [
+              for (var i = 0; i < cells.length; i += columns) ...[
+                if (i > 0) const SizedBox(height: AppSpacing.md),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    for (final cell in cells.skip(i).take(columns))
+                      Expanded(child: cell),
+                  ],
+                ),
+              ],
+            ],
+          );
+        }
+        final columns = streak != null
             ? (constraints.maxWidth / (78 * scale / 16)).floor().clamp(
                 1,
                 metrics.length,
               )
             : constraints.maxWidth >= 760 && scale < 22
-            ? (inlineStreak ? 6 : 5)
-            : inlineStreak && constraints.maxWidth >= 255
-            ? 3
+            ? 5
             : scale > 25
             ? 1
             : 2;
@@ -497,7 +516,6 @@ class _LatestCheckInInset extends StatelessWidget {
                 width: width,
                 child: _BeatYesterdayMetric(metric: metric),
               ),
-            if (inlineStreak) SizedBox(width: width, child: streak),
           ],
         );
       },
@@ -522,8 +540,9 @@ class _BeatYesterdayMetric extends StatelessWidget {
       _ => (AppIcons.infoOutline, tokens.textSecondary),
     };
     final textTheme = Theme.of(context).textTheme;
-    final desktop = useWideTodayLayout(context);
-    final value = Text(metric.value, style: textTheme.titleMedium);
+    final valueFirst = useWideTodayLayout(context) ||
+        (AppLiquidGlass.violetOf(context) && MediaQuery.sizeOf(context).width < 600);
+    final value = Text(metric.value, textAlign: TextAlign.center, style: textTheme.titleMedium);
     return Semantics(
       label: '${metric.label}: ${metric.value}',
       child: ExcludeSemantics(
@@ -532,7 +551,7 @@ class _BeatYesterdayMetric extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: color),
             const SizedBox(height: 4),
-            if (desktop) value,
+            if (valueFirst) value,
             Text(
               metric.label,
               textAlign: TextAlign.center,
@@ -540,7 +559,7 @@ class _BeatYesterdayMetric extends StatelessWidget {
                 color: tokens.textSecondary,
               ),
             ),
-            if (!desktop) value,
+            if (!valueFirst) value,
           ],
         ),
       ),
@@ -695,103 +714,120 @@ class _TodayProgressCard extends StatelessWidget {
     final percent = progress == null || progress.total == 0
         ? 0
         : (100 * progress.completed ~/ progress.total).clamp(0, 100);
-    return AppCard(
-      padding: EdgeInsets.all(wide ? 20 : AppSpacing.md),
-      child: Row(
+    final stacked = progress != null &&
+        MediaQuery.sizeOf(context).width < 600 &&
+        (MediaQuery.sizeOf(context).width < 380 ||
+            MediaQuery.textScalerOf(context).scale(16) > 20);
+    final heading = TodayInfoDisclosure(
+      topic: 'Today\'s progress',
+      description:
+          'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
+      headerBuilder: (context, infoButton) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (progress != null) ...[
-            SizedBox.square(
-              dimension: wide ? 76 : 64,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: progress.ratio),
-                duration: context.motionTokens.emphasisFor(context),
-                builder: (context, value, _) => Stack(
-                  alignment: Alignment.center,
-                  fit: StackFit.expand,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: CircularProgressIndicator(
-                        value: value,
-                        strokeCap: StrokeCap.round,
-                        strokeWidth: 5,
-                        color: context.visualTokens.success,
-                        backgroundColor: context.visualTokens.outlineSoft,
-                      ),
-                    ),
-                    Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(
-                            wide
-                                ? '$percent%'
-                                : '${progress.completed}/${progress.total}',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+          Flexible(
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: AppLiquidGlass.violetOf(context)
+                    ? 0
+                    : AppSpacing.sm,
+              ),
+              child: AppInfoHeading(
+                interactive: AppLiquidGlass.violetOf(context),
+                child: Text(
+                  'Today\'s progress',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.md),
-          ],
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TodayInfoDisclosure(
-                  topic: 'Today\'s progress',
-                  description:
-                      'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
-                  headerBuilder: (context, infoButton) => Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: AppLiquidGlass.violetOf(context)
-                                ? 0
-                                : AppSpacing.sm,
-                          ),
-                          child: AppInfoHeading(
-                            interactive: AppLiquidGlass.violetOf(context),
-                            child: Text(
-                              'Today\'s progress',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (!AppLiquidGlass.violetOf(context)) infoButton,
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (progress == null) ...[
-                  Text(
-                    'Progress unavailable',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  const Text(
-                    'At least one counted source could not be verified, so no partial total is shown.',
-                  ),
-                ] else ...[
-                  Text(
-                    '${progress.completed}/${progress.total} completed',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ],
-            ),
           ),
+          if (!AppLiquidGlass.violetOf(context)) infoButton,
         ],
       ),
+    );
+    final summary = Row(
+      children: [
+        if (progress != null) ...[
+          SizedBox.square(
+            dimension: wide ? 76 : 64,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress.ratio),
+              duration: context.motionTokens.emphasisFor(context),
+              builder: (context, value, _) => Stack(
+                alignment: Alignment.center,
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: CircularProgressIndicator(
+                      value: value,
+                      strokeCap: StrokeCap.round,
+                      strokeWidth: 5,
+                      color: context.visualTokens.success,
+                      backgroundColor: context.visualTokens.outlineSoft,
+                    ),
+                  ),
+                  Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text(
+                          wide
+                              ? '$percent%'
+                              : '${progress.completed}/${progress.total}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+        ],
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!stacked) ...[
+                heading,
+                const SizedBox(height: AppSpacing.sm),
+              ],
+              if (progress == null) ...[
+                Text(
+                  'Progress unavailable',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                const Text(
+                  'At least one counted source could not be verified, so no partial total is shown.',
+                ),
+              ] else ...[
+                Text(
+                  '${progress.completed}/${progress.total} completed',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+    return AppCard(
+      padding: EdgeInsets.all(wide ? 20 : AppSpacing.md),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: AppSpacing.sm),
+                summary,
+              ],
+            )
+          : summary,
     );
   }
 }

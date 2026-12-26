@@ -307,13 +307,10 @@ class _MorningCalibrationPageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const CaptureInfoDisclosure(
-          heading: 'Sleep quality',
-          description:
-              'How restorative did your sleep feel, independently of how long you slept?',
-        ),
-        const SizedBox(height: AppSpacing.sm),
         CaptureRatingControl(
+          label: 'Sleep quality',
+          explanation:
+              'How restorative did your sleep feel, independently of how long you slept?',
           value: _draft.sleepQuality,
           semanticPrefix: 'morning sleep quality',
           onChanged: (value) =>

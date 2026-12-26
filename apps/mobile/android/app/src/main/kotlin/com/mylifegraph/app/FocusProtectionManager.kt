@@ -82,6 +82,9 @@ class FocusProtectionManager(private val context: Context) {
             "platformSupported" to true,
             "accessibilityEnabled" to accessibilityEnabled,
             "notificationPolicyGranted" to policyGranted,
+            "blockingTimerChannel" to BlockingTimerNotifications.channelStatus(
+                context, "silence_notifications" in activeMechanisms,
+            ),
             "configuration" to configuration.toChannelMap(),
             "lease" to lease?.toChannelMap(),
             "activeMechanisms" to activeMechanisms.toList(),
@@ -149,6 +152,10 @@ class FocusProtectionManager(private val context: Context) {
                 ?: throw IllegalArgumentException("Missing app-blocking setting."),
             silenceNotifications = arguments["silenceNotifications"] as? Boolean
                 ?: throw IllegalArgumentException("Missing notification setting."),
+            showBlockingTimersInDnd = if (arguments.containsKey("showBlockingTimersInDnd")) {
+                arguments["showBlockingTimersInDnd"] as? Boolean
+                    ?: throw IllegalArgumentException("Invalid timer display setting.")
+            } else previousConfiguration.showBlockingTimersInDnd,
             selectedPackages = selectedPackages - essentialPackages(),
             consentVersions = consentVersions,
             blockingSchedule = AppBlockingSchedule(
@@ -534,6 +541,7 @@ class FocusProtectionManager(private val context: Context) {
         "enabled" to enabled,
         "blockSelectedApps" to blockSelectedApps,
         "silenceNotifications" to silenceNotifications,
+        "showBlockingTimersInDnd" to showBlockingTimersInDnd,
         "selectedPackages" to selectedPackages.sorted(),
         "consentVersions" to consentVersions,
         "blockingMode" to blockingSchedule.mode,

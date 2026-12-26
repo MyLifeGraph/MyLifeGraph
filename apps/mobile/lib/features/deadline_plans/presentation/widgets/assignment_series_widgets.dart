@@ -37,7 +37,11 @@ class _AssignmentSeriesEditorSheetState
   late final TextEditingController _dailyCapController;
   DateTime? _nextDeadline;
   int _step = 0;
-  int _sessionMinutes = 50;
+  _StudySection? _section;
+  String? _validation;
+  final _validationKey = GlobalKey();
+  late String _sessionInput;
+  int get _sessionMinutes => int.tryParse(_sessionInput.trim()) ?? 0;
   int _bufferDays = 1;
   bool _useCalendarAvailability = false;
 
@@ -83,9 +87,9 @@ class _AssignmentSeriesEditorSheetState
                 ? existing?.nextDeadlineAt
                 : null
             : futureOccurrences.first.deadlineAt);
-    _sessionMinutes = retained?.preferredSessionMinutes ??
+    _sessionInput = (retained?.preferredSessionMinutes ??
         existing?.preferredSessionMinutes ??
-        50;
+        50).toString();
     _bufferDays = retained?.bufferDays ?? existing?.bufferDays ?? 1;
     _useCalendarAvailability = retained?.useCalendarAvailability ??
         existing?.useCalendarAvailability ??
@@ -104,134 +108,197 @@ class _AssignmentSeriesEditorSheetState
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.baseRevision == 0
-                ? 'Add weekly assignments'
-                : 'Edit future assignments',
-            style: Theme.of(context).textTheme.titleLarge,
+    final theme = Theme.of(context);
+    final inset = MediaQuery.sizeOf(context).width < 400
+        ? AppSpacing.md
+        : AppSpacing.lg;
+    return PopScope<AssignmentSeriesProposalDraft>(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _step > 0) _changeStep(_step - 1);
+      },
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return AppEditorViewport(
+                key: ValueKey(_step),
+                pinFooter: constraints.maxHeight >= 245 * scale,
+                footer: Column(
+                  children: [
+                    const Divider(height: 1),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: inset, vertical: AppSpacing.sm),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_step == 2) ...[
+                            Text(
+                              'Confirm the whole series to reserve time.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                          ],
+                          _navigation(context),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(left: inset, right: inset, bottom: AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PreparationHeader(
+                        closeLabel: 'Close assignment editor',
+                        progress: AppEditorProgress(step: _step, count: 3),
+                        title: Semantics(
+                          key: const ValueKey('assignment-series-locked-kind'),
+                          label: 'Assignment, type cannot be changed',
+                          header: true,
+                          child: Text(widget.baseRevision == 0
+                              ? 'Add weekly assignments'
+                              : 'Edit future assignments',
+                            style: theme.textTheme.titleLarge,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      AppEditorStep(
+                        step: _step,
+                        child: switch (_step) {
+                          0 => _identityStep(context),
+                          1 => _workStep(context),
+                          _ => _preferencesStep(context),
+                        },
+                      ),
+                      if (_validation != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Semantics(
+                          key: _validationKey,
+                          liveRegion: true,
+                          child: Text(_validation!,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text('Step ${_step + 1} of 3'),
-          const SizedBox(height: AppSpacing.lg),
-          if (_step == 0) _identityStep(context),
-          if (_step == 1) _workStep(context),
-          if (_step == 2) _preferencesStep(context),
-          const SizedBox(height: AppSpacing.lg),
-          _navigation(context),
-        ],
+        ),
       ),
     );
   }
 
   Widget _identityStep(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Which assignment series?',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        const ListTile(
-          key: ValueKey('assignment-series-locked-kind'),
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(AppIcons.checkCircleOutline),
-          title: Text('Assignment'),
-          subtitle: Text('Already selected for this preparation plan.'),
-        ),
         TextField(
           key: const ValueKey('assignment-series-title'),
           controller: _titleController,
+          onChanged: (_) => _clearValidation(),
           maxLength: 160,
           decoration: const InputDecoration(
             labelText: 'Shared assignment title',
             counterText: '',
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            key: const ValueKey('assignment-series-next-deadline'),
-            onPressed: _pickDeadline,
-            icon: const Icon(AppIcons.eventOutlined),
-            label: Text(
-              _nextDeadline == null
-                  ? 'Choose next due date and time · ${widget.profileTimezone}'
-                  : 'Next due ${DateFormat.yMMMd().add_Hm().format(_profileLocal(_nextDeadline!))} · ${widget.profileTimezone}',
-            ),
+        const SizedBox(height: AppSpacing.md),
+        ListTile(
+          key: const ValueKey('assignment-series-next-deadline'),
+          contentPadding: EdgeInsets.zero,
+          leading: const AppMenuIcon(AppIcons.eventOutlined),
+          trailing: const AppMenuIcon.end(),
+          title: const Text('Next due date'),
+          subtitle: Text(
+            _nextDeadline == null
+                ? 'Choose date and time'
+                : DateFormat.yMMMd().add_Hm().format(
+                    _profileLocal(_nextDeadline!),
+                  ),
           ),
+          onTap: _pickDeadline,
         ),
-        const SizedBox(height: AppSpacing.xs),
-        const Text(
-          'MyLifeGraph keeps this local clock time every seven days, including across daylight-saving changes.',
+        const Divider(height: AppSpacing.md),
+        Text(
+          'Weekly at the same local time in ${widget.profileTimezone}, even when clocks change.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.visualTokens.textSecondary,
+          ),
         ),
       ],
     );
   }
 
+  int get _minimumCount => widget.baseRevision == 0 ? 2 : 1;
+
   Widget _workStep(BuildContext context) {
     final count = int.tryParse(_countController.text.trim());
-    final end = count == null || count < 1 || _nextDeadline == null
+    final first = _nextDeadline == null ? null : _profileLocal(_nextDeadline!);
+    final end =
+        count == null || count < _minimumCount || count > 20 || first == null
         ? null
-        : DateTime(_profileLocal(_nextDeadline!).year,
-            _profileLocal(_nextDeadline!).month,
-            _profileLocal(_nextDeadline!).day + 7 * (count - 1));
+        : DateTime.utc(first.year, first.month, first.day + 7 * (count - 1));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'How many weeks and how much work?',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: AppSpacing.sm),
         TextField(
           key: const ValueKey('assignment-series-count'),
           controller: _countController,
           keyboardType: TextInputType.number,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) => setState(() => _validation = null),
           decoration: InputDecoration(
             labelText: widget.baseRevision == 0
-                ? 'Number of weekly assignments (2–20)'
-                : 'Remaining weekly assignments (1–20)',
-            helperText: '12 is the default for a typical semester.',
+                ? 'Assignments (2–20)'
+                : 'Remaining (1–20)',
           ),
         ),
         if (end != null) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            '$count independent assignments · last due ${DateFormat.yMMMd().format(end)}',
+            'Last due ${DateFormat.yMMMd().format(end)}',
             key: const ValueKey('assignment-series-end-summary'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.visualTokens.textSecondary,
+            ),
           ),
         ],
         const SizedBox(height: AppSpacing.lg),
+        Text(
+          'Study time per assignment',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.sm),
         _DurationFields(
           prefix: 'assignment-series-estimate',
+          onChanged: () => setState(() => _validation = null),
           hours: _totalHoursController,
           minutes: _totalMinutesController,
           label: 'Preparation estimate for each assignment',
         ),
         const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+        _PreparationChoices(
           children: [
             for (final hours in const [1, 2, 5])
-              ActionChip(
+              ChoiceChip(
                 key: ValueKey('assignment-series-estimate-${hours}h'),
-                label: Text('$hours h'),
-                onPressed: () => setState(() {
+                showCheckmark: false,
+                label: SizedBox(
+                  width: double.infinity,
+                  child: Text('$hours h', textAlign: TextAlign.center),
+                ),
+                selected: _totalMinutes == hours * 60,
+                onSelected: (_) => setState(() {
+                  _validation = null;
                   _totalHoursController.text = '$hours';
                   _totalMinutesController.text = '0';
                 }),
@@ -239,84 +306,114 @@ class _AssignmentSeriesEditorSheetState
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
-        const Text(
-          'Every occurrence gets its own editable preparation plan. Preparation already completed on older occurrences is preserved.',
+        Text(
+          'Each assignment gets its own editable plan.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
   }
 
+  void _toggle(_StudySection section) {
+    FocusScope.of(context).unfocus();
+    setState(() => _section = _section == section ? null : section);
+  }
+
   Widget _preferencesStep(BuildContext context) {
+    final theme = Theme.of(context);
+    final detail = theme.textTheme.bodySmall?.copyWith(
+      color: context.visualTokens.textSecondary,
+    );
+    final daily = int.tryParse(_dailyCapController.text.trim());
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Shared preparation rules',
-          style: Theme.of(context).textTheme.titleMedium,
+          '${_countController.text.trim()} × ${_duration(_totalMinutes!)} · ${_titleController.text.trim()}',
+          style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: AppSpacing.sm),
-        const Text(
-          'These values apply to every future occurrence. You can still edit one occurrence later; a later whole-series edit intentionally overwrites future deviations.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _PreparationSessionPicker(
-          minutes: _sessionMinutes,
-          onChanged: (minutes) => setState(() => _sessionMinutes = minutes),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        TextField(
-          key: const ValueKey('assignment-series-daily-cap'),
-          controller: _dailyCapController,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'Maximum preparation minutes per day per assignment',
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
         Text(
-          !widget.accountDailyPreparationBudgetKnown
-              ? 'Your account-wide budget is temporarily unavailable here. Any saved total budget still limits confirmed plans.'
-              : widget.accountDailyPreparationBudgetMinutes == null
-                  ? 'No account-wide daily preparation budget is set.'
-                  : 'Account-wide budget: ${_duration(widget.accountDailyPreparationBudgetMinutes!)} per day across all preparation plans.',
-          style: Theme.of(context).textTheme.bodySmall,
+          widget.baseRevision == 0
+              ? 'Editing the series later replaces individual changes to future assignments.'
+              : 'Future edits will be replaced. Completed work is kept.',
+          style: detail,
         ),
         const SizedBox(height: AppSpacing.md),
-        DropdownButtonFormField<int>(
-          isExpanded: true,
-          itemHeight: null,
-          initialValue: _bufferDays,
-          decoration: const InputDecoration(
-            labelText: 'Clear days before each due date',
-          ),
-          items: List.generate(
-            8,
-            (days) => DropdownMenuItem(
-              value: days,
-              child: Text('$days ${days == 1 ? 'clear day' : 'clear days'}'),
+        _StudyOption(
+          key: const ValueKey('series-rhythm'),
+          section: _StudySection.rhythm,
+          summary: _blockSummary(_sessionMinutes),
+          expanded: _section == _StudySection.rhythm,
+          onToggle: () => _toggle(_StudySection.rhythm),
+          children: [
+            _PreparationSessionPicker(
+              input: _sessionInput,
+              uniformChoices: true,
+              onChanged: (value) => setState(() {
+                _validation = null;
+                _sessionInput = value;
+              }),
             ),
-          ),
-          onChanged: (value) {
-            if (value != null) setState(() => _bufferDays = value);
-          },
+          ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        _StudyOption(
+          key: const ValueKey('series-limits'),
+          section: _StudySection.limits,
+          summary: _limitsSummary(daily, _bufferDays, _sessionMinutes),
+          expanded: _section == _StudySection.limits,
+          onToggle: () => _toggle(_StudySection.limits),
+          children: [
+            TextField(
+              key: const ValueKey('assignment-series-daily-cap'),
+              controller: _dailyCapController,
+              onChanged: (_) => _clearValidation(),
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Daily limit per assignment',
+                suffixText: 'min',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<int>(
+              isExpanded: true,
+              itemHeight: null,
+              initialValue: _bufferDays,
+              decoration: const InputDecoration(labelText: 'Clear days before due date'),
+              items: List.generate(
+                8,
+                (days) => DropdownMenuItem(
+                  value: days,
+                  child: Text('$days ${days == 1 ? 'clear day' : 'clear days'}'),
+                ),
+              ),
+              onChanged: (value) {
+                if (value != null) setState(() => _bufferDays = value);
+              },
+            ),
+          ],
+        ),
+        const Divider(height: 1),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(AppIcons.eventBusyOutlined),
-          title: const Text('Imported busy times follow Planner'),
-          subtitle: const Text(
-            'The one read-only Planner calendar setting applies to every occurrence. External calendars are never changed.',
-          ),
-          trailing: const Icon(AppIcons.openInNewOutlined),
+          leading: const AppMenuIcon(AppIcons.eventBusyOutlined),
+          title: const Text('Calendar busy times'),
+          subtitle: const Text('Read-only for all assignments'),
+          trailing: const AppMenuIcon.end(icon: AppIcons.openInNewOutlined),
           onTap: () {
             Navigator.of(context).pop();
             widget.onOpenPlanner();
           },
         ),
+        const Divider(height: 1),
         const SizedBox(height: AppSpacing.md),
-        const Text(
-          'Next, one staged series preview is created. Nothing is reserved until you confirm the whole series once.',
+        Text(
+          !widget.accountDailyPreparationBudgetKnown
+              ? 'Total budget unavailable. Your saved limit still applies.'
+              : widget.accountDailyPreparationBudgetMinutes == null
+              ? 'No daily limit across plans.'
+              : 'Shared across all plans · ${_duration(widget.accountDailyPreparationBudgetMinutes!)} per day',
+          style: detail,
         ),
       ],
     );
@@ -335,20 +432,19 @@ class _AssignmentSeriesEditorSheetState
     final secondary = TextButton(
       onPressed: _step == 0
           ? () => Navigator.of(context).pop()
-          : () => setState(() => _step -= 1),
+          : () => _changeStep(_step - 1),
       child: Text(_step == 0 ? 'Cancel' : 'Back'),
     );
-    if (_choiceDirection(context) == Axis.vertical) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          primary,
-          const SizedBox(height: AppSpacing.sm),
-          secondary,
-        ],
-      );
-    }
-    return Row(children: [secondary, const Spacer(), primary]);
+    return AppEditorActions(primary: primary, secondary: secondary);
+  }
+
+  void _changeStep(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _section = null;
+      _validation = null;
+    });
   }
 
   void _next() {
@@ -363,9 +459,8 @@ class _AssignmentSeriesEditorSheetState
       }
     } else if (_step == 1) {
       final count = int.tryParse(_countController.text.trim());
-      final minimum = widget.baseRevision == 0 ? 2 : 1;
       final total = _totalMinutes;
-      if (count == null || count < minimum || count > 20) {
+      if (count == null || count < _minimumCount || count > 20) {
         _showValidation(
           widget.baseRevision == 0
               ? 'Choose 2 to 20 weekly assignments.'
@@ -385,7 +480,7 @@ class _AssignmentSeriesEditorSheetState
         return;
       }
     }
-    setState(() => _step += 1);
+    _changeStep(_step + 1);
   }
 
   Future<void> _pickDeadline() async {
@@ -410,27 +505,39 @@ class _AssignmentSeriesEditorSheetState
     if (time == null || !mounted) return;
     try {
       final instant = profileDateTimeFromComponents(
-        year: date.year, month: date.month, day: date.day,
-        hour: time.hour, minute: time.minute, timezoneName: widget.profileTimezone,
+        year: date.year,
+        month: date.month,
+        day: date.day,
+        hour: time.hour,
+        minute: time.minute,
+        timezoneName: widget.profileTimezone,
       );
-      setState(() => _nextDeadline = instant);
+      setState(() {
+        _nextDeadline = instant;
+        _validation = null;
+      });
     } on ProfileTimezoneException {
-      _showValidation('That time is ambiguous or unavailable in your timezone. Choose another time.');
+      _showValidation(
+        'That time is ambiguous or unavailable in your timezone. Choose another time.',
+      );
     }
   }
 
   void _submit() {
     if (_sessionMinutes < 25 || _sessionMinutes > 180) {
+      _section = _StudySection.rhythm;
       _showValidation('Enter a focus block from 25 to 180 minutes.');
       return;
     }
     final count = int.tryParse(_countController.text.trim());
     final total = _totalMinutes;
     final daily = int.tryParse(_dailyCapController.text.trim());
-    if (count == null ||
-        total == null ||
-        daily == null ||
-        _nextDeadline == null) {
+    if (daily == null || daily < _sessionMinutes || daily > 480) {
+      _section = _StudySection.limits;
+      _showValidation('Set the daily limit between $_sessionMinutes and 480 minutes.');
+      return;
+    }
+    if (count == null || total == null || _nextDeadline == null) {
       _showValidation('Review all required assignment series values.');
       return;
     }
@@ -454,15 +561,24 @@ class _AssignmentSeriesEditorSheetState
     }
   }
 
-  int? get _totalMinutes => _durationInput(
-        _totalHoursController.text,
-        _totalMinutesController.text,
-      );
+  int? get _totalMinutes =>
+      _durationInput(_totalHoursController.text, _totalMinutesController.text);
+
+  void _clearValidation() {
+    if (_validation != null) setState(() => _validation = null);
+  }
 
   void _showValidation(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
+    setState(() => _validation = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _validationKey.currentContext;
+      if (mounted && target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
   }
 }
 
@@ -502,9 +618,13 @@ class _AssignmentSeriesOperationError extends StatelessWidget {
                 : deadlinePlanConflictGuidance(error) ?? _errorMessage(error),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Wrap(
+          OverflowBar(
+            alignment: !exactRetry && !deadlinePlanMutationSuggestsReload(error)
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            overflowAlignment: OverflowBarAlignment.end,
             spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
+            overflowSpacing: AppSpacing.sm,
             children: [
               if (exactRetry)
                 OutlinedButton(
@@ -659,9 +779,13 @@ class _AssignmentSeriesCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            Wrap(
+            OverflowBar(
+              alignment: !series.isCancelled
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              overflowAlignment: OverflowBarAlignment.end,
               spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+              overflowSpacing: AppSpacing.sm,
               children: [
                 if (!series.isCancelled)
                   OutlinedButton.icon(

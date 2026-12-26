@@ -1,5 +1,9 @@
 # UI Language And Copy Contract
 
+In the compact Today check-in group, Morning and Evening can stand alone
+when the complete labels would wrap. Accessible labels retain the action,
+check-in type and saved state.
+
 ## No limit Focus copy
 
 Use No limit for the manual open-ended choice and badge, No time limit in setup,
@@ -22,9 +26,11 @@ A Focus confirmation invalidated by session replacement or pending/failed refres
 says `Focus changed or is refreshing. Review it and try again.` It must not imply
 that an abandoned session or emergency release was committed.
 
-Task scheduling is labelled `Plan time` / `Preview only`, with
-`Save without a schedule.` when disabled. Habit cadence is `Repeat *`, retaining
-`Daily`, `Selected weekdays` and `Times per week` and no implicit choice.
+Task scheduling uses `Plan time` and `Preview before reserving time`.
+`Continue` opens the time inputs and `Preview plan`. Leaving scheduling off
+keeps `Save as unscheduled`. Habit cadence uses `Repeat *` with `Daily`,
+`Pick days` and `Times/week`. The longer `Selected weekdays` and `Times per week`
+labels remain available to assistive technology and in the stacked layout.
 Calendar status groups `Read-only · No sync`; exact all-day exclusivity remains
 explicit as `Ends before …`. Speech says `Requires 64-bit Android` and
 `Download and activation unavailable here.` only on unsupported hosts. Coach
@@ -199,13 +205,15 @@ Its compact summary is `Watch data`, `Sharing on/off`, and `Sleep · Steps`;
 secondary instructions live under `Details`, not the consent dialog.
 Calendar's empty source says `No file imported`; its read-only disclosure is
 `Original calendar unchanged`. Exam uses `Study time`, optional `Study settings`,
-`Daily limit`, `Clear days`, `Busy times` and `Check capacity`, with optional
+`This exam · per day`, `Clear days`, `Busy times` and `Check capacity`, with optional
 planning details collapsed and `Preview first. Confirm to reserve time.` visible.
 The account-wide edit row says `All plans` and the saved limit or `No limit`;
 it is distinct from the individual Exam daily limit. Pending Exam preview metrics
 are `To plan`, `Proposed`, `Unplaced`, with optional `Plan details`. Invalid input
 has a visible error beside the pinned action area rather than a hidden snackbar.
-Expanded Exam settings use a title/estimate summary and `Back to exam details`.
+`New exam` first asks for the name and deadline. `Continue` opens `Study time`.
+`Study settings` shows the title and estimate. `Back` returns to the previous
+input step, preserving the draft.
 The dedicated `Review study plan` sheet uses `Close` without implying discard;
 `Review preview` reopens it. Confirmation and active-plan removal retain their
 existing explicit disclosures, even where the visual reference omits them.
@@ -355,7 +363,7 @@ measurement. Copy must state that neither is objective measurement, quality is
 judged independently of duration, and neither value may be inferred from the
 other. Visible Morning clock labels are `Sleep start` and `Wake time`; they
 open a time picker and do not show preset chips. Compact minus/plus controls
-move each entered clock 30 minutes earlier/later, with a visible `30m` step.
+move each entered clock 15 minutes earlier/later, with a visible `15m` step.
 Unset clocks disable these shortcuts rather than inventing a time. Unset clocks and an
 uncalculable duration show only `—` beside the label, not a status card.
 Morning check-in presents one local draft in two steps. The first step uses
@@ -396,8 +404,10 @@ tap opens or closes its detail. The field appears immediately after the selected
 stress-source option, before the next option. No selection hides the field,
 without clearing its text. Optional Reflection remains separate; source changes
 retain the shared note. Sport/Social use the stress-influence button sizing.
-The selected source and blocker share an expanding card; copy and input limits
-are unchanged. Hover is not a second selection, and keyboard focus remains visible.
+`What caused the most stress?` has a single information action with examples
+for each source. Hovering over a row shows that source's example. Neither
+changes the selection. Keyboard focus remains visible. The optional fields
+keep their existing limits and show counts near the limit.
 
 Insights `Past` uses `Rolling` (7/14/30 days) and `Weekdays` (this vs last week).
 It labels units, date ranges, missing gaps and trailing summary metrics explicitly.
@@ -411,6 +421,11 @@ Manual Morning/Evening pages show the existing eyebrow and main heading without
 an extra introductory subtitle. Voice-draft review/update instructions and
 validation, error and field-specific information remain visible as before.
 Both final check-in buttons say `Save`.
+
+The Quick actions menu groups the three check-in entries above Focus and
+Habit completion when all five are available. Each row shows its action and
+applicable saved status. Screen readers also get the purpose hint, including
+timer and stopwatch for Focus. Hide unavailable actions.
 
 After a successful current-day capture read, the existing `Morning check-in`
 and `Evening check-in` actions appear in that order and use the exact status
@@ -508,7 +523,7 @@ Preparation lists name the profile timezone once in `Study blocks`; each row
 separates date and time without repeating the zone. Keep year, cross-date end
 dates, recovery reservation ends, status and tracked minutes explicit.
 
-Creation forms use `How often?` for Habit cadence. Preparation's `Custom`
+Creation forms use `Repeat *` for Habit cadence. Preparation's `Custom`
 Focus choice names minutes and its existing 25–180 range. Hour chips are input
 shortcuts, never recommended workload. All preview and confirmation warnings stay.
 
@@ -537,13 +552,14 @@ durable mutation outcome. Avoid copy that promises automatic optimization.
 Mobile/tablet Planner keeps its This week/Planning toggle unchanged and an outlined `+ Add`
 in the calendar heading; Planning retains a compact Add button. This week shows the
 calendar; Planning retains `Needs attention`, `Ongoing preparation`, optional
-`Pending previews`, collapsed `Habits`, `Unscheduled Tasks`, and collapsed history
+`Pending previews`, collapsed `Habits`, `Unscheduled tasks`, and collapsed history
 under `planner-overview-v2`. Desktop shows the calendar and summaries together.
 In Liquid Glass, `Add` in the `Planning` heading opens the same five choices.
 Other themes keep creation controls below the calendar.
 `Days` and `List` remain labelled toggle actions at all widths. No sample
 appointment is added to fill the Days frame. Its empty label remains
-`No planned or fixed items.`; all items scroll with the page. No
+`No planned or fixed items.`. List uses `No events` on empty dated rows.
+Unscheduled tasks name just the missing timing inputs. All items scroll with the page. No
 reference-only success claim or invented habit streak is shown. The
 preview section contains every staged create and update and says
 `Review every staged Task or Habit change before confirmation.` The
@@ -578,17 +594,15 @@ copy, and not live sync. Fixed commitments are authoritative only after the
 user confirms them. Guest/demo copy states that synced Planner is unavailable
 and must not display invented personalized blocks.
 
-Direct `Add new` preparation actions preserve the chosen kind. Under
-`assignment-series-v1`, Exam shows Exam as already selected; Assignment opens
-`Add weekly assignments`, shows
-`Assignment` with `Already selected for this preparation plan.`, defaults to
-12, and labels the finite input `Number of weekly assignments (2–20)`. The
-general Preparation Plans action asks `What are you preparing for?` and offers
-`Exam` as one plan with one deadline and `Assignment` as a finite weekly series;
-the selected editor does not ask for the kind again. The summary must make the
-last weekly deadline visible. The shared estimate label is `Preparation
-estimate for each assignment`; copy states that each occurrence gets its own
-editable Preparation Plan.
+Direct `Add new` preparation actions preserve the chosen kind. The general
+Preparation Plans action asks `What are you preparing for?` and distinguishes
+an Exam with one deadline from a weekly Assignment series. A new locked
+Exam or Assignment names the kind in the heading without asking again.
+Under `assignment-series-v1`, `Add weekly assignments` shows the next due
+date and profile zone, then `Assignments (2–20)` (default 12) and the last
+deadline. `Study time per assignment` identifies the estimate. The copy
+explains that each assignment gets an editable plan and that completed
+work is kept. The final step states when time will be reserved.
 
 Series lifecycle controls use `Create series preview`, `Confirm whole series`,
 `Edit one`, `Edit all future`, and `Cancel future`. Copy must state before
@@ -754,6 +768,8 @@ Android Focus protection names app-blocking modes `Focus sessions`, `Weekly
 schedule`, and `Always block`. Weekly selection confirms days/times in one
 compact sheet and names device time plus next-day end where relevant.
 
+`Show timers in Do Not Disturb` in Permissions & limits is a device preference,
+not a promise of visibility. Show any required channel action separately.
 Named Android plans use short Plans / Discipline / Insights / Customize labels.
 The target footer shows only counts and `Save`; disclosure icons expose
 `Expand apps` / `Collapse apps` tooltips and expanded semantics. Preset chip
@@ -787,7 +803,8 @@ the full explanation. Package identifiers remain available as app-label tooltips
 - State the user outcome before implementation detail.
 - Calendar `Plan study time` follows Event, Study time, then the generated
   preview. Prefilled fields stay under `Edit event details`; optional controls
-  stay under `Adjust plan`. Other preparation entries retain three input steps.
+  are under `Study settings` for exams or `Adjust plan` for other new
+  Calendar plans. Assignment series retain three input steps.
   The preview/confirmation distinction and source warnings remain visible.
 - The Calendar-linked preparation page names the selected event first. `All
   plans` separates other plans from this event. `Enough study time?` shows Exam
@@ -867,8 +884,9 @@ the full explanation. Package identifiers remain available as app-label tooltips
   `Rule-based reminder`. Reminder Settings may explain fixed templates and the
   exclusion of private check-in details behind optional information; it does
   not repeat an AI disclaimer on each item.
-- Inbox introduction: `Latest 30 items · counts cover this list.` Demo uses
-  `Local examples · not synced or sent. Counts cover up to 30 shown items.`
+- Inbox shows `N shown` for the currently loaded rows. Demo adds
+  `Not synced or sent`. Low and medium reminder priority is available on
+  the category icon. Higher priorities and generated provenance stay visible.
   Compact icon actions retain read/unread, dismiss and destination tooltips;
   stored items and counters do not claim delivery.
 - Coach is exposed in `staging`, `pilot`, and `production` only when

@@ -444,6 +444,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Allow in-app banners'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('notification-delivery-consent')),
+        matching: find.text('While the app is open'),
+      ),
+      findsOneWidget,
+    );
     final deliveryDetails = find.byKey(
       const ValueKey('notification-info-control-Delivery details'),
     );

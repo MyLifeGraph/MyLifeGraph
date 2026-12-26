@@ -10,7 +10,9 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_page.dart';
-import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/constants/app_radii.dart';
 
 class QuickActionPage extends ConsumerWidget {
   const QuickActionPage({super.key});
@@ -27,22 +29,33 @@ class QuickActionPage extends ConsumerWidget {
     return AppPage(
       title: 'Quick actions',
       compactHeader: true,
-      subtitle: 'Add a check-in or start something you planned',
+      maxWidth: 680,
       actions: const [AppHeaderActions()],
       children: [
-        _ActionTile(
-          icon: AppIcons.wbSunnyOutlined,
-          title: 'Morning check-in',
-          subtitle: 'Add sleep timing, sleep quality, and current energy',
-          completedToday: loadedCheckIn?.morning != null,
-          onTap: () => context.push(AppRoutes.morningCalibration),
-        ),
-        _ActionTile(
-          icon: AppIcons.nightsStayOutlined,
-          title: 'Evening check-in',
-          subtitle: 'Close today with three ratings and useful context',
-          completedToday: loadedCheckIn?.evening != null,
-          onTap: () => context.push(AppRoutes.quickMoodCheckIn),
+        _ActionGroup(
+          children: [
+            _ActionTile(
+              icon: AppIcons.wbSunnyOutlined,
+              title: 'Morning check-in',
+              subtitle: 'Sleep and energy',
+              completedToday: loadedCheckIn?.morning != null,
+              onTap: () => context.push(AppRoutes.morningCalibration),
+            ),
+            _ActionTile(
+              icon: AppIcons.nightsStayOutlined,
+              title: 'Evening check-in',
+              subtitle: 'Mood, energy and stress',
+              completedToday: loadedCheckIn?.evening != null,
+              onTap: () => context.push(AppRoutes.quickMoodCheckIn),
+            ),
+            if (capabilities.canUseSyncedExecution)
+              _ActionTile(
+                icon: AppIcons.microphone,
+                title: 'Ultra Quick Check-in',
+                subtitle: 'Speak, review, save',
+                onTap: () => context.push(AppRoutes.ultraQuickCheckIn),
+              ),
+          ],
         ),
         ...latestCheckIn.when(
           data: (_) => const <Widget>[],
@@ -53,30 +66,50 @@ class QuickActionPage extends ConsumerWidget {
             ),
           ],
         ),
-        if (capabilities.canUseSyncedExecution)
-          _ActionTile(
-            icon: AppIcons.microphone,
-            title: 'Ultra Quick Check-in',
-            subtitle: 'Speak, review, save',
-            onTap: () => context.push(AppRoutes.ultraQuickCheckIn),
+        if (capabilities.canUseSyncedHabits)
+          _ActionGroup(
+            children: [
+              _ActionTile(
+                icon: AppIcons.timerOutlined,
+                title: 'Focus',
+                subtitle: 'Timer or stopwatch',
+                onTap: () => context.push(AppRoutes.deepWork),
+              ),
+              _ActionTile(
+                icon: AppIcons.taskAltOutlined,
+                title: 'Habit completion',
+                subtitle: 'Record today’s habits',
+                onTap: () => context.push(AppRoutes.habitCompletion),
+              ),
+            ],
           ),
-        if (capabilities.canUseSyncedHabits) ...[
-          _ActionTile(
-            icon: AppIcons.timerOutlined,
-            title: 'Focus',
-            subtitle: 'Start a timed Focus session linked to a task or habit',
-            onTap: () => context.push(AppRoutes.deepWork),
-          ),
-          _ActionTile(
-            icon: AppIcons.taskAltOutlined,
-            title: 'Habit completion',
-            subtitle: 'Track consistency signals',
-            onTap: () => context.push(AppRoutes.habitCompletion),
-          ),
-        ],
       ],
     );
   }
+}
+
+class _ActionGroup extends StatelessWidget {
+  const _ActionGroup({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => AppCard(
+    padding: EdgeInsets.zero,
+    child: Material(
+      type: MaterialType.transparency,
+      borderRadius: BorderRadius.circular(AppRadii.lg),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (index, item) in children.indexed) ...[
+            if (index > 0)
+              const Divider(height: 1, indent: 54, endIndent: AppSpacing.md),
+            item,
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 class _SavedCheckInError extends StatelessWidget {
@@ -123,50 +156,64 @@ class _ActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final semanticLabel = completedToday
         ? '$title. $subtitle. Completed today. '
-            'Opens today\'s saved answers for editing.'
+              'Opens today\'s saved answers for editing.'
         : '$title. $subtitle.';
     return Semantics(
       label: semanticLabel,
       button: true,
       onTap: onTap,
       excludeSemantics: true,
-      child: AppCard(
+      child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              AppMenuIcon(
+                icon,
+                color: switch (icon) {
+                  AppIcons.wbSunnyOutlined => context.visualTokens.attention,
+                  AppIcons.nightsStayOutlined =>
+                    context.visualTokens.dataViolet,
+                  AppIcons.taskAltOutlined => context.visualTokens.success,
+                  _ => Theme.of(context).colorScheme.primary,
+                },
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    if (completedToday) ...[
                       const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        subtitle,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                      Row(
+                        children: [
+                          Icon(
+                            AppIcons.check,
+                            size: 16,
+                            color: context.visualTokens.success,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              'Completed today',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: context.visualTokens.success,
+                                  ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                const Icon(AppIcons.chevronRight),
-              ],
-            ),
-            if (completedToday) ...[
-              const SizedBox(height: AppSpacing.sm),
-              const AppStatusPill(
-                label: 'Completed today',
-                icon: AppIcons.check,
-                tone: AppStatusTone.success,
               ),
+              const SizedBox(width: AppSpacing.sm),
+              const AppMenuIcon.end(),
             ],
-          ],
+          ),
         ),
       ),
     );

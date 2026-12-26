@@ -82,6 +82,11 @@ remaining entries. Empty current data and unavailable data are distinct.
 
 ## Check-In Streak
 
+The compact Liquid Glass phone summary places the latest saved date beside
+Last check-in. Values precede their labels so longer sleep labels can wrap
+without displacing the numbers. The streak shares this grid and remains
+interactive for the same completion rules. Other layouts use the heading below.
+
 The heading and count share one compact line (`Check-in streak · N days`);
 narrow phones shorten only the heading to `Streak`. Counts always remain days,
 including long runs. Enlarged accessibility text may wrap without clipping.
@@ -91,6 +96,7 @@ Today task/habit interaction haptics do not change completion or undo authority.
 
 Check-in buttons distinguish pending capture with an attention-tinted surface
 and saved capture with a success-tinted surface/check icon at all widths.
+The two actions fit their labels at the trailing edge and wrap when needed.
 Existing labels, edit/add actions and completion semantics are unchanged.
 
 A completed streak day requires both one valid Morning and one valid Evening

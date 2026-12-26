@@ -44,7 +44,8 @@ Android Phone lock is a separate Plans entry below Block now, also an optional,
 initially-off Focus start row. The shared `/settings/focus-protection/phone-lock`
 sheet reviews Timer/NFC and allowed apps. Focus returns a draft there and activates
 it only after canonical start; retrying failed device activation does not start a
-second Focus session. During a running Phone lock, native control/overlay surfaces
+second Focus session. The failure and retry action appear together above
+the running timer so a transient message cannot cover the action. During a running Phone lock, native control/overlay surfaces
 retain Phone / Emergency, allowed apps and disclosed NFC recovery. Home/ordinary
 apps are covered, essential system/dialer functions remain available, and the
 consumer Android/OEM limits still apply. Existing plans/Discipline/Focus records
@@ -76,14 +77,40 @@ new website additions. Temporary anchoring space does not survive a changed sear
 result set; short filtered lists do not retain empty scrollable tails. Selection,
 icons, saved targets and native rule authority remain unchanged.
 
-Compact Task/Habit editors retain their existing draft/save commands: `Plan time`
-reveals the Task preview inputs, while `Repeat *` exposes all three Habit cadences
-without preselecting one. Calendar import groups read-only/no-sync status and uses
+Compact editors use the same themed fields, heading, scrollable content
+and action layout on phones and desktop. Confirmations name the affected
+item and make removal distinct from going back. The in-page Inbox gives
+message titles the full width and puts controls below the message. Push and
+in-app reminder options group delivery and schedule separately. The Quick
+actions list groups check-ins above Focus and Habit completion. Weekly review
+shows the totals first and expands Habits for the breakdown. Quick actions keep
+saved status in the row and short purpose hints in the accessibility label.
+Inbox counters describe the actual loaded list. Personal learning and reminder
+limits use on-demand explanations. Password recovery shares the sign-in frame.
+
+Planner's Add menu groups Task and Habit, Exam and Assignment, then Fixed
+commitment. One-time and weekly appointments reveal only the applicable
+date or weekday and clock controls. Going Back from the review of a new
+commitment preserves its local draft. Creation drafts and failed edits stay
+separate. Exam settings separate rhythm, limits and availability. Weekly
+assignments show the first deadline, workload and planning rules across
+three steps. Creating a preview still reserves no time.
+
+Tasks can be saved immediately without scheduling. `Plan time` opens timing
+inputs through Continue. Back keeps the draft. The `Repeat *` selector shows
+all three Habit cadences without preselecting one. Descriptions and locations
+open on request unless already populated. Calendar import groups read-only/no-sync status and uses
 event-local date badges, readable dates and explicit exclusive all-day ends.
 Coach phone consent shows three icon-labelled categories with cloud/provider and
 deletion disclosures still visible. Speech models share one grouped list; unsupported
 devices have a clear 64-bit Android notice and still cannot download or activate.
-These presentation refinements add no data access, network calls or permissions.
+These presentation refinements do not add a cloud permission or a new API.
+
+Phone lock checks the device's installed-app disclosure before opening the
+shared Allowed apps picker. If needed, a separate local confirmation can
+update only that consent in a freshly read configuration. Cancel leaves it
+unchanged. NFC chip naming, removal and replacement retain their explicit
+checks. Native enforcement and unlock proof are unchanged.
 
 Capture editors keep the reviewed owner/date/branch identity with each in-memory
 draft instead of silently rebasing at Save. Concurrent edits use the existing
@@ -317,7 +344,13 @@ the separate offline website screen is not the native app preview renderer.
 Android timed blocking plans additionally show a silent native notification with
 the plan name and OS-updated countdown. Pause/disable/delete/expiry remove it;
 notification permission denial does not disable blocking. This is independent
-of FCM and Cloud consent. Tap opens the app. Android/OEM/DND display limits remain.
+of FCM and Cloud consent. Tap opens the app. Under App blocking → Permissions
+& limits, “Show timers in Do Not Disturb” defaults on for the silent Blocking
+timers channel, including foreground daily limits. Android policy access can
+allow an exception on an unmodified channel. Check the channel in Android
+if prompted. Off hides just these countdowns during DND. Android and Focus
+silencing rules can still hide them. Focus timer, check-ins and other push
+channels do not inherit an exception.
 The launcher/PWA/default app-brand tile now use approved Liquid Glass artwork;
 explicit theme-colored marks and status icons preserve the original silhouette.
 
@@ -355,11 +388,12 @@ Device time remains intentional for guest flows and Android app-blocking rules.
 Compact Watch settings retain connect/sync, permission access and overflow
 stop/delete actions with unchanged consent. Calendar import groups source and
 file selection, hides the never-imported empty events card and keeps Last import
-details; desktop puts events alongside the source. The Exam editor shows title,
-profile-local date/time and Study time in one form. Optional Study settings
-expand as a grouped panel with a short summary and Back to exam details, without
-losing input; all limits, start/busy-time choices and
-capacity checks remain. Its shared account-budget control edits the same daily
+details; desktop puts events alongside the source. For an empty preparation list, Exam and Assignment
+are available directly. Exams start with name and profile-local deadline.
+Continue opens Study time. Optional Study settings summarize rhythm, limits
+and availability and expand one group at a time. Back returns to the preceding
+step with the draft intact. Capacity checks and validation remain available.
+Its shared account-budget control edits the same daily
 limit as Settings: an unset limit proposes 8h in the dialog, saved only by
 explicit confirmation. Existing limits and per-plan defaults are unchanged.
 Pending Exam previews show To plan/Proposed/Unplaced, compact study blocks and
@@ -371,10 +405,11 @@ bleed while retaining each theme's palette and Liquid Glass lighting.
 These presentation changes reuse existing
 Liquid Glass tokens and all original mutation/confirmation boundaries.
 The single-plan editor scrolls its fields independently of the action footer.
+Paired actions in editors and confirmations fit their labels at the trailing
+edge. Long labels stack there without reducing tap targets.
 The compact Exam heading stays visible while scrolling; short keyboard-constrained
 viewports move it into the scroll area to preserve reachable actions.
-Cancel/Create preview stay above the keyboard; non-Exam single-plan paths retain
-Back/Continue. Large text stacks the actions without hiding fields or changing
+Cancel and Continue lead to Back and Create preview above the keyboard. Large text stacks the actions without hiding fields or changing
 validation.
 
 Morning/Evening warn before discarding unsaved edits through Back/Close.
@@ -420,13 +455,10 @@ failed reload. Conflicting actions remain locked until reconciliation finishes.
 The compact Liquid Glass layout groups the streak count with the last saved metrics. In all themes, header
 actions share a floating capsule with the theme's own colors. In Liquid Glass, timeline category colors are confined
 to their side accents so translucent cards remain readable over the backdrop.
-The action island starts as a 48px menu circle. Its existing actions reveal
-leftwards in the same header row, without moving the title or adding height.
-Its width respects the title; narrow layouts scroll icons horizontally without
-shrinking their 44px targets. Outside tap, swipe/scroll, Back, Escape or activating
-an action closes it; outside gestures continue to the page. Route/tab changes
-also dismiss it. Reduced Motion skips the reveal, and selection haptics respect
-the existing preference. A collapsed unread dot preserves Coach notice visibility.
+The header reserves space for whole 44px action targets. Narrow layouts
+scroll the capsule horizontally. Large text puts actions above the title.
+On phones, Today aligns saved readings by value and groups preparation controls
+vertically. Planner keeps Add, Days and List together below the heading if needed.
 Island icons have no individual resting tiles; circular interaction feedback
 and a visible keyboard focus ring retain their accessible targets.
 Both string-title pages and loaded Today/Insights headings reserve title space
@@ -480,8 +512,10 @@ Evening Sport/Social choices match stress influence button sizes. Specific
 blocker appears immediately below the chosen option within the stress-source
 list. Selection first highlights the row and reveals a chevron; a second tap
 opens/closes the input. New selections start collapsed; existing text is retained.
-The source and borderless input share one expanding outline at the choice width;
-the Info control stays outside it. Check-in ratings and stress
+The borderless field grows inside the selected card. Each source has its own
+rounded, softly tinted surface. A single Info
+control beside the question explains the choices. Each row retains its own
+tooltip. Check-in ratings and stress
 sources distinguish selection from neutral hover and keyboard-focus outlines.
 Settings no longer duplicates Coach or Speech controls: both stay in the Coach
 composer. The speech sheet shows all model rows directly when On-device is
@@ -523,7 +557,9 @@ The updated API and additive 3.7 allowlist migration are required before using
 
 Mobile/tablet Planner separates `This week` and `Planning` without changing scheduling.
 Desktop shows the calendar and summaries together. Liquid Glass places
-`Add` and calendar preferences above the summaries on the right. Other themes
+`Add` above the summaries on the right. Mobile Planning and desktop Liquid Glass
+show calendar preferences below the summaries unless availability needs setup.
+List gives an empty day one dated row. Other themes
 keep creation and preferences below the calendar. The
 existing 1280px and enlarged-text fallback thresholds remain unchanged.
 On phones below 600px the Planning Add button fills the content width.
@@ -1356,7 +1392,7 @@ conversion use only a valid current profile IANA timezone; missing/invalid
 timezone data disables `Confirm all` while preserving `Discard`, and DST gaps
 and folds fail closed instead of falling back to revision or device time.
 Status/action
-semantics, full-width `Confirm all`/`Discard` controls, and complete labels
+semantics, compact trailing `Confirm all`/`Discard` controls, and complete labels
 remain usable at 320 px and 200% text. Guest/mock returns before constructing
 authenticated transport and performs zero balance calls.
 

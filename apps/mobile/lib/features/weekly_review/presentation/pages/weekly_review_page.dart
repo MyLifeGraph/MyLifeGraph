@@ -7,7 +7,9 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../domain/weekly_review.dart';
@@ -29,7 +31,8 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
     final value = ref.watch(latestWeeklyReviewProvider);
     return AppPage(
       title: 'Weekly review',
-      subtitle: 'What happened last week, based on saved activity',
+      maxWidth: 760,
+      compactHeader: true,
       backFallback: AppRoutes.dashboard,
       actions: [
         IconButton(
@@ -78,36 +81,31 @@ class _WeeklyReviewPageState extends ConsumerState<WeeklyReviewPage> {
     return switch (feed.freshness) {
       WeeklyReviewFreshness.notReady => _NotReadyReviewCard(feed: feed),
       WeeklyReviewFreshness.missing => _MissingReviewCard(
-          feed: feed,
-          isGenerating: _isGenerating,
-          generationError: _generationError,
-          onGenerate: () => _generate(feed, force: false),
-        ),
+        feed: feed,
+        isGenerating: _isGenerating,
+        generationError: _generationError,
+        onGenerate: () => _generate(feed, force: false),
+      ),
       WeeklyReviewFreshness.current ||
-      WeeklyReviewFreshness.stale =>
-        _CurrentReview(
-          feed: feed,
-          isGenerating: _isGenerating,
-          generationError: _generationError,
-          onRefresh: () => _generate(feed, force: true),
-        ),
+      WeeklyReviewFreshness.stale => _CurrentReview(
+        feed: feed,
+        isGenerating: _isGenerating,
+        generationError: _generationError,
+        onRefresh: () => _generate(feed, force: true),
+      ),
     };
   }
 
-  Future<void> _generate(
-    WeeklyReviewFeed feed, {
-    required bool force,
-  }) async {
+  Future<void> _generate(WeeklyReviewFeed feed, {required bool force}) async {
     if (_isGenerating) return;
     setState(() {
       _isGenerating = true;
       _generationError = null;
     });
     try {
-      await ref.read(weeklyReviewRepositoryProvider).generate(
-            periodKey: feed.periodKey,
-            force: force,
-          );
+      await ref
+          .read(weeklyReviewRepositoryProvider)
+          .generate(periodKey: feed.periodKey, force: force);
       ref.invalidate(latestWeeklyReviewProvider);
     } catch (_) {
       if (mounted) {
@@ -172,7 +170,7 @@ class _NotReadyReviewCard extends StatelessWidget {
           Text(_periodLabel(feed)),
           const SizedBox(height: AppSpacing.sm),
           const Text(
-            'There is not enough saved activity yet. Keep completing tasks, habits, Focus sessions, and recovery check-ins. Nothing will change automatically.',
+            'Not enough activity last week. Keep logging tasks, habits, Focus or recovery.',
           ),
         ],
       ),
@@ -207,15 +205,15 @@ class _MissingReviewCard extends StatelessWidget {
           Text(_periodLabel(feed)),
           const SizedBox(height: AppSpacing.sm),
           const Text(
-            'Create a rule-based review from your saved activity. This does not change any task, habit, or calendar item.',
+            'Review saved activity without changing tasks, habits or your calendar.',
           ),
           if (generationError != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
               generationError!,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                color: Theme.of(context).colorScheme.error,
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -227,9 +225,7 @@ class _MissingReviewCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(AppIcons.factCheckOutlined),
-            label: Text(
-              isGenerating ? 'Creating…' : 'Create weekly review',
-            ),
+            label: Text(isGenerating ? 'Creating…' : 'Create weekly review'),
           ),
         ],
       ),
@@ -257,69 +253,68 @@ class _CurrentReview extends StatelessWidget {
     return Column(
       children: [
         AppCard(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.md,
+            AppSpacing.xs,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final summary = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Last week in context',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(_periodLabel(feed)),
-                    ],
-                  );
-                  final status = AppStatusPill(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Text(
+                    'Last week',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  AppStatusPill(
                     label: stale ? 'Needs update' : 'Up to date',
-                    tone:
-                        stale ? AppStatusTone.attention : AppStatusTone.success,
-                  );
-                  if (constraints.maxWidth < 480 ||
-                      MediaQuery.textScalerOf(context).scale(16) >= 28) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        summary,
-                        const SizedBox(height: AppSpacing.sm),
-                        status,
-                      ],
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: summary),
-                      const SizedBox(width: AppSpacing.sm),
-                      status,
-                    ],
-                  );
-                },
+                    tone: stale
+                        ? AppStatusTone.attention
+                        : AppStatusTone.success,
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              Text(review.narrative),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                '${_qualityLabel(review.dataQuality)} data quality',
-                style: Theme.of(context).textTheme.labelMedium,
+                _periodLabel(feed),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.visualTokens.textSecondary,
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              const AppInfoSectionDisclosure(
-                heading: 'How this review is created',
+              Text(review.narrative),
+              AppInfoDisclosure(
+                topic: 'How this review is created',
                 description:
                     'The review summarizes saved activity with fixed rules. It never changes tasks, habits, or calendar items.',
-                compactHeading: true,
                 keyPrefix: 'weekly-review-info',
+                headerBuilder: (context, info) => Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_qualityLabel(review.dataQuality)} data quality',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              color: context.visualTokens.textSecondary,
+                            ),
+                      ),
+                    ),
+                    info,
+                  ],
+                ),
               ),
               if (stale) ...[
                 const SizedBox(height: AppSpacing.md),
                 const AppStatePanel(
                   title: 'Review needs an update',
                   message:
-                      'Your saved activity changed after this review. Update it to see the current weekly facts.',
+                      'Activity changed. Update it to see the current weekly facts.',
                   tone: AppStatusTone.attention,
                   icon: AppIcons.updateOutlined,
                 ),
@@ -348,6 +343,7 @@ class _WeeklyFactsCard extends StatelessWidget {
   });
 
   final WeeklyReviewFacts facts;
+
   final bool isGenerating;
   final String? generationError;
   final VoidCallback onRefresh;
@@ -355,64 +351,55 @@ class _WeeklyFactsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Weekly facts',
-            style: Theme.of(context).textTheme.titleLarge,
+          _FactTile(
+            icon: AppIcons.taskAltOutlined,
+            label: 'Tasks completed',
+            value: '${facts.tasks.completed}',
           ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              _FactTile(
-                label: 'Completed',
-                value:
-                    '${facts.tasks.completed} tasks · ${facts.habits.completed} habit outcomes',
-              ),
-              _FactTile(label: 'Skipped', value: '${facts.habits.skipped}'),
-              _FactTile(label: 'Missed', value: '${facts.habits.missed}'),
-              _FactTile(
-                label: 'Carried',
-                value:
-                    '${facts.tasks.carried} · ${facts.tasks.overdueCarried} overdue',
-              ),
-              _FactTile(
-                label: 'Recovery days',
-                value:
-                    '${facts.recovery.recoveryDays}/${facts.recovery.observedDays} observed',
-              ),
-            ],
+          _FactTile(
+            icon: AppIcons.eventRepeatOutlined,
+            label: 'Carried over',
+            value: [
+              '${facts.tasks.carried}',
+              if (facts.tasks.overdueCarried > 0)
+                '${facts.tasks.overdueCarried} overdue',
+            ].join(' · '),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            '${facts.habits.scheduledOpportunities} scheduled habit opportunities · '
-            '${facts.habits.recoveryOpen} recovery-open · '
-            '${facts.habits.unknown} unknown',
+          _FactTile(
+            icon: AppIcons.timerOutlined,
+            label: 'Focus',
+            value:
+                '${facts.focus.completedSessions} completed · ${facts.focus.actualMinutes} min',
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${facts.habits.stableDefinitions} stable habit definitions · '
-            '${facts.habits.changedDefinitions} changed definitions',
+          _FactTile(
+            icon: AppIcons.selfImprovementOutlined,
+            label: 'Recovery days',
+            value: facts.recovery.observedDays == 0
+                ? 'No data'
+                : '${facts.recovery.recoveryDays}/${facts.recovery.observedDays} observed',
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${facts.focus.completedSessions} completed focus sessions · '
-            '${facts.focus.actualMinutes} actual minutes',
-          ),
+          const Divider(height: AppSpacing.md),
+          _HabitBreakdown(habits: facts.habits),
           if (generationError != null) ...[
             const SizedBox(height: AppSpacing.md),
             Text(
               generationError!,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                color: Theme.of(context).colorScheme.error,
+              ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
+          const Divider(height: AppSpacing.md),
+          TextButton.icon(
             onPressed: isGenerating ? null : onRefresh,
             icon: isGenerating
                 ? const SizedBox.square(
@@ -420,9 +407,7 @@ class _WeeklyFactsCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(AppIcons.refresh),
-            label: Text(
-              isGenerating ? 'Updating…' : 'Update weekly review',
-            ),
+            label: Text(isGenerating ? 'Updating…' : 'Update weekly review'),
           ),
         ],
       ),
@@ -430,27 +415,92 @@ class _WeeklyFactsCard extends StatelessWidget {
   }
 }
 
-class _FactTile extends StatelessWidget {
-  const _FactTile({required this.label, required this.value});
+class _HabitBreakdown extends StatelessWidget {
+  const _HabitBreakdown({required this.habits});
+  final WeeklyHabitFacts habits;
 
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final statuses = [
+      if (habits.recoveryOpen > 0)
+        '${habits.recoveryOpen} open on recovery days',
+      if (habits.unknown > 0) '${habits.unknown} unknown',
+    ];
+    return ExpansionTile(
+      key: const ValueKey('weekly-habits'),
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      leading: AppMenuIcon(
+        AppIcons.repeatOutlined,
+        color: context.visualTokens.brand,
+      ),
+      title: Text('Habits', style: text.titleMedium),
+      subtitle: Text(
+        [
+          '${habits.completed} completed · ${habits.scheduledOpportunities} scheduled',
+          if (statuses.isNotEmpty) statuses.join(' · '),
+        ].join('\n'),
+        style: text.bodySmall?.copyWith(
+          color: context.visualTokens.textSecondary,
+        ),
+      ),
+      children: [
+        _FactTile(label: 'Completed', value: '${habits.completed}'),
+        _FactTile(label: 'Skipped', value: '${habits.skipped}'),
+        _FactTile(label: 'Missed', value: '${habits.missed}'),
+        _FactTile(
+          label: 'Open on recovery days',
+          value: '${habits.recoveryOpen}',
+        ),
+        _FactTile(label: 'Unknown', value: '${habits.unknown}'),
+        _FactTile(
+          label: 'Habit settings',
+          value:
+              '${habits.stableDefinitions} unchanged · ${habits.changedDefinitions} changed',
+        ),
+      ],
+    );
+  }
+}
+
+class _FactTile extends StatelessWidget {
+  const _FactTile({this.icon, required this.label, required this.value});
+
+  final IconData? icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 128),
-      child: AppSurface(
-        variant: AppSurfaceVariant.subtle,
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(value, style: Theme.of(context).textTheme.titleSmall),
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            AppMenuIcon(icon!, color: context.visualTokens.brand),
+            const SizedBox(width: 12),
           ],
-        ),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: context.visualTokens.textSecondary,
+                  ),
+                ),
+                Text(value, style: theme.textTheme.titleSmall),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -461,7 +511,7 @@ String _periodLabel(WeeklyReviewFeed feed) =>
     '${DateFormat.yMMMd().format(feed.endsOn)} · ${feed.timezone}';
 
 String _qualityLabel(WeeklyReviewDataQuality quality) => switch (quality) {
-      WeeklyReviewDataQuality.insufficient => 'Insufficient',
-      WeeklyReviewDataQuality.partial => 'Partial',
-      WeeklyReviewDataQuality.sufficient => 'Sufficient',
-    };
+  WeeklyReviewDataQuality.insufficient => 'Insufficient',
+  WeeklyReviewDataQuality.partial => 'Partial',
+  WeeklyReviewDataQuality.sufficient => 'Sufficient',
+};

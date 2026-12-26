@@ -4,10 +4,13 @@ import 'package:my_life_graph/core/theme/app_icons.dart';
 
 import '../../../../composition/notifications_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../../../core/widgets/settings_target.dart';
 import '../../domain/entities/notification_delivery.dart';
 
@@ -64,149 +67,140 @@ class _NotificationSettingsPageState
         !state.requiresExactRetry &&
         !state.requiresReload;
 
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 20;
     final children = <Widget>[
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SwitchListTile(
-              key: const ValueKey('notification-delivery-consent'),
-              contentPadding: EdgeInsets.zero,
-              value: _deliveryEnabled,
-              onChanged: controlsEnabled
-                  ? (value) => setState(() {
-                      _deliveryEnabled = value;
-                      _dirty = true;
-                    })
-                  : null,
-              secondary: MediaQuery.textScalerOf(context).scale(16) > 20
-                  ? null
-                  : const Icon(AppIcons.chatCentered, size: 20),
-              title: const Text('Allow in-app banners'),
-              subtitle: const Text('Only while the app is open.'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const AppInfoSectionDisclosure(
-              heading: 'Delivery details',
-              description:
-                  'Android push is separate (Push reminders). Categories and quiet hours do not enable delivery. Banners never include private check-in details.',
-              keyPrefix: 'notification-info',
-            ),
-            if (settings.consentedAt != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                _deliveryEnabled
-                    ? 'In-app banners are on.'
-                    : 'In-app banners are off. Saved Inbox items remain available.',
-                key: const ValueKey('notification-consent-status'),
-                style: Theme.of(context).textTheme.labelLarge,
+      AppSettingsGroup('', [
+        AppInfoDisclosure(
+          topic: 'Delivery details',
+          description:
+              'Android push is separate (Push reminders). Categories and quiet hours do not enable delivery. Banners never include private check-in details.',
+          keyPrefix: 'notification-info',
+          headerBuilder: (context, info) => Row(
+            children: [
+              const SizedBox(width: 3),
+              info,
+              Expanded(
+                child: SwitchListTile(
+                  contentPadding: const EdgeInsetsDirectional.only(
+                    start: 1,
+                    end: 14,
+                  ),
+                  key: const ValueKey('notification-delivery-consent'),
+                  value: _deliveryEnabled,
+                  onChanged: controlsEnabled
+                      ? (value) => setState(() {
+                          _deliveryEnabled = value;
+                          _dirty = true;
+                        })
+                      : null,
+                  title: const Text('Allow in-app banners'),
+                  subtitle: const Text('While the app is open'),
+                ),
               ),
             ],
-          ],
+          ),
         ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Show banners for',
-              style: Theme.of(context).textTheme.labelLarge,
+        if (settings.consentedAt != null && !_deliveryEnabled)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Saved Inbox items stay available.',
+              key: ValueKey('notification-consent-status'),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            _categorySwitch(
-              key: 'notification-category-recovery',
-              title: 'Recovery mode',
-              subtitle: 'When Today suggests recovery.',
-              value: _recoveryPrompt,
-              enabled: controlsEnabled,
-              onChanged: (value) => _setDraft(() => _recoveryPrompt = value),
-            ),
-            _categorySwitch(
-              key: 'notification-category-weekly',
-              title: 'Weekly review',
-              subtitle: 'Mondays · Previous week',
-              value: _weeklySummary,
-              enabled: controlsEnabled,
-              onChanged: (value) => _setDraft(() => _weeklySummary = value),
-            ),
-          ],
+          ),
+      ]),
+      AppSettingsGroup('Show banners for', [
+        _categorySwitch(
+          key: 'notification-category-recovery',
+          title: 'Recovery mode',
+          subtitle: 'When Today suggests it',
+          value: _recoveryPrompt,
+          enabled: controlsEnabled,
+          onChanged: (value) => _setDraft(() => _recoveryPrompt = value),
         ),
-      ),
-      AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Schedule', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: AppSpacing.sm),
-            SettingsTarget(
-              active: widget.target == 'quiet',
-              child: SwitchListTile(
-                key: const ValueKey('notification-quiet-hours-enabled'),
-                contentPadding: EdgeInsets.zero,
-                value: _quietHoursEnabled,
+        _categorySwitch(
+          key: 'notification-category-weekly',
+          title: 'Weekly review',
+          subtitle: 'Mondays · Previous week',
+          value: _weeklySummary,
+          enabled: controlsEnabled,
+          onChanged: (value) => _setDraft(() => _weeklySummary = value),
+        ),
+      ]),
+      AppSettingsGroup('Schedule', [
+        SettingsTarget(
+          active: widget.target == 'quiet',
+          child: SwitchListTile(
+            key: const ValueKey('notification-quiet-hours-enabled'),
+            value: _quietHoursEnabled,
+            onChanged: controlsEnabled
+                ? (value) => _setDraft(() => _quietHoursEnabled = value)
+                : null,
+            secondary: compact
+                ? null
+                : const AppMenuIcon(AppIcons.darkModeOutlined),
+            title: const Text('Quiet hours'),
+            subtitle: _quietHoursEnabled
+                ? const Text('Profile time zone')
+                : null,
+          ),
+        ),
+        if (_quietHoursEnabled) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: AppSpacing.xs,
+            ),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('notification-quiet-start'),
+                  onPressed: controlsEnabled
+                      ? () => _chooseTime(isStart: true)
+                      : null,
+                  icon: const Icon(AppIcons.bedtimeOutlined),
+                  label: Text('Starts $_quietStartsAt'),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('notification-quiet-end'),
+                  onPressed: controlsEnabled
+                      ? () => _chooseTime(isStart: false)
+                      : null,
+                  icon: const Icon(AppIcons.wbSunnyOutlined),
+                  label: Text('Ends $_quietEndsAt'),
+                ),
+              ],
+            ),
+          ),
+        ],
+        SettingsTarget(
+          active: widget.target == 'limit',
+          child: ListTile(
+            leading: compact ? null : const AppMenuIcon(AppIcons.tuneOutlined),
+            title: const Text('Daily limit'),
+            trailing: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                key: const ValueKey('notification-daily-limit'),
+                value: _dailyLimit,
                 onChanged: controlsEnabled
-                    ? (value) => _setDraft(() => _quietHoursEnabled = value)
+                    ? (value) {
+                        if (value != null) {
+                          _setDraft(() => _dailyLimit = value);
+                        }
+                      }
                     : null,
-                secondary: MediaQuery.textScalerOf(context).scale(16) > 20
-                    ? null
-                    : const Icon(AppIcons.darkModeOutlined, size: 20),
-                title: const Text('Quiet hours'),
-                subtitle: const Text('Uses your saved profile timezone.'),
-              ),
-            ),
-            if (_quietHoursEnabled) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  OutlinedButton.icon(
-                    key: const ValueKey('notification-quiet-start'),
-                    onPressed: controlsEnabled
-                        ? () => _chooseTime(isStart: true)
-                        : null,
-                    icon: const Icon(AppIcons.bedtimeOutlined),
-                    label: Text('Starts $_quietStartsAt'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('notification-quiet-end'),
-                    onPressed: controlsEnabled
-                        ? () => _chooseTime(isStart: false)
-                        : null,
-                    icon: const Icon(AppIcons.wbSunnyOutlined),
-                    label: Text('Ends $_quietEndsAt'),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            SettingsTarget(
-              active: widget.target == 'limit',
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Maximum reminders per day')),
-                  DropdownButton<int>(
-                    key: const ValueKey('notification-daily-limit'),
-                    value: _dailyLimit,
-                    onChanged: controlsEnabled
-                        ? (value) {
-                            if (value != null) {
-                              _setDraft(() => _dailyLimit = value);
-                            }
-                          }
-                        : null,
-                    items: [
-                      for (var value = 1; value <= 5; value++)
-                        DropdownMenuItem(value: value, child: Text('$value')),
-                    ],
-                  ),
+                items: [
+                  for (var value = 1; value <= 5; value++)
+                    DropdownMenuItem(value: value, child: Text('$value')),
                 ],
               ),
             ),
-          ],
+          ),
         ),
-      ),
+      ]),
       if (state.error != null)
         AppCard(
           child: Column(
@@ -246,7 +240,7 @@ class _NotificationSettingsPageState
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(AppIcons.saveOutlined),
-          label: const Text('Save in-app reminders'),
+          label: const Text('Save'),
         ),
       ),
     ];
@@ -262,6 +256,8 @@ class _NotificationSettingsPageState
     if (widget.embedded) return body;
     return AppPage(
       title: 'In-app reminders',
+      maxWidth: 720,
+      compactHeader: true,
       backFallback: AppRoutes.settings,
       children: [body],
     );
@@ -281,13 +277,11 @@ class _NotificationSettingsPageState
         key: ValueKey(key),
         secondary: MediaQuery.textScalerOf(context).scale(16) > 20
             ? null
-            : Icon(
+            : AppMenuIcon(
                 key.endsWith('weekly')
                     ? AppIcons.calendarTodayOutlined
                     : AppIcons.heartbeat,
-                size: 20,
               ),
-        contentPadding: EdgeInsets.zero,
         value: value,
         onChanged: enabled ? onChanged : null,
         title: Text(title),
@@ -340,22 +334,13 @@ class _NotificationSettingsPageState
     if (_deliveryEnabled && !settings.inAppDeliveryEnabled) {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Allow in-app banners?'),
-          content: const Text(
-            'These turn on only with your explicit consent. MyLifeGraph may show fixed, privacy-safe banners while the app is open. It cannot notify you after you close it.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('notification-consent-confirm'),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Allow while open'),
-            ),
-          ],
+        builder: (context) => AppConfirmationDialog(
+          title: 'Allow in-app banners?',
+          icon: AppIcons.notificationsNone,
+          message:
+              'Banners turn on only with your explicit consent. They show fixed, privacy-safe messages while the app is open.',
+          confirmLabel: 'Allow while open',
+          confirmKey: const ValueKey('notification-consent-confirm'),
         ),
       );
       if (confirmed != true || !mounted) return;

@@ -11,6 +11,7 @@ import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
 import 'package:my_life_graph/core/contracts/account_deletion.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/widgets/app_card.dart';
+import 'package:my_life_graph/core/widgets/app_editor.dart';
 import 'package:my_life_graph/features/auth/data/auth_repository.dart';
 import 'package:my_life_graph/features/auth/domain/app_session.dart';
 import 'package:my_life_graph/features/coach/data/coach_credential_store.dart';
@@ -147,7 +148,7 @@ void main() {
       if (width >= 1100) {
         expect(tester.getTopLeft(field).dy, initialSearchY);
       }
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(account.deleteCalls, 0);
       if (width == 320) {
         await tester.binding.handlePopRoute();
@@ -474,11 +475,11 @@ void main() {
     await tester.tap(setting.hitTestable());
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Across all exam and assignment plans.'),
+      find.textContaining('Shared by exams and assignments.'),
       findsOneWidget,
     );
     expect(
-      find.textContaining('Existing reservations stay unchanged.'),
+      find.textContaining('Plan limits and reserved times stay the same.'),
       findsOneWidget,
     );
     expect(find.textContaining('marked Needs review'), findsNothing);
@@ -558,8 +559,11 @@ void main() {
     expect(setting.hitTestable(), findsOneWidget);
     await tester.tap(setting.hitTestable());
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
-    expect(tester.widget<AlertDialog>(dialog).scrollable, isTrue);
+    final dialog = find.byType(AppEditorDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.byType(SingleChildScrollView)),
+      findsWidgets,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('daily-preparation-budget-input')),
       '120',
@@ -1005,9 +1009,15 @@ void main() {
       await tester.tap(changeTimezone.hitTestable());
       await tester.pumpAndSettle();
 
-      var dialog = find.byType(AlertDialog);
+      var dialog = find.byType(AppEditorDialog);
       expect(dialog, findsOneWidget);
-      expect(tester.widget<AlertDialog>(dialog).scrollable, isTrue);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsWidgets,
+      );
       final saveTimezone = find.widgetWithText(FilledButton, 'Save timezone');
       await tester.ensureVisible(saveTimezone);
       await tester.pumpAndSettle();
@@ -1028,9 +1038,15 @@ void main() {
       await tester.tap(deleteEntry);
       await tester.pumpAndSettle();
 
-      dialog = find.byType(AlertDialog);
+      dialog = find.byType(AppEditorDialog);
       expect(dialog, findsOneWidget);
-      expect(tester.widget<AlertDialog>(dialog).scrollable, isTrue);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsWidgets,
+      );
       await tester.enterText(
         find.widgetWithText(TextField, 'Type DELETE to confirm'),
         'DELETE',

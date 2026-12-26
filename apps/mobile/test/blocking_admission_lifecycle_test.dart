@@ -115,14 +115,15 @@ void main() {
     final setup = find.widgetWithText(TextButton, 'Set up tag');
     await tester.ensureVisible(setup);
     await tester.tap(setup);
-    // The method editor deliberately keeps its saving spinner active while
-    // the name dialog and pending reader belong to this enrollment.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    // The method editor retains exclusive admission while the name
+    // dialog is open, but has not started an actual save.
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(gateway.calls, isNot(contains('nfc')));
     final gate = Completer<void>();
     gateway.nextVisibleReply = gate;
     gateway.pendingScan = Completer<void>();
-    await tester.tap(find.widgetWithText(TextButton, 'Scan'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Scan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(gateway.nextVisibleReply, isNull);

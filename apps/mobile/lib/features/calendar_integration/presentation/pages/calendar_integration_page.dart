@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
@@ -29,6 +30,7 @@ class CalendarIntegrationPage extends ConsumerWidget {
 
     return AppPage(
       title: 'Calendar import',
+      maxWidth: 760,
       compactHeader: true,
       backFallback: AppRoutes.settings,
       actions: [
@@ -176,7 +178,7 @@ class _ConnectionSetupCard extends StatelessWidget {
         label.runes.length <= 80;
     return AppCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const AppInfoSectionDisclosure(
             heading: 'Set up file import',
@@ -186,19 +188,24 @@ class _ConnectionSetupCard extends StatelessWidget {
             keyPrefix: 'calendar-info',
           ),
           const SizedBox(height: AppSpacing.sm),
-          const Text('Name your calendar, then allow read-only import.'),
-          const SizedBox(height: AppSpacing.md),
-          TextFormField(
-            key: const ValueKey('calendar-source-label'),
-            initialValue: state.sourceLabel,
-            enabled: !fieldsLocked,
-            maxLength: 80,
-            decoration: const InputDecoration(
-              labelText: 'Calendar name',
-              hintText: 'Work calendar',
-              counterText: '',
+          AppEditorFields(
+            child: TextFormField(
+              key: const ValueKey('calendar-source-label'),
+              initialValue: state.sourceLabel,
+              enabled: !fieldsLocked,
+              maxLength: 80,
+              decoration: const InputDecoration(
+                labelText: 'Calendar name',
+                hintText: 'Work calendar',
+                counterText: '',
+              ),
+              onChanged: controller.updateSourceLabel,
             ),
-            onChanged: controller.updateSourceLabel,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Only basic event details are stored. MyLifeGraph won’t change your calendar or send event text to AI.',
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -207,9 +214,6 @@ class _ConnectionSetupCard extends StatelessWidget {
                 ? null
                 : (value) => controller.setConsentAccepted(value ?? false),
             title: const Text('I consent to this read-only import'),
-            subtitle: const Text(
-              'Read calendar events and store event basics only. MyLifeGraph will not change the source calendar or send event text to AI.',
-            ),
             controlAffinity: ListTileControlAffinity.leading,
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -718,21 +722,12 @@ class _SourceControlsMenu extends StatelessWidget {
   Future<bool> _confirmDisconnect(BuildContext context) async {
     return await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Disconnect calendar source?'),
-            content: const Text(
-              'Further imports will stop. The saved read-only copy remains visible but may become out of date. The source calendar is not changed.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Disconnect'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Disconnect calendar source?',
+            icon: AppIcons.linkOff,
+            message:
+                'Imports stop. The saved read-only copy stays visible but may become outdated. Your source calendar stays unchanged.',
+            confirmLabel: 'Disconnect',
           ),
         ) ??
         false;
@@ -741,22 +736,13 @@ class _SourceControlsMenu extends StatelessWidget {
   Future<bool> _confirmRemoveEmpty(BuildContext context) async {
     return await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Remove empty source?'),
-            content: const Text(
-              'No file was imported. Removes this source so you can add another. '
-              'Your calendar and plans stay unchanged.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove source'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Remove empty source?',
+            icon: AppIcons.linkOff,
+            message:
+                'No file was imported. Remove this source to add another. Your calendar and plans stay unchanged.',
+            confirmLabel: 'Remove source',
+            destructive: true,
           ),
         ) ??
         false;
@@ -765,21 +751,14 @@ class _SourceControlsMenu extends StatelessWidget {
   Future<bool> _confirmDelete(BuildContext context) async {
     return await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Delete imported calendar data?'),
-            content: const Text(
-              'This permanently clears any local imported events and import history and releases the disconnected source. Manual and Setup commitments remain unchanged, and no source calendar is contacted.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Delete local imported data'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Delete imported calendar data?',
+            icon: AppIcons.deleteOutline,
+            message:
+                'This permanently deletes imported events and import history from MyLifeGraph and frees the disconnected source. '
+                'Manual and Setup commitments stay unchanged. No source calendar is contacted.',
+            confirmLabel: 'Delete local imported data',
+            destructive: true,
           ),
         ) ??
         false;

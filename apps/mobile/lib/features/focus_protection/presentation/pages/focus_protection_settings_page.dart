@@ -6,7 +6,11 @@ import '../../../../core/constants/app_radii.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../application/focus_protection_gateway.dart';
 import '../../domain/focus_protection.dart';
 
@@ -283,6 +287,13 @@ class _FocusProtectionSettingsPageState
     final configuration = status?.configuration;
     final enabled = configuration?.enabled == true;
     final controlsEnabled = !_busy && !_configurationLocked;
+    final timerChannel = status?.blockingTimerChannel;
+    final timerHint = switch (timerChannel) {
+      BlockingTimerChannel.appOff => 'Allow notifications in Android first.',
+      BlockingTimerChannel.channelOff => 'Enable this channel in Android.',
+      BlockingTimerChannel.needsException => 'Check the Do Not Disturb exception.',
+      _ => null,
+    };
     final apps = (_apps ?? const <InstalledLaunchableApp>[])
         .where(
           (app) =>
@@ -292,8 +303,21 @@ class _FocusProtectionSettingsPageState
         )
         .toList(growable: false);
 
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+    // The disabled permission row already explains its effect. Preserve
+    // every other warning, including inconsistent or unknown native state.
+    final limitations = status?.warnings.where((warning) {
+      if (warning == FocusProtectionWarning.accessibilityDisabled) {
+        return status.accessibilityEnabled;
+      }
+      if (warning == FocusProtectionWarning.notificationPolicyMissing) {
+        return status.notificationPolicyGranted;
+      }
+      return true;
+    }).toList() ?? const <FocusProtectionWarning>[];
     return AppPage(
-      title: 'Focus protection',
+      title: widget.permissionsOnly ? 'Permissions & limits' : 'Focus protection',
+      maxWidth: 680,
       subtitle: 'App blocking · This device only',
       compactHeader: true,
       backFallback: AppRoutes.settings,
@@ -346,80 +370,92 @@ class _FocusProtectionSettingsPageState
                 ],
               ),
             ),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: SwitchListTile(
+          AppSettingsGroup('', [
+            SwitchListTile(
               key: const ValueKey('focus-protection-master-switch'),
               value: configuration.enabled,
               onChanged: controlsEnabled
                   ? (value) => _save(configuration.copyWith(enabled: value))
                   : null,
-              secondary: const Icon(AppIcons.lockOutline),
+              secondary: largeText ? null : const AppMenuIcon(AppIcons.lockOutline),
               title: const Text('Enable protection'),
-              subtitle: const Text(
-                'Use your app rules and Focus preferences.',
+            ),
+            SwitchListTile(
+              secondary: largeText ? null : const AppMenuIcon(AppIcons.squaresFour),
+              value: configuration.blockSelectedApps,
+              onChanged: controlsEnabled && enabled
+                  ? (value) => _save(configuration.copyWith(blockSelectedApps: value))
+                  : null,
+              title: const Text('Block selected apps'),
+              subtitle: const Text('Includes browsers'),
+            ),
+            if (configuration.blockSelectedApps && !widget.permissionsOnly)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: OutlinedButton.icon(
+                  icon: const Icon(AppIcons.tuneOutlined),
+                  label: const Text('Rules for selected apps'),
+                  onPressed: controlsEnabled && enabled && configuration.selectedPackages.isNotEmpty
+                      ? () => _editSchedule(configuration) : null,
+                ),
               ),
+            SwitchListTile(
+              key: const ValueKey('blocking-timers-in-dnd'),
+              secondary: largeText ? null : const AppMenuIcon(AppIcons.timerOutlined),
+              title: const Text('Show timers in Do Not Disturb'),
+              subtitle: Text(
+                !configuration.showBlockingTimersInDnd
+                    ? 'Hidden during Do Not Disturb'
+                    : switch (timerChannel) {
+                        BlockingTimerChannel.focusRestricted => 'Focus silencing can hide timers.',
+                        BlockingTimerChannel.system => 'Android may hide timers.',
+                        _ => 'Silent · App blocking only',
+                      },
+              ),
+              value: configuration.showBlockingTimersInDnd,
+              onChanged: controlsEnabled && enabled && configuration.blockSelectedApps
+                  ? (value) => _save(configuration.copyWith(showBlockingTimersInDnd: value))
+                  : null,
             ),
-          ),
-          AppCard(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: configuration.blockSelectedApps,
-                  onChanged: controlsEnabled && enabled
-                      ? (value) => _save(
-                          configuration.copyWith(blockSelectedApps: value),
-                        )
-                      : null,
-                  title: const Text('Block selected apps'),
-                  subtitle: const Text('Block whole apps, including browsers.'),
-                ),
-                if (configuration.blockSelectedApps && !widget.permissionsOnly) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    icon: const Icon(AppIcons.tuneOutlined),
-                    label: const Text('Rules for selected apps'),
-                    onPressed: controlsEnabled && enabled && configuration.selectedPackages.isNotEmpty
-                        ? () => _editSchedule(configuration) : null,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                const Divider(height: 1),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: configuration.silenceNotifications,
-                  onChanged: controlsEnabled && enabled
-                      ? (value) => _save(
-                          configuration.copyWith(silenceNotifications: value),
-                        )
-                      : null,
-                  title: const Text('Silence during Focus'),
-                  subtitle: const Text(
-                    'Alarms, favorite/repeated callers and media stay allowed.',
-                  ),
-                ),
-              ],
+            SwitchListTile(
+              secondary: largeText ? null : const AppMenuIcon(AppIcons.notificationsNone),
+              value: configuration.silenceNotifications,
+              onChanged: controlsEnabled && enabled
+                  ? (value) => _save(configuration.copyWith(silenceNotifications: value))
+                  : null,
+              title: const Text('Silence during Focus'),
+              subtitle: const Text('Alarms, favorite/repeated callers and media stay allowed.'),
             ),
-          ),
-          _PermissionCard(
-            title: 'Accessibility access',
-            description: status!.accessibilityEnabled
-                ? 'Allowed. Website address bars need separate consent.'
-                : 'Needed only to recognize and cover selected apps.',
-            granted: status.accessibilityEnabled,
-            enabled: !_busy,
-            onPressed: _openAccessibilitySettings,
-          ),
-          _PermissionCard(
-            title: 'Do Not Disturb access',
-            description: status.notificationPolicyGranted
-                ? 'Allowed for the MyLifeGraph Focus rule.'
-                : 'Needed only for notification silencing.',
-            granted: status.notificationPolicyGranted,
-            enabled: !_busy,
-            onPressed: _openNotificationPolicySettings,
-          ),
+          ]),
+          AppSettingsGroup('Android permissions', [
+            if (enabled && configuration.blockSelectedApps &&
+                configuration.showBlockingTimersInDnd && timerHint != null)
+              _PermissionRow(
+                title: 'Blocking timers',
+                description: timerHint,
+                granted: false,
+                enabled: !_busy,
+                onPressed: _openBlockingTimerSettings,
+              ),
+            _PermissionRow(
+              title: 'Accessibility access',
+              description: status!.accessibilityEnabled
+                  ? 'Allowed. Website address bars need separate consent.'
+                  : 'Off. App blocking needs this access.',
+              granted: status.accessibilityEnabled,
+              enabled: !_busy,
+              onPressed: _openAccessibilitySettings,
+            ),
+            _PermissionRow(
+              title: 'Do Not Disturb access',
+              description: status.notificationPolicyGranted
+                  ? 'Focus rule and blocking timers'
+                  : 'Off · Needed for automatic exceptions',
+              granted: status.notificationPolicyGranted,
+              enabled: !_busy,
+              onPressed: _openNotificationPolicySettings,
+            ),
+          ]),
           if (!widget.permissionsOnly) AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,29 +567,35 @@ class _FocusProtectionSettingsPageState
               ],
             ),
           ),
-          if (status.warnings.isNotEmpty)
+          if (limitations.isNotEmpty)
             AppCard(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     'Current limitations',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  for (final warning in status.warnings)
+                  for (final warning in limitations)
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                      child: Text('• ${focusProtectionWarningText(warning)}'),
+                      child: Text(focusProtectionWarningText(warning)),
                     ),
                 ],
               ),
             ),
-          const AppCard(
+          AppCard(
+            padding: EdgeInsets.zero,
             child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Privacy & limits'),
-              children: [
+              shape: const Border(),
+              collapsedShape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                AppSpacing.md, 0, AppSpacing.md, AppSpacing.md,
+              ),
+              leading: largeText ? null : const AppMenuIcon(AppIcons.shieldOutlined),
+              title: const Text('Privacy & limits'),
+              children: const [
                 Text(
                   'App protection uses foreground app changes. Optional website protection reads only supported browser address bars after separate consent. No messages or page content are read or uploaded. Settings, calls, alarms and uninstall remain available.',
                 ),
@@ -673,13 +715,26 @@ class _FocusProtectionSettingsPageState
     }
   }
 
+  Future<void> _openBlockingTimerSettings() async {
+    final gateway = ref.read(focusProtectionGatewayProvider);
+    if (gateway is! BlockingTimerSettingsGateway) {
+      _showMessage('Timer settings are unavailable on this device.');
+      return;
+    }
+    try {
+      await (gateway as BlockingTimerSettingsGateway).openBlockingTimerSettings();
+    } catch (_) {
+      if (mounted) _showMessage('Could not open Android timer settings.');
+    }
+  }
+
   Future<void> _openNotificationPolicySettings() async {
     var configuration = _status!.configuration;
     if (!configuration.hasConsent(focusProtectionNotificationPolicyConsent)) {
       final agreed = await _showDisclosure(
         title: 'Allow notification silencing?',
         body:
-            'Do Not Disturb access lets MyLifeGraph control one rule during a protected Focus session. It does not read or delete notifications and does not change other apps’ rules.',
+            'MyLifeGraph can use one rule to silence notifications during Focus and request an exception for silent blocking timers when enabled. It does not read or delete notifications or change other apps’ rules.',
         agreeLabel: 'Agree and open settings',
       );
       if (agreed != true || !mounted) return;
@@ -718,19 +773,12 @@ class _FocusProtectionSettingsPageState
   }) {
     return showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(agreeLabel),
-          ),
-        ],
+      builder: (_) => AppConfirmationDialog(
+        title: title,
+        icon: AppIcons.shieldOutlined,
+        cancelLabel: 'Not now',
+        confirmLabel: agreeLabel,
+        message: body,
       ),
     );
   }
@@ -799,8 +847,8 @@ class _FocusProtectionSettingsPageState
   }
 }
 
-class _PermissionCard extends StatelessWidget {
-  const _PermissionCard({
+class _PermissionRow extends StatelessWidget {
+  const _PermissionRow({
     required this.title,
     required this.description,
     required this.granted,
@@ -816,17 +864,17 @@ class _PermissionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        leading: Icon(
-          granted ? AppIcons.checkCircleOutline : AppIcons.warningAmberOutlined,
-        ),
-        title: Text(title),
-        subtitle: Text(description),
-        trailing: const Icon(AppIcons.settingsOutlined),
-        onTap: enabled ? onPressed : null,
-      ),
+    return ListTile(
+      leading: MediaQuery.textScalerOf(context).scale(16) > 20
+          ? null
+          : AppMenuIcon(
+              granted ? AppIcons.checkCircleOutline : AppIcons.warningAmberOutlined,
+              color: granted ? context.visualTokens.success : context.visualTokens.attention,
+            ),
+      title: Text(title),
+      subtitle: Text(description),
+      trailing: const AppMenuIcon.end(icon: AppIcons.settingsOutlined),
+      onTap: enabled ? onPressed : null,
     );
   }
 }

@@ -260,7 +260,7 @@ void main() {
         await tester.pumpAndSettle();
         final field = find.widgetWithText(TextField, 'Minutes');
         final confirm = find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(Dialog),
           matching: _save,
         );
         await tester.tap(field);

@@ -7,6 +7,7 @@ import '../../core/supabase/supabase_providers.dart';
 import '../../core/utils/client_uuid.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/widgets/app_surface.dart';
+import '../../core/widgets/app_editor.dart';
 import '../auth_providers.dart';
 
 const coachPhoneDataVersion = 'coach-phone-data-v1';
@@ -120,10 +121,18 @@ class _CoachPhoneDataSheetState extends ConsumerState<CoachPhoneDataSheet> {
     try {
       agree = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Share phone summaries?'),
-          scrollable: true,
-          content: const Column(
+        builder: (ctx) => AppEditorDialog(
+          title: 'Share phone summaries?',
+          icon: AppIcons.deviceMobile,
+          secondary: TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          primary: FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Agree'),
+          ),
+          child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -154,16 +163,6 @@ class _CoachPhoneDataSheetState extends ConsumerState<CoachPhoneDataSheet> {
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Agree'),
-            ),
-          ],
         ),
       );
     } finally {
@@ -307,27 +306,20 @@ class _CoachPhoneDataSheetState extends ConsumerState<CoachPhoneDataSheet> {
                 icon: const Icon(AppIcons.refresh),
                 label: const Text('Sync now'),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: _busy ? null : _load,
-                    child: const Text('Reload'),
-                  ),
+            AppEditorActions(
+              secondary: TextButton(
+                onPressed: _busy ? null : _load,
+                child: const Text('Reload'),
+              ),
+              primary: Tooltip(
+                message: 'Delete shared data',
+                child: TextButton(
+                  onPressed: _busy || _state == null || _error != null
+                      ? null
+                      : () => _run(() => _command('delete')),
+                  child: const Text('Delete'),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Tooltip(
-                    message: 'Delete shared data',
-                    child: TextButton(
-                      onPressed: _busy || _state == null || _error != null
-                          ? null
-                          : () => _run(() => _command('delete')),
-                      child: const Text('Delete'),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context),

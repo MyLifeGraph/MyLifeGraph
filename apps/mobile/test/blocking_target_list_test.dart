@@ -162,6 +162,27 @@ void main() {
         ids,
       );
       expect(controller.offset, 0);
+
+      // Leave the first label at the viewport edge, then select the row
+      // immediately below it. The clipped row must stay at the same offset.
+      final rowHeight = tester
+          .getSize(find.byKey(const ValueKey('target-0')))
+          .height;
+      controller.jumpTo(rowHeight * 11 + 12);
+      await tester.pumpAndSettle();
+      final clippedBefore = tester.getTopLeft(anchor).dy;
+      expect(
+        clippedBefore,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('targets'))).dy),
+      );
+      await tester.tap(find.byKey(const ValueKey('target-12')));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(anchor).dy, closeTo(clippedBefore, .5));
+      controller.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('target-12')));
+      await tester.pumpAndSettle();
+      expect(selected, isEmpty);
       controller.jumpTo(560);
       await tester.pumpAndSettle();
       final bulkBefore = tester.getTopLeft(anchor).dy;

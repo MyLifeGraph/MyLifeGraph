@@ -48,7 +48,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   int _budget = 0, _until = 0;
   Set<String> _apps = {}, _sites = {};
   List<BlockingWindow> _windows = [];
-  late _AppCatalog _catalog;
+  late BlockingAppCatalog _catalog;
   bool _catalogLoading = false;
   String? _catalogError;
   @override
@@ -77,7 +77,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     _budgetEnabled = _budget > 0;
     _siteChoices.addAll(_sites);
     _siteOrder = {..._sites, ..._socialSites, ..._videoSites}.toList();
-    _catalog = _AppCatalog(widget.catalog);
+    _catalog = BlockingAppCatalog(widget.catalog);
     if (widget.loadCatalog != null) {
       _catalogLoading = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -95,7 +95,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       final catalog = await widget.loadCatalog!();
       if (!mounted) return;
       setState(() {
-        _catalog = _AppCatalog(catalog);
+        _catalog = BlockingAppCatalog(catalog);
         _catalogLoading = false;
       });
     } catch (_) {
@@ -134,8 +134,11 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     final icon = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
+        backgroundColor: Theme.of(ctx).colorScheme.surface.withAlpha(255),
         title: const Text('Plan icon'),
         content: Wrap(
+          alignment: WrapAlignment.center,
           spacing: 8,
           runSpacing: 8,
           children: [
@@ -794,39 +797,17 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
             listKey: const ValueKey('blocking-app-list'),
             onChanged: (id, value) =>
                 setState(() => value ? _apps.add(id) : _apps.remove(id)),
-            itemBuilder: (id, change) => _buildAppRow(ctx, id, change),
+            itemBuilder: (id, change) => _catalog.tile(
+              ctx,
+              id: id,
+              selected: _apps.contains(id),
+              onChanged: change,
+            ),
           ),
         ),
       ],
     ),
   );
-
-  Widget _buildAppRow(BuildContext ctx, String id, ValueChanged<bool> change) {
-    final icon = _catalog.icon(id);
-    final colors = Theme.of(ctx).colorScheme;
-    return CheckboxListTile(
-      key: ValueKey('blocking-app-$id'),
-      contentPadding: EdgeInsets.zero,
-      title: Tooltip(message: id, child: Text(_catalog.label(id))),
-      secondary: icon == null
-          ? const Icon(AppIcons.devicesOutlined)
-          : Image.memory(
-              icon,
-              width: 32,
-              height: 32,
-              errorBuilder: (_, _, _) => const SizedBox.square(
-                dimension: 32,
-                child: Icon(AppIcons.devicesOutlined),
-              ),
-            ),
-      value: _apps.contains(id),
-      checkboxScaleFactor: 1.25,
-      activeColor: colors.primary,
-      checkColor: colors.onPrimary,
-      side: BorderSide(color: colors.outline, width: 2),
-      onChanged: (value) => change(value!),
-    );
-  }
 
   Widget _buildWebsites(BuildContext ctx) => AppSurface(
     variant: AppSurfaceVariant.subtle,
@@ -932,49 +913,6 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   );
 }
 
-/// Indexed once per installed-app snapshot. A retry replaces the entire index,
-/// including decoded icons. A search or a selection only changes visibility.
-class _AppCatalog {
-  _AppCatalog(List<Map> apps) {
-    for (final app in apps) {
-      final id = app['packageName'] as String;
-      if (_byId.containsKey(id)) continue;
-      _byId[id] = app;
-      _searchLabels[id] = '${app['label']} $id'.toLowerCase();
-      if (app['category'] == 'Games') games.add(id);
-      if (_socialPackages.contains(id)) social.add(id);
-    }
-    _ids = List.unmodifiable(_byId.keys);
-  }
-
-  final _byId = <String, Map>{};
-  final _searchLabels = <String, String>{};
-  final _icons = <String, Uint8List?>{};
-  final games = <String>{};
-  final social = <String>{};
-  late final List<String> _ids;
-
-  String label(String id) => _byId[id]!['label'] as String;
-
-  List<String> visibleIds(String search, Set<String> selected) {
-    if (search.isEmpty) return _ids;
-    return [
-      for (final id in _ids)
-        if (selected.contains(id) || _searchLabels[id]!.contains(search)) id,
-    ];
-  }
-
-  Uint8List? icon(String id) => _icons.putIfAbsent(id, () {
-    final data = _byId[id]?['icon'];
-    if (data is! String || data.isEmpty) return null;
-    try {
-      return base64Decode(data);
-    } on FormatException {
-      return null;
-    }
-  });
-}
-
 class _MinutesDialog extends StatefulWidget {
   const _MinutesDialog({required this.title, this.maximum = 1440});
   final String title;
@@ -994,9 +932,19 @@ class _MinutesDialogState extends State<_MinutesDialog> {
   @override
   Widget build(BuildContext context) {
     final minutes = int.tryParse(controller.text);
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
+    final valid = minutes != null && minutes >= 1 && minutes <= widget.maximum;
+    return AppEditorDialog(
+      title: widget.title,
+      icon: AppIcons.timerOutlined,
+      secondary: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: valid ? () => Navigator.pop(context, minutes) : null,
+        child: const Text('Save'),
+      ),
+      child: TextField(
         controller: controller,
         keyboardType: TextInputType.number,
         decoration: InputDecoration(
@@ -1005,32 +953,6 @@ class _MinutesDialogState extends State<_MinutesDialog> {
         ),
         onChanged: (_) => setState(() {}),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed:
-              minutes != null && minutes >= 1 && minutes <= widget.maximum
-              ? () => Navigator.pop(context, minutes)
-              : null,
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }
-
-const _socialPackages = {
-  'com.instagram.android',
-  'com.twitter.android',
-  'com.facebook.katana',
-  'com.zhiliaoapp.musically',
-  'com.snapchat.android',
-  'com.reddit.frontpage',
-  'com.google.android.youtube',
-  'com.instagram.barcelona',
-  'com.linkedin.android',
-  'com.pinterest',
-};

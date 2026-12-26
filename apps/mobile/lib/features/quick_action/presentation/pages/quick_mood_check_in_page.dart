@@ -9,6 +9,7 @@ import '../../../../composition/capture_draft_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/time/profile_timezone.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../../focus/domain/focus_session.dart';
 import '../../../focus/presentation/widgets/focus_reflection_sheet.dart';
@@ -77,7 +78,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
   static const _steps = <_EveningStep>[
     _EveningStep(
       eyebrow: 'EVENING · CHECK-IN',
-      title: 'Close today in under a minute',
+      title: 'How was your day?',
       kind: _EveningStepKind.checkIn,
     ),
     _EveningStep(
@@ -87,7 +88,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     ),
     _EveningStep(
       eyebrow: 'EVENING · CONTEXT',
-      title: 'What should tomorrow know?',
+      title: 'What shaped your day?',
       kind: _EveningStepKind.context,
     ),
   ];
@@ -128,8 +129,7 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     final owner = ref.watch(captureDraftOwnerProvider);
     ref.watch(profileLocalDateSourceProvider);
     final proposalOwnerMatches =
-        widget.proposal == null ||
-        owner == widget.proposal!.ownerId;
+        widget.proposal == null || owner == widget.proposal!.ownerId;
     final step = _steps[_stepIndex];
     _renderedTextChanges = _hasTextChanges;
     return CaptureFlowScaffold(
@@ -291,12 +291,8 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_draft.requiresStressContext) ...[
-          Text(
-            'Where did today\'s stress come from?',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.sm),
           CaptureChoiceControl<StressSource>(
+            heading: 'What caused the most stress?',
             value: _draft.stressSource,
             selectedDetail: _blockerField(),
             choices: StressSource.values
@@ -336,8 +332,6 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        Text('Optional notes', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.md),
         CaptureNoteField(
           controller: _reflectionController,
           label: 'Reflection (optional)',
@@ -354,13 +348,13 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
             child: ListTile(
               key: const ValueKey('evening-focus-reflections'),
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.timerOutlined),
+              leading: const AppMenuIcon(AppIcons.timerOutlined),
               title: const Text('Today\'s Focus sessions'),
               subtitle: Text(
                 '${_todayFocusReflections.length} rated · '
                 '${_todayFocusSessions.length - _todayFocusReflections.length} open',
               ),
-              trailing: const Icon(AppIcons.chevronRight),
+              trailing: const AppMenuIcon.end(),
               onTap: _openTodayFocusReflections,
             ),
           ),
@@ -396,62 +390,34 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     );
   }
 
-  Widget _blockerField() => _optionalNoteField(
+  Widget _blockerField() => TextField(
     controller: _blockerController,
     maxLength: 240,
+    minLines: 1,
     maxLines: 3,
-    label: 'Specific blocker (optional)',
-    hint: 'What made this stressful?',
-    connected: true,
+    onChanged: _textChanged,
+    buildCounter:
+        (
+          context, {
+          required currentLength,
+          required isFocused,
+          required maxLength,
+        }) => currentLength < 200 ? null : Text('$currentLength/$maxLength'),
+    decoration: const InputDecoration(
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      filled: false,
+      labelText: 'Specific blocker (optional)',
+      hintText: 'What made this stressful?',
+      alignLabelWithHint: true,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+    ),
   );
-
-  Widget _optionalNoteField({
-    required TextEditingController controller,
-    required int maxLength,
-    required int maxLines,
-    required String label,
-    required String hint,
-    bool connected = false,
-  }) {
-    final countStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-    return Stack(
-      children: [
-        TextField(
-          controller: controller,
-          maxLength: maxLength,
-          maxLines: maxLines,
-          onChanged: _textChanged,
-          decoration: InputDecoration(
-            border: connected ? InputBorder.none : null,
-            enabledBorder: connected ? InputBorder.none : null,
-            focusedBorder: connected ? InputBorder.none : null,
-            filled: connected ? false : null,
-            labelText: label,
-            hintText: hint,
-            alignLabelWithHint: true,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            counterText: '',
-            contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 28),
-          ),
-        ),
-        Positioned(
-          right: 12,
-          bottom: 8,
-          child: IgnorePointer(
-            child: ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, _) => Text(
-                '${value.text.length}/$maxLength',
-                style: countStyle,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   bool get _canContinue {
     if (_isLoading || _dictating) {
@@ -886,15 +852,11 @@ String _stressSourceLabel(StressSource value) => switch (value) {
 };
 
 String _stressSourceDescription(StressSource value) => switch (value) {
-  StressSource.workload => 'Deadlines, volume, meetings, or responsibility',
-  StressSource.avoidablePressure =>
-    'Late starts, unclear next actions, or planning debt',
-  StressSource.privateEmotional =>
-    'Personal events, conflict, grief, family, or worry',
-  StressSource.physicalRecovery =>
-    'Illness, pain, poor sleep, exhaustion, or recovery',
-  StressSource.externalEnvironment =>
-    'Travel, noise, interruptions, or external constraints',
+  StressSource.workload => 'Deadlines, meetings or too much to do',
+  StressSource.avoidablePressure => 'Starting late or unclear next steps',
+  StressSource.privateEmotional => 'Family, conflict, grief or worry',
+  StressSource.physicalRecovery => 'Illness, pain, poor sleep or fatigue',
+  StressSource.externalEnvironment => 'Travel, noise or interruptions',
 };
 
 String _stressControllabilityLabel(StressControllability value) =>

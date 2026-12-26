@@ -6,20 +6,7 @@ import '../constants/app_radii.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_liquid_glass.dart';
 import 'app_page_header_actions_scope.dart';
-
-double _singleLineWidth(BuildContext context, InlineSpan title) {
-  final painter = TextPainter(
-    text: title,
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  );
-  try {
-    return (painter..layout()).width;
-  } finally {
-    painter.dispose();
-  }
-}
+import 'text_measure.dart';
 
 class AppPage extends StatelessWidget {
   const AppPage({
@@ -189,27 +176,7 @@ class AppPage extends StatelessWidget {
         },
       ),
     );
-    // Keep the page mounted when switching appearances. Only the backdrop
-    // changes, so scrolling and in-progress edits survive a theme change.
-    return Stack(
-      fit: StackFit.passthrough,
-      clipBehavior: Clip.none,
-      children: [
-        if (Theme.of(context).extension<AppLiquidGlass>() case final glass?)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: DecoratedBox(
-                  key: const ValueKey('liquid-glass-page-background'),
-                  decoration: BoxDecoration(gradient: glass.base),
-                  child: LiquidGlassLightAccents(motif: glassMotif),
-                ),
-              ),
-            ),
-          ),
-        content,
-      ],
-    );
+    return AppPageBackdrop(motif: glassMotif, child:content);
   }
 
   Widget _buildHeader(
@@ -217,7 +184,7 @@ class AppPage extends StatelessWidget {
     double width,
     double horizontalPadding,
   ) {
-    final pageTitleStyle = width >= 900
+    var pageTitleStyle = width >= 900
         ? Theme.of(context).textTheme.headlineLarge
         : Theme.of(context).textTheme.headlineMedium;
     final scaledBodySize = MediaQuery.textScalerOf(context).scale(16);
@@ -234,12 +201,27 @@ class AppPage extends StatelessWidget {
         : !stackHeaderActions;
     var menuWidth = headerWidth;
     if (sharesTitleRow && (actions?.isNotEmpty ?? false)) {
-      final titleWidth = _singleLineWidth(
+      final available = headerWidth - AppSpacing.sm -
+          (showBack ? kMinInteractiveDimension + AppSpacing.sm : 0);
+      double measureTitle() => singleLineWidth(
         context,
         TextSpan(text: title, style: pageTitleStyle),
       );
-      menuWidth =
-          headerWidth - titleWidth - AppSpacing.sm - (showBack ? 52 : 0);
+      menuWidth = available - measureTitle();
+      // Reserve room for standalone buttons. The scrollable menu adapts to one slot.
+      final count = actions!.every((action) => action is IconButton)
+          ? actions!.length
+          : 1;
+      final buttonWidth = 48.0 * count + AppSpacing.xs * (count - 1);
+      // Let larger accessibility text wrap at its requested size.
+      if (compactHeader &&
+          showBack &&
+          width < 600 &&
+          scaledBodySize <= 16 &&
+          menuWidth < buttonWidth) {
+        pageTitleStyle = Theme.of(context).textTheme.headlineSmall;
+        menuWidth = available - measureTitle();
+      }
     }
 
     return Padding(
@@ -359,21 +341,24 @@ class _AppPageHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showBack) ...[
-          IconButton(
-            key: const ValueKey('app-page-back'),
-            style: AppLiquidGlass.violetOf(context)
-                ? const ButtonStyle(backgroundBuilder: AppLiquidGlass.control)
-                : null,
-            tooltip: 'Back',
-            onPressed: () {
-              final activeRouter = GoRouter.maybeOf(context);
-              if (ModalRoute.canPopOf(context) ?? false) {
-                Navigator.of(context).pop();
-              } else if (backFallback != null) {
-                activeRouter?.go(backFallback!);
-              }
-            },
-            icon: const Icon(AppIcons.arrowBack),
+          SizedBox.square(
+            dimension: kMinInteractiveDimension,
+            child: IconButton(
+              key: const ValueKey('app-page-back'),
+              style: AppLiquidGlass.violetOf(context)
+                  ? const ButtonStyle(backgroundBuilder: AppLiquidGlass.control)
+                  : null,
+              tooltip: 'Back',
+              onPressed: () {
+                final activeRouter = GoRouter.maybeOf(context);
+                if (ModalRoute.canPopOf(context) ?? false) {
+                  Navigator.of(context).pop();
+                } else if (backFallback != null) {
+                  activeRouter?.go(backFallback!);
+                }
+              },
+              icon: const Icon(AppIcons.arrowBack),
+            ),
           ),
           const SizedBox(width: AppSpacing.sm),
         ],
@@ -381,7 +366,16 @@ class _AppPageHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: titleStyle),
+              if (showBack)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(title, style: titleStyle),
+                  ),
+                )
+              else
+                Text(title, style: titleStyle),
               if (subtitle != null && !compact) ...[
                 const SizedBox(height: AppSpacing.xs),
                 ConstrainedBox(
@@ -398,7 +392,17 @@ class _AppPageHeader extends StatelessWidget {
       ],
     );
     final pageActions = actions;
-    if (pageActions == null || pageActions.isEmpty) return titleRow;
+    if (pageActions == null || pageActions.isEmpty) {
+      if (!compact || subtitle == null) return titleRow;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          titleRow,
+          const SizedBox(height: AppSpacing.xs),
+          Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      );
+    }
     final actionWrap = Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -410,6 +414,7 @@ class _AppPageHeader extends StatelessWidget {
       return AppPageHeading(
         title: titleRow,
         actions: actionWrap,
+        alignWithBackButton: showBack,
         subtitle: subtitle == null ? null : Text(subtitle!),
       );
     }
@@ -440,12 +445,14 @@ class AppPageHeading extends StatelessWidget {
     required this.title,
     required this.actions,
     this.subtitle,
+    this.alignWithBackButton = false,
     super.key,
   });
 
   final Widget title;
   final Widget actions;
   final Widget? subtitle;
+  final bool alignWithBackButton;
 
   @override
   Widget build(BuildContext context) {
@@ -464,7 +471,12 @@ class AppPageHeading extends StatelessWidget {
                 text: text.data,
                 style: DefaultTextStyle.of(context).style.merge(text.style),
               );
-          available -= _singleLineWidth(context, span) + AppSpacing.sm;
+          available -= singleLineWidth(context, span) + AppSpacing.sm;
+        }
+        // Avoid showing a slice of the next icon when the title leaves
+        // room for fewer than four targets. The island has 2px per edge.
+        if (available < 180) {
+          available = 4.0 + ((available - 4) ~/ 44) * 44;
         }
         final scopedActions = AppPageHeaderActionsScope(
           maxWidth: available.clamp(48.0, double.infinity),
@@ -479,10 +491,13 @@ class AppPageHeading extends StatelessWidget {
               title,
             ] else
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // A wrapped title beside Back keeps both controls at the top.
+                crossAxisAlignment: alignWithBackButton
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 children: [
                   Expanded(child: title),
-                  const SizedBox(width: AppSpacing.xs),
+                  const SizedBox(width: AppSpacing.sm),
                   scopedActions,
                 ],
               ),
@@ -493,6 +508,39 @@ class AppPageHeading extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// A fixed, non-interactive page backdrop for full-screen flows that own
+/// their navigation and scrolling, as well as standard AppPage routes.
+class AppPageBackdrop extends StatelessWidget {
+  const AppPageBackdrop({required this.child, this.motif=GlassMotif.header, super.key});
+  final Widget child;
+  final GlassMotif motif;
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep the page mounted when switching appearances. Only the backdrop
+    // changes, so scrolling and in-progress edits survive a theme change.
+    return Stack(
+      fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
+      children: [
+        if (Theme.of(context).extension<AppLiquidGlass>() case final glass?)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: DecoratedBox(
+                  key: const ValueKey('liquid-glass-page-background'),
+                  decoration: BoxDecoration(gradient: glass.base),
+                  child: LiquidGlassLightAccents(motif: motif),
+                ),
+              ),
+            ),
+          ),
+        child,
+      ],
     );
   }
 }

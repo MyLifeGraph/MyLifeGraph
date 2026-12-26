@@ -3,16 +3,101 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/features/focus_protection/application/focus_protection_gateway.dart';
 import 'package:my_life_graph/features/focus_protection/domain/focus_protection.dart';
 import 'package:my_life_graph/features/focus_protection/presentation/pages/focus_protection_settings_page.dart';
 
 void main() {
+  test(
+    'blocking timer visibility defaults on and survives unrelated edits',
+    () {
+      final old = FocusProtectionConfiguration.disabled().toMap()
+        ..remove('showBlockingTimersInDnd');
+      final initial = FocusProtectionConfiguration.fromMap(old);
+      expect(initial.showBlockingTimersInDnd, isTrue);
+      final saved = initial
+          .copyWith(showBlockingTimersInDnd: false)
+          .copyWith(enabled: true);
+      expect(
+        FocusProtectionConfiguration.fromMap(
+          saved.toMap(),
+        ).showBlockingTimersInDnd,
+        isFalse,
+      );
+      expect(
+        () => FocusProtectionConfiguration.fromMap({
+          ...old,
+          'showBlockingTimersInDnd': 1,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        BlockingTimerChannel.fromCode('allowed'),
+        BlockingTimerChannel.allowed,
+      );
+      expect(
+        BlockingTimerChannel.fromCode('focus_restricted'),
+        BlockingTimerChannel.focusRestricted,
+      );
+      expect(
+        BlockingTimerChannel.fromCode('invalid'),
+        BlockingTimerChannel.unknown,
+      );
+    },
+  );
+
+  testWidgets(
+    'timer exception is local, independent, and has a channel-only shortcut',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final gateway = _FakeGateway(
+        _status(channel: BlockingTimerChannel.needsException),
+      );
+      await _pumpSettings(tester, gateway, permissionsOnly: true);
+      final toggle = find.byKey(const ValueKey('blocking-timers-in-dnd'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(gateway.savedConfigurations, isEmpty);
+      await tester.tap(find.text('Blocking timers'));
+      await tester.pumpAndSettle();
+      expect(gateway.timerSettingsCalls, 1);
+      expect(gateway.settingsCalls, 0);
+      expect(gateway.savedConfigurations, isEmpty);
+      final initial = gateway.status.configuration.toMap();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(gateway.savedConfigurations.single.toMap(), {
+        ...initial,
+        'showBlockingTimersInDnd': false,
+      });
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(find.text('Blocking timers'), findsNothing);
+      await tester.tap(find.byTooltip('Refresh protection status'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(gateway.savedConfigurations.last.toMap(), initial);
+      expect(gateway.settingsCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('per-app combined rules preserve legacy modes and roundtrip', () {
     final original = FocusProtectionConfiguration.disabled().copyWith(
-      blockingMode: AppBlockingMode.weekly, weekdays: {1, 7},
-      appRules: {'video.app': AppBlockingRule(focus: true, weekly: true,
-        weekdays: {1, 2}, untilEpochMs: 2000000000000)},
+      blockingMode: AppBlockingMode.weekly,
+      weekdays: {1, 7},
+      appRules: {
+        'video.app': AppBlockingRule(
+          focus: true,
+          weekly: true,
+          weekdays: {1, 2},
+          untilEpochMs: 2000000000000,
+        ),
+      },
     );
     final restored = FocusProtectionConfiguration.fromMap(original.toMap());
     expect(restored.ruleFor('video.app').focus, isTrue);
@@ -55,6 +140,54 @@ void main() {
     },
   );
 
+  testWidgets(
+    'small permissions page lets users decline both Android disclosures',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gateway = _FakeGateway(_status());
+      await _pumpSettings(tester, gateway, scale: 2, permissionsOnly: true);
+
+      for (final (label, disclosure) in [
+        ('Accessibility access', 'Allow app blocking?'),
+        ('Do Not Disturb access', 'Allow notification silencing?'),
+      ]) {
+        final permission = find.text(label);
+        await tester.scrollUntilVisible(
+          permission,
+          260,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(permission);
+        await tester.pumpAndSettle();
+        expect(find.text(disclosure), findsOneWidget);
+        expect(find.text('Agree and open settings'), findsOneWidget);
+        final decline = find.text('Not now');
+        await tester.ensureVisible(decline);
+        await tester.pumpAndSettle();
+        await tester.tap(decline);
+        await tester.pumpAndSettle();
+        expect(find.text(disclosure), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+      expect(gateway.savedConfigurations, isEmpty);
+      expect(gateway.settingsCalls, 0);
+      expect(gateway.listCalls, 0);
+      final limitation = find.text(
+        'App blocking is on, but no apps are selected.',
+      );
+      await tester.scrollUntilVisible(
+        limitation,
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(limitation, findsOneWidget);
+    },
+  );
+
   for (final scale in [1.0, 2.0]) {
     testWidgets(
       'weekly schedule is explicit and editable on mobile at $scale',
@@ -86,7 +219,12 @@ void main() {
           gateway.status.configuration.ruleFor('video.app').weekly,
           isTrue,
         );
-        expect(gateway.status.configuration.ruleFor('video.app').weekdays, {2, 3, 4, 5});
+        expect(gateway.status.configuration.ruleFor('video.app').weekdays, {
+          2,
+          3,
+          4,
+          5,
+        });
         expect(gateway.status.configuration.ruleFor('video.app').focus, isTrue);
         expect(gateway.status.configuration.silenceNotifications, isTrue);
         await tester.ensureVisible(mode);
@@ -191,6 +329,7 @@ void main() {
       ],
     });
 
+    expect(status.configuration.showBlockingTimersInDnd, isTrue);
     expect(status.configuration.selectedPackages, {'video.app'});
     expect(status.activeMechanisms, {'app_blocking'});
     expect(status.lease?.state, FocusProtectionLeaseState.emergencyReleased);
@@ -278,6 +417,14 @@ void main() {
       find.byKey(const ValueKey('focus-protection-master-switch')),
     );
     expect(master.onChanged, isNull);
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const ValueKey('blocking-timers-in-dnd')),
+          )
+          .onChanged,
+      isNull,
+    );
     await tester.scrollUntilVisible(
       find.text('Choose apps'),
       300,
@@ -342,6 +489,7 @@ Future<void> _pumpSettings(
   WidgetTester tester,
   FocusProtectionGateway gateway, {
   double scale = 1,
+  bool permissionsOnly = false,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -353,18 +501,24 @@ Future<void> _pumpSettings(
           ).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: const FocusProtectionSettingsPage(),
+        theme: permissionsOnly ? AppTheme.liquidGlass : null,
+        home: FocusProtectionSettingsPage(permissionsOnly: permissionsOnly),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-FocusProtectionStatus _status({FocusProtectionLease? lease, Set<String> selectedPackages = const {}}) {
+FocusProtectionStatus _status({
+  FocusProtectionLease? lease,
+  Set<String> selectedPackages = const {},
+  BlockingTimerChannel channel = BlockingTimerChannel.unknown,
+}) {
   return FocusProtectionStatus(
     platformSupported: true,
     accessibilityEnabled: false,
     notificationPolicyGranted: false,
+    blockingTimerChannel: channel,
     configuration: FocusProtectionConfiguration(
       enabled: true,
       blockSelectedApps: true,
@@ -380,11 +534,20 @@ FocusProtectionStatus _status({FocusProtectionLease? lease, Set<String> selected
   );
 }
 
-class _FakeGateway implements FocusProtectionGateway {
+class _FakeGateway
+    implements FocusProtectionGateway, BlockingTimerSettingsGateway {
   _FakeGateway(this.status);
 
   FocusProtectionStatus status;
   int listCalls = 0;
+  int settingsCalls = 0;
+  int timerSettingsCalls = 0;
+
+  @override
+  Future<void> openBlockingTimerSettings() async {
+    timerSettingsCalls++;
+  }
+
   final savedConfigurations = <FocusProtectionConfiguration>[];
   List<InstalledLaunchableApp> apps = const [
     InstalledLaunchableApp(packageName: 'video.app', label: 'Video'),
@@ -408,6 +571,7 @@ class _FakeGateway implements FocusProtectionGateway {
       platformSupported: status.platformSupported,
       accessibilityEnabled: status.accessibilityEnabled,
       notificationPolicyGranted: status.notificationPolicyGranted,
+      blockingTimerChannel: status.blockingTimerChannel,
       configuration: configuration,
       lease: status.lease,
       activeMechanisms: status.activeMechanisms,
@@ -417,10 +581,14 @@ class _FakeGateway implements FocusProtectionGateway {
   }
 
   @override
-  Future<void> openAccessibilitySettings() async {}
+  Future<void> openAccessibilitySettings() async {
+    settingsCalls++;
+  }
 
   @override
-  Future<void> openNotificationPolicySettings() async {}
+  Future<void> openNotificationPolicySettings() async {
+    settingsCalls++;
+  }
 
   @override
   Future<FocusProtectionStatus> activateLease({

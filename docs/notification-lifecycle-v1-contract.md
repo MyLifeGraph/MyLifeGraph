@@ -34,7 +34,7 @@ The authenticated Inbox initially reads the latest 30 owner rows where:
 `Dismissed` selects rows with a non-null dismissal and resets the prefix.
 Browsing waits while a mutation/reconciliation is unresolved.
 Rows are ordered by `created_at` descending, then `id` descending. The UI reports that its counts
-cover only those loaded rows. A stored row proves only that an Inbox item
+cover only those loaded rows, using the current list length after filtering or loading more. A stored row proves only that an Inbox item
 exists; it does not prove that a Web, local, push, email, or other notification
 was delivered.
 
@@ -57,10 +57,10 @@ validation in the delivery contract. Inbox groups use the shared subtle
 surface; failure, pending, exact-retry, reload, unread, and dismissed authority
 remain visible outside decorative or optional help.
 
-The Inbox uses a short list-scope introduction, three compact equal-width
-counters, and a single icon-action row for read/unread, dismiss and the
-allowlisted Open target. Actions sit at the title's right edge, moving together
-below it at narrow widths or enlarged text. Tapping the card opens the same
+The Inbox identifies the source and loaded scope above three equal-width
+counters in one group. The message has the full card width. Below it, actions
+for read/unread, dismiss or restore and the allowlisted Open target share
+space with provenance and wrap when needed. Tapping the card opens the same
 allowlisted target without a lifecycle write; nested controls never activate
 the card, including when disabled. Cards without a target stay non-interactive.
 Tooltips and accessibility labels name each action; all original item fields

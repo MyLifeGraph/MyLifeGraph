@@ -160,6 +160,12 @@ class PlannerAddNewSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       key: const ValueKey('planner-add-new'),
+      padding: showCreationActions || availabilityIncomplete
+          ? const EdgeInsets.all(AppSpacing.md)
+          : const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -220,7 +226,7 @@ class PlannerAddNewSection extends StatelessWidget {
                 _CreateButton(
                   key: const ValueKey('planner-add-commitment'),
                   category: AppCategory.fixedCommitment,
-                  icon: AppIcons.eventBusyOutlined,
+                  icon: AppIcons.eventOutlined,
                   label: 'Fixed commitment',
                   onPressed: busy ? null : onCommitment,
                 ),
@@ -229,48 +235,40 @@ class PlannerAddNewSection extends StatelessWidget {
           ],
           if (availabilityIncomplete) ...[
             if (showCreationActions) const Divider(height: AppSpacing.xl),
-            Container(
+            Column(
               key: const ValueKey('planner-availability-warning'),
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(AppIcons.eventNoteOutlined),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Availability may be incomplete',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            const Text(
-                              'Add recurring classes or work times before the first automatic plan. Calendar import stays optional.',
-                            ),
-                          ],
-                        ),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(AppIcons.eventNoteOutlined),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Availability may be incomplete',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          const Text(
+                            'Add recurring classes or work times before the first automatic plan. Calendar import stays optional.',
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('planner-review-setup-schedule'),
-                    onPressed: busy ? null : onReviewSetup,
-                    icon: const Icon(AppIcons.calendarViewWeekOutlined),
-                    label: const Text('Add weekly schedule'),
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('planner-review-setup-schedule'),
+                  onPressed: busy ? null : onReviewSetup,
+                  icon: const Icon(AppIcons.calendarViewWeekOutlined),
+                  label: const Text('Add weekly schedule'),
+                ),
+              ],
             ),
           ],
           if (calendarPreference != null) ...[
@@ -281,11 +279,10 @@ class PlannerAddNewSection extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               value: calendarPreference!.useCalendarBusyTime,
               onChanged: busy ? null : onCalendarPreference,
-              secondary: const Icon(AppIcons.calendarMonthOutlined),
               title: const Text('Plan around calendar events'),
               subtitle: Text(
                 calendarPreference!.calendarAvailable
-                    ? 'Calendar unchanged. Review previews after each import.'
+                    ? 'Read-only · Review plans after import'
                     : 'Import a calendar first (.ics).',
               ),
             ),
@@ -309,6 +306,7 @@ Future<void> _openPlannerAddNewSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
+    backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
     builder: (sheetContext) {
       final options =
           <
@@ -351,7 +349,7 @@ Future<void> _openPlannerAddNewSheet(
             (
               key: 'planner-add-commitment',
               category: AppCategory.fixedCommitment,
-              icon: AppIcons.eventBusyOutlined,
+              icon: AppIcons.eventOutlined,
               label: 'Fixed commitment',
               onSelect: onCommitment,
             ),
@@ -388,48 +386,53 @@ Future<void> _openPlannerAddNewSheet(
                   AppSpacing.md,
                   AppSpacing.lg,
                 ),
-                child: AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.xs,
-                    horizontal: AppSpacing.xs,
-                  ),
-                  child: Column(
-                    children: [
-                      for (final option in options) ...[
-                        if (option != options.first)
-                          const Divider(
-                            height: 1,
-                            indent: 52,
-                            endIndent: AppSpacing.md,
-                          ),
-                        ListTile(
-                          key: ValueKey(option.key),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.xs,
-                          ),
-                          leading: Icon(
-                            option.icon,
-                            color: scheduleAccent(
-                              sheetContext,
-                              option.category,
-                            ),
-                            size: 23,
-                          ),
-                          title: Text(option.label),
-                          trailing: Icon(
-                            AppIcons.chevronRight,
-                            size: 18,
-                            color: sheetContext.visualTokens.textSecondary,
-                          ),
-                          onTap: () {
-                            Navigator.pop(sheetContext);
-                            option.onSelect();
-                          },
+                child: Column(
+                  children: [
+                    for (final option in options) ...[
+                      if (option.key == 'planner-add-exam' ||
+                          option.key == 'planner-add-commitment')
+                        const Divider(height: AppSpacing.md),
+                      ListTile(
+                        key: ValueKey(option.key),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
                         ),
-                      ],
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                        ),
+                        leading: AppMenuIcon(
+                          option.icon,
+                          color: scheduleAccent(sheetContext, option.category),
+                        ),
+                        title: Text(
+                          option.label,
+                          style: Theme.of(sheetContext).textTheme.titleMedium,
+                        ),
+                        subtitle: option.key == 'planner-add-commitment'
+                            ? Semantics(
+                                hint: 'One-time or weekly appointment',
+                                excludeSemantics: true,
+                                child: Text(
+                                  'One-time or weekly appointment',
+                                  style: Theme.of(sheetContext)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: sheetContext
+                                            .visualTokens
+                                            .textSecondary,
+                                      ),
+                                ),
+                              )
+                            : null,
+                        trailing: const AppMenuIcon.end(),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          option.onSelect();
+                        },
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ],
@@ -567,41 +570,36 @@ class _ExamWeekOutlookCard extends StatelessWidget {
         .length;
     return AppCard(
       key: ValueKey('planner-exam-week-outlook-${outlook.mode}'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
       child: ExpansionTile(
         key: const PageStorageKey('planner-exam-outlook-details'),
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
         shape: const Border(),
         collapsedShape: const Border(),
-        title: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        leading: Icon(
+          outlook.mode == 'overdue'
+              ? AppIcons.reportGmailerrorredOutlined
+              : outlook.mode == 'exam_week'
+              ? AppIcons.schoolOutlined
+              : AppIcons.visibilityOutlined,
+          color: accent,
+        ),
+        title: Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(
-              outlook.mode == 'overdue'
-                  ? AppIcons.reportGmailerrorredOutlined
-                  : outlook.mode == 'exam_week'
-                  ? AppIcons.schoolOutlined
-                  : AppIcons.visibilityOutlined,
-              color: accent,
+            Text(
+              _outlookTitle(outlook.mode),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _outlookTitle(outlook.mode),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(color: accent),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  _OutlookRiskChip(
-                    label: _riskLabel(outlook.riskLevel),
-                    color: accent,
-                  ),
-                ],
-              ),
+            _OutlookRiskChip(
+              label: _riskLabel(outlook.riskLevel),
+              color: accent,
             ),
           ],
         ),
@@ -822,9 +820,8 @@ String _outlookSummary(ExamWeekOutlook outlook) => switch (outlook.mode) {
   'watch' =>
     '${outlook.exams.length} upcoming exam${outlook.exams.length == 1 ? '' : 's'}',
   'exam_week' =>
-    '${outlook.exams.length} exam${outlook.exams.length == 1 ? '' : 's'} falls within seven profile-local days.',
-  'overdue' =>
-    'At least one exam deadline has passed with preparation still remaining.',
+    '${outlook.exams.length} exam${outlook.exams.length == 1 ? '' : 's'} in the next 7 days',
+  'overdue' => 'Preparation left after the exam deadline',
   _ => '',
 };
 
@@ -908,25 +905,33 @@ class PlannerNeedsAttentionSection extends StatelessWidget {
         .toList();
     return AppCard(
       key: const ValueKey('planner-needs-attention'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _PlannerSectionHeading(
-            title: 'Needs attention',
-            icon: AppIcons.errorOutline,
-            color: context.visualTokens.danger,
-            count: healthLoading || healthError
-                ? null
-                : otherItems.length + healthItems.length,
-          ),
-          const SizedBox(height: AppSpacing.sm),
+          if (!showEmpty)
+            _PlannerSectionHeading(
+              title: 'Needs attention',
+              color: context.visualTokens.danger,
+              count: healthLoading || healthError
+                  ? null
+                  : otherItems.length + healthItems.length,
+            ),
           if (showEmpty)
-            const Row(
-              children: [
-                Icon(AppIcons.checkCircleOutline),
-                SizedBox(width: AppSpacing.sm),
-                Expanded(child: Text('Nothing currently needs review.')),
-              ],
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Icon(AppIcons.checkCircleOutline),
+                  SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text('Nothing currently needs review.')),
+                ],
+              ),
             ),
           for (final item in otherItems)
             ListTile(
@@ -1146,76 +1151,92 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
         final wide =
             constraints.maxWidth >= 600 &&
             MediaQuery.textScalerOf(context).scale(16) < 24;
+        final title = Text(
+          'Next seven days',
+          style: wide
+              ? Theme.of(context).textTheme.headlineSmall
+              : Theme.of(context).textTheme.titleLarge,
+        );
+        final controls = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (wide && _view == _SevenDayView.swipe)
+              TextButton(
+                onPressed: widget.days.isEmpty
+                    ? null
+                    : () => _goTo(_initialPage(widget.days)),
+                child: const Text('Today'),
+              ),
+            if (widget.onImportCalendar != null)
+              IconButton(
+                key: const ValueKey('planner-import-calendar'),
+                tooltip: 'Import calendar (.ics)',
+                onPressed: widget.onImportCalendar,
+                icon: const Icon(AppIcons.downloadOutlined),
+              ),
+            if (widget.showAddButton) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('planner-add-new-button'),
+                onPressed: widget.onAdd,
+                icon: const Icon(AppIcons.add, size: 20),
+                label: const Text('Add'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppLiquidGlass.violetOf(context)
+                      ? AppLiquidGlass.controlTint
+                      : context.visualTokens.brand.withValues(alpha: .16),
+                  foregroundColor: context.visualTokens.textPrimary,
+                  side: BorderSide.none,
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                  ),
+                  visualDensity: wide
+                      ? VisualDensity.compact
+                      : VisualDensity.standard,
+                  shape: const StadiumBorder(),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            if (wide && _view == _SevenDayView.swipe) ...[
+              IconButton(
+                tooltip: 'Previous day',
+                onPressed: _page > 0 ? () => _goTo(_page - 1) : null,
+                icon: const RotatedBox(
+                  quarterTurns: 2,
+                  child: Icon(AppIcons.chevronRight),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Next day',
+                onPressed: _page < widget.days.length - 1
+                    ? () => _goTo(_page + 1)
+                    : null,
+                icon: const Icon(AppIcons.chevronRight),
+              ),
+            ],
+            _sevenDayViewToggle(context),
+          ],
+        );
         final content = Column(
           key: const ValueKey('planner-seven-days'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Next seven days',
-                    style: wide
-                        ? Theme.of(context).textTheme.headlineSmall
-                        : Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                if (wide && _view == _SevenDayView.swipe)
-                  TextButton(
-                    onPressed: widget.days.isEmpty
-                        ? null
-                        : () => _goTo(_initialPage(widget.days)),
-                    child: const Text('Today'),
-                  ),
-                if (widget.onImportCalendar != null)
-                  IconButton(
-                    key: const ValueKey('planner-import-calendar'),
-                    tooltip: 'Import calendar (.ics)',
-                    onPressed: widget.onImportCalendar,
-                    icon: const Icon(AppIcons.downloadOutlined),
-                  ),
-                if (widget.showAddButton) ...[
-                  OutlinedButton.icon(
-                    key: const ValueKey('planner-add-new-button'),
-                    onPressed: widget.onAdd,
-                    icon: const Icon(AppIcons.add, size: 20),
-                    label: const Text('Add'),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppLiquidGlass.violetOf(context)
-                          ? AppLiquidGlass.controlTint
-                          : context.visualTokens.brand.withValues(alpha: .16),
-                      foregroundColor: context.visualTokens.textPrimary,
-                      side: BorderSide.none,
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
+            if (wide)
+              Row(
+                children: [
+                  Expanded(child: title),
+                  controls,
                 ],
-                if (wide && _view == _SevenDayView.swipe) ...[
-                  IconButton(
-                    tooltip: 'Previous day',
-                    onPressed: _page > 0 ? () => _goTo(_page - 1) : null,
-                    icon: const RotatedBox(
-                      quarterTurns: 2,
-                      child: Icon(AppIcons.chevronRight),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next day',
-                    onPressed: _page < widget.days.length - 1
-                        ? () => _goTo(_page + 1)
-                        : null,
-                    icon: const Icon(AppIcons.chevronRight),
-                  ),
-                ],
-                _sevenDayViewToggle(context),
-              ],
-            ),
+              )
+            else
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [title, controls],
+              ),
             const SizedBox(height: AppSpacing.sm),
             if (_view == _SevenDayView.list)
               _sevenDayList()
@@ -1545,25 +1566,32 @@ class PlannerPreparationSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCard(
     key: const ValueKey('planner-ongoing-preparation'),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.md,
+      AppSpacing.sm,
+      AppSpacing.md,
+      AppSpacing.sm,
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _PlannerSectionHeading(
           title: 'Ongoing preparation',
-          icon: AppIcons.schoolOutlined,
-          color: context.visualTokens.info,
           count: plans.length,
         ),
-        const SizedBox(height: AppSpacing.sm),
         if (plans.isEmpty)
-          const Text('No active exam or assignment preparation.')
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),
+            child: Text('No active exams or assignments.'),
+          )
         else
           for (final plan in plans)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: AppLiquidGlass.violetOf(context)
-                  ? null
-                  : const Icon(AppIcons.schoolOutlined),
+              leading: Icon(
+                AppIcons.schoolOutlined,
+                color: context.visualTokens.info,
+              ),
               title: Text(plan.title),
               subtitle: Text(
                 '${_minutes(plan.remainingMinutes)} remaining · '
@@ -1652,7 +1680,7 @@ class PlannerHabitsSection extends StatelessWidget {
           icon: AppIcons.repeatOutlined,
           color: context.visualTokens.info,
         ),
-        title: Text('Habits', style: Theme.of(context).textTheme.titleLarge),
+        title: Text('Habits', style: Theme.of(context).textTheme.titleMedium),
         subtitle: Text('${items.length} active · $unplanned unplanned'),
         children: [
           if (items.isEmpty)
@@ -1730,13 +1758,17 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCard(
     key: const ValueKey('planner-unscheduled-tasks'),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.md,
+      AppSpacing.sm,
+      AppSpacing.md,
+      AppSpacing.sm,
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _PlannerSectionHeading(
-          title: 'Unscheduled Tasks',
-          icon: AppIcons.taskOutlined,
-          color: context.visualTokens.brand,
+          title: 'Unscheduled tasks',
           count: items.length,
           action: onAdd == null
               ? null
@@ -1746,9 +1778,11 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
                   icon: const Icon(AppIcons.add),
                 ),
         ),
-        const SizedBox(height: AppSpacing.sm),
         if (items.isEmpty)
-          const Text('No open Tasks are waiting for a plan.')
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text('No tasks waiting for a plan.'),
+          )
         else
           for (final item in items)
             ListTile(
@@ -1767,7 +1801,7 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
                           : null,
                     ),
               title: Text(item.title),
-              subtitle: Text(_reason(item.reason)),
+              subtitle: Text(_reason(item)),
               trailing: PopupMenuButton<String>(
                 tooltip: 'Task actions',
                 enabled: enabled && !updatingIds.contains(item.id),
@@ -1811,9 +1845,9 @@ class PlannerHistorySection extends StatelessWidget {
       ),
       title: Text(
         'Completed and archived',
-        style: Theme.of(context).textTheme.titleLarge,
+        style: Theme.of(context).textTheme.titleMedium,
       ),
-      subtitle: Text('${items.length} historical items'),
+      subtitle: Text(items.length == 1 ? '1 item' : '${items.length} items'),
       children: [
         if (items.isEmpty)
           const Padding(
@@ -1856,36 +1890,31 @@ class _PlannerSummaryIcon extends StatelessWidget {
 class _PlannerSectionHeading extends StatelessWidget {
   const _PlannerSectionHeading({
     required this.title,
-    required this.icon,
-    required this.color,
+    this.color,
     this.count,
     this.action,
   });
   final String title;
-  final IconData icon;
-  final Color color;
+  final Color? color;
   final int? count;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      _PlannerSummaryIcon(icon: icon, color: color),
-      const SizedBox(width: AppSpacing.sm),
       Expanded(
-        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-      ),
-      if (count != null) ...[
-        const SizedBox(width: AppSpacing.xs),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: context.visualTokens.surfaceRaised,
-            borderRadius: BorderRadius.circular(AppRadii.pill),
+        child: Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: color ?? context.visualTokens.textSecondary,
+            ),
           ),
-          child: Text('$count', style: Theme.of(context).textTheme.labelMedium),
         ),
-      ],
+      ),
+      if ((count ?? 0) > 1)
+        Text('$count', style: Theme.of(context).textTheme.labelMedium),
       if (action != null) action!,
     ],
   );
@@ -1927,9 +1956,13 @@ class PlannerMutationError extends StatelessWidget {
               : 'Your entered values are retained on this page.',
         ),
         const SizedBox(height: AppSpacing.sm),
-        Wrap(
+        OverflowBar(
+          alignment: onRetryExact != null
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          overflowAlignment: OverflowBarAlignment.end,
           spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+          overflowSpacing: AppSpacing.sm,
           children: [
             if (onRetryExact != null)
               FilledButton(
@@ -1998,14 +2031,22 @@ _BlockVisual _visual(String kind) => switch (kind) {
   _ => const _BlockVisual(AppIcons.calendarMonthOutlined, AppCategory.calendar),
 };
 
-String _reason(String value) => switch (value) {
-  'released' => 'Future reservations were released. Create a new preview.',
-  'missing_scheduling_inputs' =>
-    'Duration, exact deadline, or session length is missing.',
-  'no_time_available' =>
-    'No time was available within the current planning limits.',
-  _ => 'No confirmed reservation.',
-};
+String _reason(PlannerUnscheduledTask task) {
+  if (task.reason == 'missing_scheduling_inputs') {
+    final missing = [
+      if (task.estimatedMinutes == null) 'duration',
+      if (task.deadlineAt == null) 'deadline',
+      if (task.preferredSessionMinutes == null) 'session length',
+    ];
+    if (missing.length == 3) return 'Set duration, deadline and session length';
+    return 'Set ${missing.join(' and ')}';
+  }
+  return switch (task.reason) {
+    'released' => 'Time released · Plan again',
+    'no_time_available' => 'No time within current limits',
+    _ => 'No time reserved',
+  };
+}
 
 String _habitCadence(PlannerHabitSummary item) => switch (item.cadenceKind) {
   'daily' => 'Daily',

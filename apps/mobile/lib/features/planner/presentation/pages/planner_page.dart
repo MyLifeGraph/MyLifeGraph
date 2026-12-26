@@ -9,6 +9,7 @@ import '../../../../composition/today_command_providers.dart';
 import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/navigation/planner_add_request.dart';
@@ -93,7 +94,9 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   _retainedHabitReplacementDrafts = {};
   final Map<String, _ProposalAttemptBinding> _proposalAttemptsByRequest = {};
   final Map<String, _ProposalPreviewBinding> _proposalBindingsByPreview = {};
-  PlannerCommitmentDraft? _retainedCommitmentDraft;
+  PlannerCommitmentDraft? _newCommitmentDraft;
+  final Map<String, ({DateTime updatedAt, PlannerCommitmentDraft draft})>
+  _commitmentEdits = {};
   bool _continuedWithoutAvailability = false;
   final _sevenDayKey = GlobalKey();
   bool _showPlanning = false;
@@ -187,10 +190,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       }
     });
     final children = <Widget>[
-      if (desktop ||
-          availabilityIncomplete ||
-          (_showPlanning && overview != null))
-        addSection,
+      if (desktop || availabilityIncomplete) addSection,
       if (overview != null &&
           state.loadError != null &&
           state.projectionStatus != PlannerProjectionStatus.staleAfterMutation)
@@ -282,6 +282,13 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                       _handleProposalExactRetryFailure(result);
                     }
                     return;
+                  }
+                  if (pending.kind == PlannerPendingKind.commitmentCreate) {
+                    _newCommitmentDraft = null;
+                  } else if (pending.kind ==
+                          PlannerPendingKind.commitmentUpdate ||
+                      pending.kind == PlannerPendingKind.commitmentArchive) {
+                    _commitmentEdits.remove(pending.commitmentId);
                   }
                   if (mounted) {
                     if (pending.kind == PlannerPendingKind.confirm &&
@@ -506,9 +513,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                               addSection.buildCreationButton(context),
                             ],
                           ),
-                          addSection,
+                          if (availabilityIncomplete) addSection,
                         ],
                         ...children.where(isSummary),
+                        if (glassDesktop && !availabilityIncomplete) addSection,
                       ]),
                     ),
                   ],
@@ -565,6 +573,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                     child: addSection.buildCreationButton(context),
                   ),
               ...visible,
+              if (_showPlanning && !availabilityIncomplete) addSection,
               if (MediaQuery.sizeOf(context).width < 1100 &&
                   MediaQuery.textScalerOf(context).scale(16) >= 24)
                 SizedBox(height: MediaQuery.textScalerOf(context).scale(72)),
@@ -624,21 +633,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     if (remove) {
       final accepted = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Remove task?'),
-          content: Text(
-            '$title\nFuture reservations are released. Focus history is kept.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove'),
-            ),
-          ],
+        builder: (context) => AppConfirmationDialog(
+          title: 'Remove task?',
+          icon: AppIcons.deleteOutline,
+          subject: title,
+          message: 'Future reservations are released. Focus history is kept.',
+          cancelLabel: 'Keep',
+          confirmLabel: 'Remove',
+          destructive: true,
         ),
       );
       if (accepted != true || !mounted) return;
@@ -702,6 +704,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       } else {
         _proposalAttemptsByRequest.remove(attempt.pending.requestId);
       }
+    }
+    if (pending != null &&
+        pending.kind == PlannerPendingKind.commitmentCreate &&
+        ref
+                .read(plannerControllerProvider)
+                .overview
+                ?.commitments
+                .any((entry) => entry.id == pending.body?['commitment_id']) ==
+            true) {
+      _newCommitmentDraft = null;
     }
     controller.clearPendingFailureAfterSuccessfulReload();
   }
@@ -1079,23 +1091,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final accepted =
         await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => AppConfirmationDialog(
             key: const ValueKey('planner-availability-review-dialog'),
-            title: const Text('Review your availability'),
-            content: const Text(
-              'No current weekly schedule, future fixed commitment, or consented calendar busy time is available. A preview may overlap classes or work. Add your schedule first, or continue if these times are genuinely free.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Back'),
-              ),
-              FilledButton(
-                key: const ValueKey('planner-continue-without-availability'),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Continue anyway'),
-              ),
-            ],
+            title: 'Review your availability',
+            icon: AppIcons.eventBusyOutlined,
+            message:
+                'No weekly schedule, upcoming commitment or shared calendar busy time is available. '
+                'Plans may overlap classes or work. Add your schedule first or continue if these times are free.',
+            cancelLabel: 'Back',
+            confirmLabel: 'Continue anyway',
+            confirmKey: const ValueKey('planner-continue-without-availability'),
           ),
         ) ??
         false;
@@ -1181,24 +1186,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final replace =
         await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Create a new preview?'),
-            content: Text(
-              isCreate
-                  ? 'This preview is stale and no saved Task or Habit exists yet. Review its details as a deliberate new item before creating another preview. The old preview will not be confirmed or cancelled.'
-                  : 'This preview no longer matches the saved Task or Habit. Review the latest saved details before creating a replacement. The old preview will not be confirmed or cancelled.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep old preview'),
-              ),
-              FilledButton(
-                key: const ValueKey('planner-replace-preview'),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Create new preview'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Create a new preview?',
+            icon: AppIcons.eventRepeatOutlined,
+            subject: pending.targetTitle,
+            message: isCreate
+                ? 'This preview is out of date and no saved Task or Habit exists yet. Review it as a new item. The old preview stays unconfirmed and won’t be cancelled.'
+                : 'Review the latest saved details for this Task or Habit. The old preview stays unconfirmed and won’t be cancelled.',
+            cancelLabel: 'Keep old preview',
+            confirmLabel: 'Create new preview',
+            confirmKey: const ValueKey('planner-replace-preview'),
           ),
         ) ??
         false;
@@ -1465,55 +1462,35 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     if (overview == null || !ref.read(plannerControllerProvider).canMutate) {
       return;
     }
-    final draft = await showDialog<PlannerCommitmentDraft>(
-      context: context,
-      builder: (_) => PlannerCommitmentDialog(
-        initial: _retainedCommitmentDraft,
-        timezone: overview.timezone,
-      ),
-    );
-    if (!mounted || draft == null) return;
-    _retainedCommitmentDraft = draft;
-    final conflicts = _overlappingTitles(draft, overview);
-    final accepted =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Save fixed commitment?'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'This time is authoritative. Existing plans will never move automatically.',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  if (conflicts.isEmpty)
-                    const Text('No visible confirmed plan overlaps this time.')
-                  else ...[
-                    const Text('Visible plans that need attention:'),
-                    const SizedBox(height: AppSpacing.xs),
-                    for (final title in conflicts) Text('• $title'),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Back'),
-              ),
-              FilledButton(
-                key: const ValueKey('planner-confirm-commitment'),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Save commitment'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!mounted || !accepted) return;
+    late PlannerCommitmentDraft draft;
+    while (true) {
+      final result = await showDialog<PlannerCommitmentDraft>(
+        context: context,
+        builder: (_) => PlannerCommitmentDialog(
+          initial: _newCommitmentDraft,
+          timezone: overview.timezone,
+        ),
+      );
+      if (!mounted || result == null) return;
+      draft = result;
+      _newCommitmentDraft = draft;
+      final conflicts = _overlappingTitles(draft, overview);
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (_) => PlannerCommitmentReview(
+          draft: result,
+          timezone: overview.timezone,
+          conflicts: conflicts,
+        ),
+      );
+      if (!mounted ||
+          accepted == null ||
+          !ref.read(plannerControllerProvider).canMutate) {
+        return;
+      }
+      if (accepted) break;
+      // Only the explicit Back action returns to the same filled form.
+    }
     final saved = await ref
         .read(plannerControllerProvider.notifier)
         .createCommitment(draft);
@@ -1521,7 +1498,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       if (saved) {
         await _afterPlannerMutation();
         if (!mounted) return;
-        _retainedCommitmentDraft = null;
+        _newCommitmentDraft = null;
         if (_mutationProjectionIsCurrent()) {
           _showMessage('Fixed commitment saved.');
         }
@@ -1556,36 +1533,12 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                commitment.title,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Archiving frees this busy time. Released action slots are not restored automatically.',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              FilledButton.tonalIcon(
-                onPressed: () => Navigator.pop(context, 'edit'),
-                icon: const Icon(AppIcons.editOutlined),
-                label: const Text('Edit commitment'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(context, 'archive'),
-                icon: const Icon(AppIcons.archiveOutlined),
-                label: const Text('Archive commitment'),
-              ),
-            ],
-          ),
-        ),
+      backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => PlannerCommitmentActions(
+        commitment: commitment,
+        timezone: overview.timezone,
       ),
     );
     if (!mounted || action == null) return;
@@ -1598,6 +1551,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         .archiveCommitment(commitment);
     if (mounted) {
       if (saved) {
+        _commitmentEdits.remove(commitment.id);
         await _afterPlannerMutation();
         if (!mounted) return;
       }
@@ -1730,58 +1684,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                plan.activeRevision?.targetTitle ??
-                    plan.pendingRevision?.targetTitle ??
-                    'Action plan',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Release time slots, or remove the item itself. History is kept.',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (plan.activeRevision != null)
-                FilledButton.tonalIcon(
-                  onPressed: () => Navigator.pop(context, 'start'),
-                  icon: Icon(
-                    plan.targetKind == 'task'
-                        ? AppIcons.playArrow
-                        : AppIcons.checkCircleOutline,
-                  ),
-                  label: Text(
-                    plan.targetKind == 'task'
-                        ? 'Start focus'
-                        : 'Log habit outcome',
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.sm),
-              OutlinedButton.icon(
-                key: const ValueKey('planner-cancel-reservations'),
-                onPressed: () => Navigator.pop(context, 'release'),
-                icon: const Icon(AppIcons.eventBusyOutlined),
-                label: const Text('Cancel reservations'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(context, 'remove'),
-                icon: const Icon(AppIcons.deleteOutline),
-                label: Text(
-                  plan.targetKind == 'task'
-                      ? 'Remove task'
-                      : 'Manage / remove habit',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => PlannerPlanActions(plan: plan),
     );
     if (mounted &&
         action == 'remove' &&
@@ -1815,21 +1721,16 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final confirmed =
         await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Cancel future reservations?'),
-            content: const Text(
-              'The Task or Habit stays available under Unscheduled. Restoring a target never restores old slots.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep plan'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Cancel reservations'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Cancel future reservations?',
+            icon: AppIcons.eventBusyOutlined,
+            subject: plan.activeRevision?.targetTitle,
+            message: plan.targetKind == 'task'
+                ? 'The task stays in Unscheduled Tasks. Its old time slots won’t be restored.'
+                : 'The habit stays available without scheduled times. Its old time slots won’t be restored.',
+            cancelLabel: 'Keep plan',
+            confirmLabel: 'Cancel reservations',
+            destructive: true,
           ),
         ) ??
         false;
@@ -1855,24 +1756,26 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
 
   Future<void> _editCommitment(PlannerCommitment commitment) async {
     if (!ref.read(plannerControllerProvider).canMutate) return;
+    final retained = _commitmentEdits[commitment.id];
+    // Never pair an older edit with a fresh optimistic-lock timestamp.
+    final initial =
+        retained != null &&
+            retained.updatedAt.isAtSameMomentAs(commitment.updatedAt)
+        ? retained.draft
+        : commitmentEditorDraft(commitment);
     final draft = await showDialog<PlannerCommitmentDraft>(
       context: context,
       builder: (_) => PlannerCommitmentDialog(
         timezone: ref.read(plannerControllerProvider).overview!.timezone,
-        initial: PlannerCommitmentDraft(
-          title: commitment.title,
-          location: commitment.location,
-          recurrence: commitment.recurrence,
-          startsAt: commitment.startsAt,
-          endsAt: commitment.endsAt,
-          weekday: commitment.weekday,
-          localStartsAt: commitment.localStartsAt,
-          localEndsAt: commitment.localEndsAt,
-        ),
+        initial: initial,
+        editingExisting: true,
       ),
     );
     if (!mounted || draft == null) return;
-    _retainedCommitmentDraft = draft;
+    _commitmentEdits[commitment.id] = (
+      updatedAt: commitment.updatedAt,
+      draft: draft,
+    );
     final saved = await ref
         .read(plannerControllerProvider.notifier)
         .updateCommitment(commitment, draft);
@@ -1880,7 +1783,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       if (saved) {
         await _afterPlannerMutation();
         if (!mounted) return;
-        _retainedCommitmentDraft = null;
+        _commitmentEdits.remove(commitment.id);
       }
       if (!saved || _mutationProjectionIsCurrent()) {
         _showMessage(

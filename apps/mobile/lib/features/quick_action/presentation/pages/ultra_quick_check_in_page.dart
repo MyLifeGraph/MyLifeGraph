@@ -14,6 +14,8 @@ import '../../../../core/network/api_failure.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/utils/client_uuid.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../domain/capture_draft_proposal.dart';
 import '../../domain/quick_capture_api.dart';
@@ -31,35 +33,35 @@ class _UltraQuickCheckInPageState extends ConsumerState<UltraQuickCheckInPage> {
     if (ref.read(assistantLanguageProvider('capture')).value == 'de') {
       return _mode == 'morning'
           ? 'Eingeschlafen: … · Aufgewacht: …\n'
-              'Schlafqualität: … / 10\n'
-              'Aktuelle Energie: … / 10\n'
-              'Lernmotivation (optional): Niedrig / Mittel / Hoch'
+                'Schlafqualität: … / 10\n'
+                'Aktuelle Energie: … / 10\n'
+                'Lernmotivation (optional): Niedrig / Mittel / Hoch'
           : 'Stimmung: … / 10\n'
-              'Übrige Energie: … / 10\n'
-              'Stress: … / 10\n'
-              'Geplanter Schlafbeginn: …\n'
-              'Schlafziel: … Stunden\n'
-              'Bei Stress ≥ 5: Ursache …; Einfluss Wenig / Teilweise / Überwiegend\n'
-              'Reflexion (optional): …\n'
-              'Konkretes Hindernis (optional): …\n'
-              'Sport (optional): Kein / Leicht / Intensiv\n'
-              'Soziale Kontakte (optional): Wenig / Einige / Viele';
+                'Übrige Energie: … / 10\n'
+                'Stress: … / 10\n'
+                'Geplanter Schlafbeginn: …\n'
+                'Schlafziel: … Stunden\n'
+                'Bei Stress ≥ 5: Ursache …; Einfluss Wenig / Teilweise / Überwiegend\n'
+                'Reflexion (optional): …\n'
+                'Konkretes Hindernis (optional): …\n'
+                'Sport (optional): Kein / Leicht / Intensiv\n'
+                'Soziale Kontakte (optional): Wenig / Einige / Viele';
     }
     return _mode == 'morning'
-      ? 'Sleep start: … · Wake time: …\n'
-            'Sleep quality: … / 10\n'
-            'Current energy: … / 10\n'
-            'Study motivation (optional): Low / Medium / High'
-      : 'Mood: … / 10\n'
-            'Energy left: … / 10\n'
-            'Stress: … / 10\n'
-            'Planned sleep start: …\n'
-            'Sleep duration target: … hours\n'
-            'If stress ≥ 5: source …; influence Little / Some / Mostly\n'
-            'Reflection (optional): …\n'
-            'Specific blocker (optional): …\n'
-            'Sport (optional): None / Light / Intense\n'
-            'Social contact (optional): Little / Some / Lots';
+        ? 'Sleep start: … · Wake time: …\n'
+              'Sleep quality: … / 10\n'
+              'Current energy: … / 10\n'
+              'Study motivation (optional): Low / Medium / High'
+        : 'Mood: … / 10\n'
+              'Energy left: … / 10\n'
+              'Stress: … / 10\n'
+              'Planned sleep start: …\n'
+              'Sleep duration target: … hours\n'
+              'If stress ≥ 5: source …; influence Little / Some / Mostly\n'
+              'Reflection (optional): …\n'
+              'Specific blocker (optional): …\n'
+              'Sport (optional): None / Light / Intense\n'
+              'Social contact (optional): Little / Some / Lots';
   }
 
   final _text = TextEditingController();
@@ -257,19 +259,13 @@ class _UltraQuickCheckInPageState extends ConsumerState<UltraQuickCheckInPage> {
     if (owner == null || _busy || _recording || _notesBusy) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete note?'),
-        content: const Text('This removes the saved note from your account.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
+      builder: (context) => AppConfirmationDialog(
+        title: 'Delete note?',
+        icon: AppIcons.deleteOutline,
+        message: 'This removes the saved note from your account.',
+        cancelLabel: 'Keep',
+        confirmLabel: 'Delete',
+        destructive: true,
       ),
     );
     if (!mounted ||
@@ -318,6 +314,13 @@ class _UltraQuickCheckInPageState extends ConsumerState<UltraQuickCheckInPage> {
     final canRecord = ref
         .watch(appSurfaceCapabilitiesProvider)
         .canAccessCoachBackend;
+    final submit = FilledButton.icon(
+      onPressed: locked || _text.text.trim().isEmpty ? null : _submit,
+      icon: Icon(
+        _mode == 'note' ? AppIcons.saveOutlined : AppIcons.chevronRight,
+      ),
+      label: Text(_mode == 'note' ? 'Save note' : 'Review fields'),
+    );
     return Scaffold(
       body: AppPage(
         title: 'Ultra Quick Check-in',
@@ -383,34 +386,36 @@ class _UltraQuickCheckInPageState extends ConsumerState<UltraQuickCheckInPage> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  if (_recording && _mode != 'note')
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Speaking guide',
-                      ),
-                      child: Text(
-                        _speakingGuide,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    )
-                  else
-                    TextField(
-                      controller: _text,
-                      enabled: !locked,
-                      minLines: 4,
-                      maxLines: 20,
-                      maxLength: 2000,
-                      decoration: InputDecoration(
-                        labelText: _mode == 'note'
-                            ? 'Your note'
-                            : null,
-                        hintMaxLines: 20,
-                        hintText: _mode == 'note'
-                            ? 'Anything worth remembering…'
-                            : _text.text.isEmpty ? _speakingGuide : null,
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.sm),
+                  AppEditorFields(
+                    child: _recording && _mode != 'note'
+                        ? InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Speaking guide',
+                            ),
+                            child: Text(
+                              _speakingGuide,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          )
+                        : TextField(
+                            controller: _text,
+                            enabled: !locked,
+                            minLines: 4,
+                            maxLines: 20,
+                            maxLength: 2000,
+                            decoration: InputDecoration(
+                              alignLabelWithHint: true,
+                              labelText: _mode == 'note' ? 'Your note' : null,
+                              hintMaxLines: 20,
+                              hintText: _mode == 'note'
+                                  ? 'Anything worth remembering…'
+                                  : _text.text.isEmpty
+                                  ? _speakingGuide
+                                  : null,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
                   CaptureDictationInput(
                     enabled: !_busy && !_notesBusy && canRecord,
                     onBusyChanged: (value) {
@@ -445,36 +450,33 @@ class _UltraQuickCheckInPageState extends ConsumerState<UltraQuickCheckInPage> {
                       child: LinearProgressIndicator(),
                     ),
                   const SizedBox(height: AppSpacing.sm),
-                  FilledButton.icon(
-                    onPressed: locked || _text.text.trim().isEmpty
-                        ? null
-                        : _submit,
-                    icon: Icon(
-                      _mode == 'note'
-                          ? AppIcons.saveOutlined
-                          : AppIcons.chevronRight,
-                    ),
-                    label: Text(
-                      _mode == 'note' ? 'Save note' : 'Review fields',
-                    ),
-                  ),
-                  if (_mode != 'note')
-                    TextButton(
-                      onPressed: locked
-                          ? null
-                          : () => context.push(
-                              _mode == 'morning'
-                                  ? AppRoutes.morningCalibration
-                                  : AppRoutes.quickMoodCheckIn,
-                            ),
-                      child: const Text('Use the form instead'),
+                  if (_mode == 'note')
+                    submit
+                  else
+                    AppEditorActions(
+                      primary: submit,
+                      secondary: TextButton(
+                        onPressed: locked
+                            ? null
+                            : () => context.push(
+                                _mode == 'morning'
+                                    ? AppRoutes.morningCalibration
+                                    : AppRoutes.quickMoodCheckIn,
+                              ),
+                        child: const Text('Use the form instead'),
+                      ),
                     ),
                 ],
               ),
             ),
             if (_mode == 'note')
               AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                 child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: const AppMenuIcon(AppIcons.editNoteOutlined),
+                  childrenPadding: const EdgeInsets.only(bottom: AppSpacing.md),
                   enabled: !_busy && !_recording,
                   tilePadding: EdgeInsets.zero,
                   title: const Text('Saved notes'),

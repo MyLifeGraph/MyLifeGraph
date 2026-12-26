@@ -11,6 +11,10 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/utils/client_uuid.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_repeat_choices.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../domain/habit_v1.dart';
@@ -36,8 +40,9 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
     final paused = _byLifecycle(HabitLifecycle.paused);
     final archived = _byLifecycle(HabitLifecycle.archived);
     return AppPage(
-      title: 'Habit management',
-      subtitle: 'Set an honest daily, weekday, or weekly cadence',
+      title: 'Manage habits',
+      maxWidth: 720,
+      compactHeader: true,
       backFallback: AppRoutes.planner,
       actions: [
         IconButton(
@@ -54,32 +59,19 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
         ),
       ],
       children: [
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: const Icon(AppIcons.tuneOutlined),
-            title: const Text('Setup routines are managed in Setup'),
-            subtitle: const Text(
-              'Their definition and lifecycle stay there. Active Setup '
-              'routines can still be completed or skipped in Today Habits.',
-            ),
-            trailing: const Icon(AppIcons.chevronRight),
-            onTap: () => context.push('${AppRoutes.onboarding}?edit=1'),
-          ),
-        ),
         if (isLoading || hasLoadError)
           buildLoadStatus(saving: _isSaving)
         else if (habits.isEmpty)
           AppCard(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   'No manual habits yet.',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                const Text('Add one important recurring behavior.'),
+                const Text('Choose a habit and how often to repeat it.'),
                 const SizedBox(height: AppSpacing.md),
                 FilledButton.icon(
                   onPressed: _canUseSyncedHabits && !_isSaving
@@ -92,31 +84,40 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
             ),
           )
         else ...[
-          _HabitSection(
-            title: 'Active',
-            habits: active,
-            today: today,
-            isSaving: _isSaving,
-            onEdit: (habit) => _openEditor(habit: habit),
-            onLifecycle: _setLifecycle,
-          ),
-          _HabitSection(
-            title: 'Paused',
-            habits: paused,
-            today: today,
-            isSaving: _isSaving,
-            onEdit: (habit) => _openEditor(habit: habit),
-            onLifecycle: _setLifecycle,
-          ),
-          _HabitSection(
-            title: 'Archived',
-            habits: archived,
-            today: today,
-            isSaving: _isSaving,
-            onEdit: (habit) => _openEditor(habit: habit),
-            onLifecycle: _setLifecycle,
-          ),
+          for (final (label, items) in [
+            ('Active', active),
+            ('Paused', paused),
+            ('Archived', archived),
+          ])
+            if (items.isNotEmpty)
+              _HabitSection(
+                title: label,
+                habits: items,
+                today: today,
+                isSaving: _isSaving,
+                onEdit: (habit) => _openEditor(habit: habit),
+                onLifecycle: _setLifecycle,
+              ),
         ],
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.xs,
+            ),
+            leading: const AppMenuIcon(AppIcons.tuneOutlined),
+            title: const Text('Setup routines'),
+            subtitle: Text(
+              'Edit in Setup. Complete or skip active routines in Today’s habits.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.visualTokens.textSecondary,
+              ),
+            ),
+            trailing: const AppMenuIcon.end(),
+            onTap: () => context.push('${AppRoutes.onboarding}?edit=1'),
+          ),
+        ),
       ],
     );
   }
@@ -134,6 +135,9 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
     final result = await showModalBottomSheet<_HabitEditorResult>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
       builder: (context) => _HabitEditorSheet(habit: habit),
     );
     if (!mounted || result == null) {
@@ -162,8 +166,9 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
     }
 
     final projectionRefresh = ref.read(projectionRefreshCoordinatorProvider);
-    final snapshotTargetDate =
-        ref.read(profileLocalDateSourceProvider).todayKey();
+    final snapshotTargetDate = ref
+        .read(profileLocalDateSourceProvider)
+        .todayKey();
     setState(() => _isSaving = true);
     try {
       if (habit == null) {
@@ -190,8 +195,9 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
       }
     } catch (_) {
       if (mounted) {
-        final message =
-            habit == null ? 'Could not add habit.' : 'Could not update habit.';
+        final message = habit == null
+            ? 'Could not add habit.'
+            : 'Could not update habit.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('$message Your draft is retained.'),
@@ -214,32 +220,20 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
     }
   }
 
-  Future<void> _setLifecycle(
-    HabitV1 habit,
-    HabitLifecycle lifecycle,
-  ) async {
+  Future<void> _setLifecycle(HabitV1 habit, HabitLifecycle lifecycle) async {
     if (_isSaving) {
       return;
     }
     if (lifecycle == HabitLifecycle.archived) {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Archive habit?'),
-          content: Text(
-            '${habit.title} will leave today\'s execution list. Its history '
-            'is preserved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Keep habit'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Archive habit'),
-            ),
-          ],
+        builder: (context) => AppConfirmationDialog(
+          title: 'Archive habit?',
+          icon: AppIcons.archiveOutlined,
+          subject: habit.title,
+          message: 'This habit leaves today’s list. Its history is preserved.',
+          cancelLabel: 'Keep habit',
+          confirmLabel: 'Archive habit',
         ),
       );
       if (!mounted || confirmed != true) {
@@ -252,26 +246,22 @@ class _HabitManagementPageState extends HabitListState<HabitManagementPage> {
       return;
     }
     final projectionRefresh = ref.read(projectionRefreshCoordinatorProvider);
-    final snapshotTargetDate =
-        ref.read(profileLocalDateSourceProvider).todayKey();
+    final snapshotTargetDate = ref
+        .read(profileLocalDateSourceProvider)
+        .todayKey();
     setState(() => _isSaving = true);
     try {
-      await dataSource.setHabitLifecycle(
-        habit: habit,
-        lifecycle: lifecycle,
-      );
+      await dataSource.setHabitLifecycle(habit: habit, lifecycle: lifecycle);
       await _afterDurableWrite(
         projectionRefresh: projectionRefresh,
         targetDate: snapshotTargetDate,
       );
       if (mounted) {
-        showMessage(
-          switch (lifecycle) {
-            HabitLifecycle.active => 'Habit restored.',
-            HabitLifecycle.paused => 'Habit paused.',
-            HabitLifecycle.archived => 'Habit archived.',
-          },
-        );
+        showMessage(switch (lifecycle) {
+          HabitLifecycle.active => 'Habit restored.',
+          HabitLifecycle.paused => 'Habit paused.',
+          HabitLifecycle.archived => 'Habit archived.',
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -314,27 +304,37 @@ class _HabitSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
+        Semantics(
+          header: true,
           child: Text(
             '$title (${habits.length})',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
-        if (habits.isEmpty)
-          AppCard(child: Text('No ${title.toLowerCase()} habits.'))
-        else
-          ...habits.map(
-            (habit) => _HabitManagementTile(
-              habit: habit,
-              today: today,
-              isSaving: isSaving,
-              onEdit: () => onEdit(habit),
-              onLifecycle: (lifecycle) => onLifecycle(habit, lifecycle),
-            ),
+        const SizedBox(height: AppSpacing.sm),
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
           ),
+          child: Column(
+            children: [
+              for (final (index, habit) in habits.indexed) ...[
+                if (index != 0)
+                  const Divider(height: 1, indent: AppSpacing.md + 22),
+                _HabitManagementTile(
+                  habit: habit,
+                  today: today,
+                  isSaving: isSaving,
+                  onEdit: () => onEdit(habit),
+                  onLifecycle: (lifecycle) => onLifecycle(habit, lifecycle),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -358,15 +358,16 @@ class _HabitManagementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = habit.progressAt(today);
-    return AppCard(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
         children: [
-          Icon(
+          AppMenuIcon(
             habit.lifecycle == HabitLifecycle.active
                 ? AppIcons.repeat
                 : habit.lifecycle == HabitLifecycle.paused
-                    ? AppIcons.pauseCircleOutline
-                    : AppIcons.archiveOutlined,
+                ? AppIcons.pauseCircleOutline
+                : AppIcons.archiveOutlined,
             color: habit.lifecycle == HabitLifecycle.active
                 ? Theme.of(context).colorScheme.primary
                 : null,
@@ -386,13 +387,16 @@ class _HabitManagementTile extends StatelessWidget {
                 ],
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  '${habit.cadence.label} · ${progress.label} current progress',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  '${habit.cadence.label} · ${progress.label} completed',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.visualTokens.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
           PopupMenuButton<_HabitMenuAction>(
+            position: PopupMenuPosition.under,
             tooltip: 'Habit actions for ${habit.title}',
             enabled: !isSaving,
             onSelected: (action) {
@@ -452,6 +456,12 @@ class _HabitEditorSheetState extends State<_HabitEditorSheet> {
   late final TextEditingController _descriptionController;
   late final TextEditingController _weeklyTargetController;
   late HabitCadenceKind _cadenceKind;
+  String? _validation;
+
+  void _clearValidation() {
+    if (_validation != null) setState(() => _validation = null);
+  }
+
   late Set<int> _weekdays;
 
   @override
@@ -480,122 +490,94 @@ class _HabitEditorSheetState extends State<_HabitEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg + bottomInset,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.habit == null ? 'Add habit' : 'Edit habit',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _titleController,
-              autofocus: true,
-              textInputAction: TextInputAction.next,
-              maxLength: 160,
-              decoration: const InputDecoration(labelText: 'Title'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _descriptionController,
-              textInputAction: TextInputAction.next,
-              maxLength: 2000,
-              decoration: const InputDecoration(
-                labelText: 'Description optional',
+    final inset = MediaQuery.sizeOf(context).width < 400
+        ? AppSpacing.md
+        : AppSpacing.lg;
+    return AppEditorFields(
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            AppSpacing.sm,
+            inset,
+            inset + bottomInset,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.habit == null ? 'Add habit' : 'Edit habit',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            DropdownButtonFormField<HabitCadenceKind>(
-              initialValue: _cadenceKind,
-              decoration: const InputDecoration(labelText: 'Cadence'),
-              items: const [
-                DropdownMenuItem(
-                  value: HabitCadenceKind.daily,
-                  child: Text('Daily'),
-                ),
-                DropdownMenuItem(
-                  value: HabitCadenceKind.weekdays,
-                  child: Text('Selected weekdays'),
-                ),
-                DropdownMenuItem(
-                  value: HabitCadenceKind.weeklyTarget,
-                  child: Text('Times per week'),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _cadenceKind = value);
-                }
-              },
-            ),
-            if (_cadenceKind == HabitCadenceKind.weekdays) ...[
-              const SizedBox(height: AppSpacing.md),
-              const Text('Scheduled weekdays'),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                children: List.generate(7, (index) {
-                  final weekday = index + 1;
-                  const labels = [
-                    'Mon',
-                    'Tue',
-                    'Wed',
-                    'Thu',
-                    'Fri',
-                    'Sat',
-                    'Sun',
-                  ];
-                  return FilterChip(
-                    label: Text(labels[index]),
-                    selected: _weekdays.contains(weekday),
-                    onSelected: (selected) {
-                      setState(() {
-                        if (selected) {
-                          _weekdays.add(weekday);
-                        } else {
-                          _weekdays.remove(weekday);
-                        }
-                      });
-                    },
-                  );
-                }),
-              ),
-            ],
-            if (_cadenceKind == HabitCadenceKind.weeklyTarget) ...[
               const SizedBox(height: AppSpacing.md),
               TextField(
-                controller: _weeklyTargetController,
-                keyboardType: TextInputType.number,
+                controller: _titleController,
+                onChanged: (_) => _clearValidation(),
+                autofocus: true,
+                textInputAction: TextInputAction.next,
+                maxLength: 160,
                 decoration: const InputDecoration(
-                  labelText: 'Weekly target (1–7)',
+                  labelText: 'Title *',
+                  counterText: '',
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: [
-                TextButton(
+              AppOptionalTextField(
+                controller: _descriptionController,
+                label: 'Description',
+                maxLength: 2000,
+                maxLines: 3,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              AppRepeatChoices(
+                value: _cadenceKind.code,
+                onChanged: (code) => setState(() {
+                  _cadenceKind = HabitCadenceKind.fromCode(code)!;
+                  _validation = null;
+                }),
+                days: _weekdays,
+                onDayChanged: (day) => setState(() {
+                  if (!_weekdays.remove(day)) _weekdays.add(day);
+                  _validation = null;
+                }),
+              ),
+              if (_cadenceKind == HabitCadenceKind.weeklyTarget) ...[
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: _weeklyTargetController,
+                  onChanged: (_) => _clearValidation(),
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Weekly target (1–7)',
+                  ),
+                ),
+              ],
+              if (_validation != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _validation!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              AppEditorActions(
+                secondary: TextButton(
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text('Cancel'),
                 ),
-                const Spacer(),
-                FilledButton.icon(
+                primary: FilledButton(
                   onPressed: _submit,
-                  icon: const Icon(AppIcons.check),
-                  label: const Text('Save habit'),
+                  child: const Text('Save habit'),
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -607,8 +589,8 @@ class _HabitEditorSheetState extends State<_HabitEditorSheet> {
         HabitCadenceKind.daily => HabitCadence.daily(),
         HabitCadenceKind.weekdays => HabitCadence.weekdays(_weekdays),
         HabitCadenceKind.weeklyTarget => HabitCadence.weeklyTarget(
-            int.tryParse(_weeklyTargetController.text.trim()) ?? 0,
-          ),
+          int.tryParse(_weeklyTargetController.text.trim()) ?? 0,
+        ),
       };
       final title = _titleController.text.trim();
       if (title.isEmpty) {
@@ -622,12 +604,7 @@ class _HabitEditorSheetState extends State<_HabitEditorSheet> {
         ),
       );
     } on HabitContractException catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.message),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      setState(() => _validation = error.message);
     }
   }
 }

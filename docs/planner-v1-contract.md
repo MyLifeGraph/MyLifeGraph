@@ -108,6 +108,8 @@ Planner renders:
 
 On mobile/tablet the unchanged-width view toggle comes first on its own row. This week's calendar
 heading has a compact outlined `+ Add` button beside Days/List.
+On narrow phones the entire group can wrap below the heading. The Add target
+retains at least 44 logical pixels of height.
 The pill-shaped Add shares the view controls' compact height with a small gap.
 Planning retains a compact Add button below the toggle.
 On phones below 600px, Planning's Add spans the content width.
@@ -118,17 +120,28 @@ same menu while Planner is current and mutable. Page scrolling does not open it;
 loading, locked, in-flight and stale mutation guards are unchanged.
 Desktop (1280px and above, text scale below 150%) places the calendar on
 the left. In Liquid Glass the right column (40%, clamped to 345–480px) starts
-with `Planning`, a single `Add` button for all five creation actions and calendar
-preferences above the summaries. Other themes retain the five actions and
+with `Planning` and a single `Add` button for all five creation actions.
+Mobile Planning and desktop Liquid Glass put calendar preferences after
+planning items unless setup is incomplete. Availability warnings stay first. Other themes retain the five actions and
 preferences below the calendar and the 29% summary column (280–360px).
 Desktop has no This week / Planning toggle or duplicate calendar Plus. Narrower/tablet and enlarged-text
 layouts retain the two-view presentation unchanged. Warnings and retries stay
 visible; pending previews remain available in Planning with a toggle badge.
 The mobile `Add new` sheet scrolls when height or enlarged text would otherwise
 clip its five actions; their order, labels, and callbacks remain unchanged.
-The Fixed commitment dialog includes its title in constrained-height scrolling;
-its recurrence/weekday dropdowns fit the available width with flexible item
-heights. Fields, validation, review, and saved values remain unchanged.
+Fixed commitment creation offers an explicit One time / Every week choice.
+The matching date/time or weekday/time controls appear after the choice. The
+profile zone is visible. The End picker opens near the chosen Start, preserving
+explicit end selection and the same-weekday limit for weekly commitments.
+The picker cursor alone sets no value. A short viewport scrolls the title
+with the fields and keeps both actions reachable.
+
+New commitments go through Review before Save. Back from that review
+restores the draft, including location and times. The editor keeps an unsaved
+creation separate from failed edits, which are scoped to the commitment id
+and the version that was opened. A newer saved version must never inherit
+a failed draft implicitly. Existing edits still use the revision-checked
+update. Failed and ambiguous submissions retain their original retry rules.
 
 `Days` and `List` are available at every width. Days retains its selected date
 when switching views and supports arrows, weekday chips and horizontal swipe.
@@ -144,7 +157,9 @@ Days keeps all appointments inside a softly outlined, content-height frame.
 There is no appointment limit or nested vertical scroller: the page scrolls
 the complete day, including four or more rows. Empty days retain a small honest
 empty state. Date navigation remains outside the frame.
-List retains its continuous vertical layout rather than seven nested scrollers.
+List uses a single continuous scroll and one short dated row per empty day.
+When a task lacks scheduling inputs, the hint names its missing duration,
+deadline and/or session length from the same overview.
 The date range remains the overview's seven profile-local dates. Appointment
 cards use an opt-in neutral surface with category-colored rail/icon and full
 source labels; Today retains the shared component's default presentation.
@@ -156,7 +171,7 @@ source labels; Today retains the shared component's default presentation.
 3. seven consecutive profile-local days;
 4. `Ongoing preparation`;
 5. a separate, initially collapsed `Habits` overview;
-6. `Unscheduled Tasks`; and
+6. `Unscheduled tasks`; and
 7. collapsed completed and archived history.
 
 Every pending create or update remains discoverable in a separate
@@ -707,10 +722,14 @@ or that imported Calendar data is complete availability.
 
 ## Visual presentation
 
-Task's `Plan time` switch is grouped with an icon and `Preview only`; when off,
-`Save without a schedule.` describes the unchanged unscheduled command.
-Habit's `Repeat *` group exposes the existing three mutually exclusive cadences
-as radio rows, with no new default. Weekday and weekly-count inputs, optional/new
+A Task without a schedule offers `Save as unscheduled` immediately. With
+`Plan time` enabled, Continue opens duration, session length, exact deadline and
+study rhythm. Back preserves the task details and timing inputs. Preview and
+confirmation remain separate actions. Optional descriptions and locations open
+on demand or when already populated.
+The Habit repeat selector shows all three mutually exclusive cadences with no
+new default. Large text and constrained layouts use labelled radio rows.
+Weekday and weekly-count inputs, optional/new
 versus required/existing duration, Setup-owned read-only definitions and every
 validation/preview/confirmation rule remain unchanged.
 
@@ -723,8 +742,9 @@ Capacity status stays visible once; transport errors remain distinct from unknow
 
 Task/Habit descriptions start at one line and grow to three, retaining the
 same character limits and full editable text. Compact fields retain every
-action; Habit cadence is labelled `Repeat *`, and fixed-commitment time rows
-use an edit-calendar icon. These changes do not alter draft or scheduling rules.
+action. Habit cadence is labelled `Repeat *`. The Starts and Ends rows show
+the current choice or the type of input needed. Tapping the row opens its
+picker. The visible timezone refers to the profile, including on another device.
 
 Planner uses the shared [Frontend Visual System V2](frontend-visual-system-v2.md).
 Time-block presentation and semantic states do not alter previews,

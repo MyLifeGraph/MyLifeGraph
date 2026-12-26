@@ -59,6 +59,14 @@ class _CaptureNoteFieldState extends State<CaptureNoteField> {
       controller: widget.controller,
       enabled: widget.enabled && !_busy,
       maxLength: 500,
+      buildCounter:
+          (
+            context, {
+            required currentLength,
+            required isFocused,
+            required maxLength,
+          }) => currentLength < 450 ? null : Text('$currentLength/$maxLength'),
+      minLines: 1,
       maxLines: widget.maxLines,
       onChanged: widget.onChanged,
       decoration: InputDecoration(
@@ -66,8 +74,10 @@ class _CaptureNoteFieldState extends State<CaptureNoteField> {
         hintText: widget.hint,
         alignLabelWithHint: true,
         floatingLabelBehavior: FloatingLabelBehavior.always,
-        counterText: '',
-        contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 28),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 16,
+        ),
         suffixIcon: microphone,
       ),
     );
@@ -83,22 +93,7 @@ class _CaptureNoteFieldState extends State<CaptureNoteField> {
             setState(() => _busy = value);
             widget.onBusyChanged(value);
           },
-          idleBuilder: (microphone) => Stack(
-            children: [
-              field(microphone),
-              Positioned(
-                right: 12,
-                bottom: 10,
-                child: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: widget.controller,
-                  builder: (context, value, _) => Text(
-                    '${value.text.length}/500',
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          idleBuilder: (microphone) => field(microphone),
         ),
       ],
     );

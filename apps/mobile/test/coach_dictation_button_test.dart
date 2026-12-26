@@ -87,7 +87,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       });
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(find.text('30s'), findsOneWidget);
       await tester.runAsync(() async {
         await tester.pumpWidget(const SizedBox());
@@ -100,7 +100,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       });
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(find.text('30s'), findsOneWidget);
       await tester.runAsync(() async {
         await tester.pumpWidget(const SizedBox());
@@ -153,6 +153,8 @@ void main() {
         );
         await tester.tap(find.byTooltip('Dictate'));
         await tester.pumpAndSettle();
+        expect(find.text('Cancel').hitTestable(), findsOneWidget);
+        expect(find.text('Record').hitTestable(), findsOneWidget);
         await tester.tap(find.text('Record'));
         await tester.pumpAndSettle();
         expect(

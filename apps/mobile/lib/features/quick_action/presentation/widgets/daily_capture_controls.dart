@@ -9,6 +9,9 @@ import 'package:my_life_graph/core/widgets/app_info_disclosure.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/feedback/app_haptics.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_page.dart';
 import 'capture_leave_guard.dart';
 
 /// Non-persisted disclosure for explanatory Daily Capture copy.
@@ -62,6 +65,7 @@ class CaptureChoiceControl<T> extends StatefulWidget {
     required this.choices,
     required this.onChanged,
     this.equalWidthRow = false,
+    this.heading,
     this.selectedDetail,
     super.key,
   });
@@ -70,6 +74,7 @@ class CaptureChoiceControl<T> extends StatefulWidget {
   final List<CaptureChoice<T>> choices;
   final ValueChanged<T> onChanged;
   final bool equalWidthRow;
+  final String? heading;
 
   /// Inline detail below the selected option in the vertical choice list.
   final Widget? selectedDetail;
@@ -90,13 +95,11 @@ class _CaptureChoiceControlState<T> extends State<CaptureChoiceControl<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final value = widget.value;
     final choices = widget.choices;
     final onChanged = widget.onChanged;
     final selectedDetail = widget.selectedDetail;
     final theme = Theme.of(context);
     final tokens = context.visualTokens;
-    final connected = selectedDetail != null;
     if (widget.equalWidthRow) {
       return Row(
         children: [
@@ -105,7 +108,7 @@ class _CaptureChoiceControlState<T> extends State<CaptureChoiceControl<T>> {
             Expanded(
               child: _EqualChoiceButton<T>(
                 choice: choices[index],
-                selected: choices[index].value == value,
+                selected: choices[index].value == widget.value,
                 onChanged: onChanged,
               ),
             ),
@@ -113,159 +116,178 @@ class _CaptureChoiceControlState<T> extends State<CaptureChoiceControl<T>> {
         ],
       );
     }
-    return Theme(
-      data: theme.copyWith(
-        focusColor: Colors.transparent,
-        highlightColor: tokens.textPrimary.withValues(alpha: 0.08),
-        splashColor: tokens.textPrimary.withValues(alpha: 0.08),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: choices.map((choice) {
-          final selected = choice.value == value;
-          final expanded = connected && selected && _detailExpanded;
-          final option = MergeSemantics(
-            child: Semantics(
-              label: choice.semanticLabel ?? choice.label,
-              expanded: connected && selected ? expanded : null,
-              hint: connected && selected
-                  ? (expanded
-                        ? 'Hide optional details'
-                        : 'Add optional details')
-                  : null,
-              child: ChoiceChip(
-                selected: selected,
-                color: WidgetStateProperty.resolveWith(
-                  (states) => connected
-                      ? (states.contains(WidgetState.selected)
-                            ? Color.alphaBlend(
-                                tokens.brand.withValues(alpha: 0.14),
-                                tokens.surface,
-                              )
-                            : Colors.transparent)
-                      : states.contains(WidgetState.selected)
-                      ? theme.chipTheme.selectedColor ??
-                            tokens.surfaceInteractive
-                      : theme.chipTheme.backgroundColor ?? tokens.surface,
-                ),
-                side: WidgetStateBorderSide.resolveWith(
-                  (states) => BorderSide(
-                    color: states.contains(WidgetState.focused)
-                        ? tokens.focus
-                        : tokens.outlineSoft,
-                    width: states.contains(WidgetState.focused) ? 2 : 1,
-                  ),
-                ),
-                shape: connected
-                    ? RoundedRectangleBorder(
-                        borderRadius: expanded
-                            ? const BorderRadius.vertical(
-                                top: Radius.circular(AppRadii.md),
-                              )
-                            : BorderRadius.circular(AppRadii.md),
-                      )
-                    : null,
-                materialTapTargetSize: connected
-                    ? MaterialTapTargetSize.shrinkWrap
-                    : null,
-                surfaceTintColor: Colors.transparent,
-                onSelected: (_) {
-                  AppHaptics.selection(context);
-                  if (connected && selected) {
-                    setState(() => _detailExpanded = !_detailExpanded);
-                  } else {
-                    onChanged(choice.value);
-                  }
-                },
-                label: ExcludeSemantics(
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(choice.label)),
-                        if (connected && selected) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          Icon(
-                            expanded
-                                ? AppIcons.expandLess
-                                : AppIcons.expandMore,
-                            size: 20,
-                            color: tokens.textPrimary,
-                          ),
-                        ],
-                      ],
+    final heading = widget.heading;
+    final help = choices.where((item) => item.description != null).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (heading != null)
+          if (help.isNotEmpty)
+            AppInfoDisclosure(
+              keyPrefix: 'capture-choice',
+              useDialog: true,
+              topic: heading,
+              description: help
+                  .map((item) => '${item.label}\n${item.description}')
+                  .join('\n\n'),
+              popupContent: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (index, item) in help.indexed) ...[
+                    if (index != 0) const SizedBox(height: AppSpacing.md),
+                    Text(
+                      item.label,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tokens.textPrimary,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.description!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              headerBuilder: (context, info) => Row(
+                children: [
+                  Expanded(
+                    child: Text(heading, style: theme.textTheme.titleMedium),
                   ),
-                ),
-                padding: const EdgeInsets.all(AppSpacing.md),
+                  info,
+                ],
+              ),
+            )
+          else
+            Text(heading, style: theme.textTheme.titleMedium),
+        for (final (index, choice) in choices.indexed) ...[
+          if (index != 0) const SizedBox(height: AppSpacing.sm),
+          _sourceRow(context, choice, selectedDetail),
+        ],
+      ],
+    );
+  }
+
+  Widget _sourceRow(
+    BuildContext context,
+    CaptureChoice<T> choice,
+    Widget? detail,
+  ) {
+    final tokens = context.visualTokens;
+    final selected = widget.value == choice.value;
+    final canExpand = selected && detail != null;
+    final expanded = canExpand && _detailExpanded;
+    final selectedFill = Color.alphaBlend(
+      tokens.brand.withValues(alpha: .14),
+      tokens.surface,
+    );
+    void activate() {
+      AppHaptics.selection(context);
+      if (canExpand) {
+        setState(() => _detailExpanded = !_detailExpanded);
+      } else {
+        widget.onChanged(choice.value);
+      }
+    }
+
+    final header = Semantics(
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      selected: selected,
+      label: choice.semanticLabel ?? choice.label,
+      expanded: canExpand ? expanded : null,
+      hint: canExpand
+          ? (expanded ? 'Hide optional details' : 'Add optional details')
+          : choice.description,
+      onTap: activate,
+      excludeSemantics: true,
+      child: TextButton(
+        key: ValueKey('capture-choice-row-${choice.value}'),
+        onPressed: activate,
+        style:
+            TextButton.styleFrom(
+              foregroundColor: selected ? tokens.brand : tokens.textPrimary,
+              backgroundColor: selected ? selectedFill : Colors.transparent,
+              overlayColor: tokens.textPrimary,
+              textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+              alignment: AlignmentDirectional.centerStart,
+              shape: const RoundedRectangleBorder(),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              minimumSize: const Size.fromHeight(48),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.focused)
+                    ? BorderSide(width: 2, color: tokens.focus)
+                    : BorderSide.none,
               ),
             ),
-          );
-          final card = connected
-              ? DecoratedBox(
-                  key: ValueKey('capture-choice-card-${choice.value}'),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? tokens.surfaceInteractive
-                        : theme.chipTheme.backgroundColor,
-                    borderRadius: BorderRadius.circular(AppRadii.md),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      option,
-                      if (expanded)
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: tokens.surfaceSubtle,
-                            border: Border(
-                              top: BorderSide(
-                                color: tokens.outlineSoft,
-                                style: BorderStyle.none,
-                              ),
-                              left: BorderSide(color: tokens.outlineSoft),
-                              right: BorderSide(color: tokens.outlineSoft),
-                              bottom: BorderSide(color: tokens.outlineSoft),
-                            ),
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(AppRadii.md),
-                            ),
-                          ),
-                          child: selectedDetail,
-                        ),
-                    ],
-                  ),
-                )
-              : option;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Row(
-              crossAxisAlignment: connected
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: connected && !MediaQuery.disableAnimationsOf(context)
-                      ? AnimatedSize(
-                          duration: context.motionTokens.stateFor(context),
-                          curve: context.motionTokens.curve,
-                          alignment: Alignment.topCenter,
-                          child: card,
-                        )
-                      : card,
-                ),
-                if (choice.description != null) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  _ChoiceInfoButton(
-                    label: choice.label,
-                    description: choice.description!,
-                  ),
-                ],
-              ],
-            ),
-          );
-        }).toList(),
+        child: Row(
+          children: [
+            if (canExpand) ...[
+              Icon(AppIcons.check, size: 16, color: tokens.brand),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Expanded(child: Text(choice.label)),
+            if (selected && !canExpand) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Icon(AppIcons.check, size: 18, color: tokens.brand),
+            ],
+            if (canExpand) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Icon(
+                expanded ? AppIcons.expandLess : AppIcons.expandMore,
+                size: 18,
+                color: tokens.textPrimary,
+              ),
+            ],
+          ],
+        ),
       ),
+    );
+    final row = Material(
+      key: ValueKey('capture-choice-card-${choice.value}'),
+      color: tokens.surface.withValues(alpha: .52),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        side: BorderSide(color: tokens.outlineSoft),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (choice.description != null)
+            Tooltip(
+              message: choice.description!,
+              excludeFromSemantics: true,
+              triggerMode: TooltipTriggerMode.manual,
+              waitDuration: const Duration(milliseconds: 600),
+              child: header,
+            )
+          else
+            header,
+          if (expanded)
+            DecoratedBox(
+              decoration: BoxDecoration(color: tokens.surfaceSubtle),
+              child: detail,
+            ),
+        ],
+      ),
+    );
+    if (detail == null || MediaQuery.disableAnimationsOf(context)) return row;
+    return AnimatedSize(
+      duration: context.motionTokens.stateFor(context),
+      curve: context.motionTokens.curve,
+      alignment: Alignment.topCenter,
+      child: row,
     );
   }
 }
@@ -288,6 +310,7 @@ class _EqualChoiceButton<T> extends StatelessWidget {
         label: choice.semanticLabel ?? choice.label,
         child: ChoiceChip(
           selected: selected,
+          showCheckmark: false,
           onSelected: (_) {
             AppHaptics.selection(context);
             onChanged(choice.value);
@@ -312,91 +335,13 @@ class _EqualChoiceButton<T> extends StatelessWidget {
   }
 }
 
-class _ChoiceInfoButton extends StatefulWidget {
-  const _ChoiceInfoButton({required this.label, required this.description});
-
-  final String label;
-  final String description;
-
-  @override
-  State<_ChoiceInfoButton> createState() => _ChoiceInfoButtonState();
-}
-
-class _ChoiceInfoButtonState extends State<_ChoiceInfoButton> {
-  final _tooltipKey = GlobalKey<TooltipState>();
-  final _focusNode = FocusNode();
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusNode.addListener(_handleFocus);
-  }
-
-  @override
-  void dispose() {
-    _focusNode
-      ..removeListener(_handleFocus)
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.visualTokens;
-    return SizedBox.square(
-      dimension: 44,
-      child: Tooltip(
-        key: _tooltipKey,
-        message: widget.description,
-        triggerMode: TooltipTriggerMode.tap,
-        child: Semantics(
-          button: true,
-          label:
-              'More information about ${widget.label}: ${widget.description}',
-          onTap: _showTooltip,
-          child: ExcludeSemantics(
-            child: IconButton(
-              key: ValueKey('capture-choice-info-${widget.label}'),
-              color: tokens.textSecondary,
-              onPressed: _showTooltip,
-              focusNode: _focusNode,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              icon: Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadii.sm),
-                  border: Border.all(
-                    color: _focused ? tokens.focus : Colors.transparent,
-                    width: _focused ? 2 : 1,
-                  ),
-                ),
-                child: const Icon(AppIcons.infoOutline, size: 20),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showTooltip() => _tooltipKey.currentState?.ensureTooltipVisible();
-
-  void _handleFocus() {
-    if (mounted && _focused != _focusNode.hasFocus) {
-      setState(() => _focused = _focusNode.hasFocus);
-    }
-  }
-}
-
 class CaptureRatingControl extends StatelessWidget {
   const CaptureRatingControl({
     required this.value,
     required this.semanticPrefix,
     required this.onChanged,
     this.label,
+    this.explanation,
     super.key,
   });
 
@@ -404,41 +349,93 @@ class CaptureRatingControl extends StatelessWidget {
   final String semanticPrefix;
   final ValueChanged<int> onChanged;
   final String? label;
+  final String? explanation;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final valueLabel = value == null ? '—' : '$value / 10';
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final score = Text(
+      valueLabel,
+      style: theme.textTheme.titleMedium?.copyWith(
+        color: value == null
+            ? context.visualTokens.textSecondary
+            : context.visualTokens.brand,
+      ),
+    );
+    Widget heading([Widget? info]) => LayoutBuilder(
+      builder: (context, bounds) {
+        final stack = bounds.maxWidth < 220 * scale;
+        return Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (label != null)
+                    Text(label!, style: theme.textTheme.titleMedium),
+                  if (stack) score,
+                ],
+              ),
+            ),
+            if (info != null) info,
+            if (!stack) ...[const SizedBox(width: AppSpacing.sm), score],
+          ],
+        );
+      },
+    );
     return Column(
       children: [
-        Row(
-          children: [
-            if (label != null)
-              Expanded(
-                child: Text(
-                  label!,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              )
-            else
-              const Spacer(),
-            Text(valueLabel, style: Theme.of(context).textTheme.titleMedium),
-          ],
-        ),
+        if (explanation != null && label != null)
+          AppInfoDisclosure(
+            keyPrefix: 'capture-info',
+            topic: label!,
+            description: explanation!,
+            headerBuilder: (_, button) => heading(button),
+          )
+        else
+          heading(),
         const SizedBox(height: AppSpacing.sm),
         LayoutBuilder(
           builder: (context, constraints) {
-            const buttonSize = 44.0;
-            const gap = AppSpacing.xs;
-            final oneRowWidth = 10 * buttonSize + 9 * gap;
-            if (constraints.maxWidth >= oneRowWidth) {
-              return Center(child: _ratingRow(context, 1, 10));
-            }
-            return Column(
-              children: [
-                Center(child: _ratingRow(context, 1, 5)),
-                const SizedBox(height: gap),
-                Center(child: _ratingRow(context, 6, 5)),
-              ],
+            final buttonSize = (27 * scale).clamp(44.0, double.infinity);
+            final width = constraints.maxWidth;
+            final columns = [
+              10,
+              5,
+              2,
+              1,
+            ].firstWhere((n) => n == 1 || width >= n * buttonSize);
+            final rows = 10 ~/ columns;
+            return Material(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              clipBehavior: Clip.antiAlias,
+              color: context.visualTokens.textPrimary.withValues(alpha: .055),
+              child: Column(
+                children: [
+                  for (var row = 0; row < rows; row++) ...[
+                    if (row > 0)
+                      const Divider(
+                        height: 1,
+                        indent: AppSpacing.sm,
+                        endIndent: AppSpacing.sm,
+                      ),
+                    Row(
+                      children: [
+                        for (var i = 1; i <= columns; i++)
+                          Expanded(
+                            child: _ratingButton(
+                              context,
+                              row * columns + i,
+                              buttonSize,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             );
           },
         ),
@@ -446,21 +443,12 @@ class CaptureRatingControl extends StatelessWidget {
     );
   }
 
-  Widget _ratingRow(BuildContext context, int start, int count) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < count; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.xs),
-          _ratingButton(context, start + i),
-        ],
-      ],
-    );
-  }
-
-  Widget _ratingButton(BuildContext context, int rating) {
+  Widget _ratingButton(BuildContext context, int rating, double height) {
     final selected = rating == value;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadii.md),
+    );
     final tokens = context.visualTokens;
     void choose() {
       if (!selected) AppHaptics.selection(context);
@@ -473,23 +461,31 @@ class CaptureRatingControl extends StatelessWidget {
       label: '$semanticPrefix $rating of 10',
       onTap: choose,
       child: ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: 44,
+        child: SizedBox(
+          height: height,
           child: selected
               ? FilledButton(
                   onPressed: choose,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.square(44),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
+                  style:
+                      FilledButton.styleFrom(
+                        shape: shape,
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ).copyWith(
+                        // The default primary-button lens is pill-shaped. These
+                        // cells keep their own rounded rectangle in both states.
+                        backgroundBuilder: (_, _, child) =>
+                            child ?? const SizedBox.shrink(),
+                      ),
                   child: Text('$rating'),
                 )
               : OutlinedButton(
                   onPressed: choose,
                   style:
                       OutlinedButton.styleFrom(
+                        shape: shape,
                         backgroundColor: Colors.transparent,
                         overlayColor: tokens.textPrimary,
                         elevation: 0,
@@ -504,7 +500,9 @@ class CaptureRatingControl extends StatelessWidget {
                           (states) => BorderSide(
                             color: states.contains(WidgetState.focused)
                                 ? tokens.focus
-                                : tokens.outlineSoft,
+                                : highContrast
+                                ? tokens.outlineSoft
+                                : Colors.transparent,
                             width: states.contains(WidgetState.focused) ? 2 : 1,
                           ),
                         ),
@@ -572,6 +570,7 @@ class CaptureClockControl extends StatelessWidget {
           );
         },
         style: OutlinedButton.styleFrom(
+          side: BorderSide(color: context.visualTokens.outlineSoft),
           minimumSize: const Size.fromHeight(48),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
@@ -597,22 +596,40 @@ class CaptureClockControl extends StatelessWidget {
         if (quickAdjust) ...[
           Text(label, style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Expanded(child: clockButton),
-              const SizedBox(width: AppSpacing.xs),
-              IconButton(
-                tooltip: '$label 15 minutes earlier',
-                onPressed: parsed == null ? null : () => _adjust(parsed, -15),
-                icon: const Icon(AppIcons.removeCircleOutline),
-              ),
-              Text('15m', style: Theme.of(context).textTheme.labelSmall),
-              IconButton(
-                tooltip: '$label 15 minutes later',
-                onPressed: parsed == null ? null : () => _adjust(parsed, 15),
-                icon: const Icon(AppIcons.add),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final shortcuts = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: '$label 15 minutes earlier',
+                    onPressed: parsed == null
+                        ? null
+                        : () => _adjust(parsed, -15),
+                    icon: const Icon(AppIcons.removeCircleOutline),
+                  ),
+                  Text('15m', style: Theme.of(context).textTheme.labelSmall),
+                  IconButton(
+                    tooltip: '$label 15 minutes later',
+                    onPressed: parsed == null
+                        ? null
+                        : () => _adjust(parsed, 15),
+                    icon: const Icon(AppIcons.add),
+                  ),
+                ],
+              );
+              if (bounds.maxWidth <
+                  144 + MediaQuery.textScalerOf(context).scale(90)) {
+                return Column(children: [clockButton, shortcuts]);
+              }
+              return Row(
+                children: [
+                  Expanded(child: clockButton),
+                  const SizedBox(width: AppSpacing.xs),
+                  shortcuts,
+                ],
+              );
+            },
           ),
         ] else
           clockButton,
@@ -688,6 +705,19 @@ class CaptureSleepTargetControl extends StatelessWidget {
               label: 'sleep target ${formatCaptureMinutes(minutes)}',
               child: ExcludeSemantics(
                 child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: selected == minutes
+                        ? Theme.of(context).colorScheme.primaryContainer
+                        : null,
+                    foregroundColor: selected == minutes
+                        ? Theme.of(context).colorScheme.onPrimaryContainer
+                        : null,
+                    side: BorderSide(
+                      color: selected == minutes
+                          ? context.visualTokens.brand
+                          : context.visualTokens.outlineSoft,
+                    ),
+                  ),
                   onPressed: () => onChanged(minutes),
                   child: Text(formatCaptureMinutes(minutes)),
                 ),
@@ -768,199 +798,228 @@ class CaptureFlowScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return CaptureLeaveGuard(
       dirty: hasUnsavedChanges,
       saving: isSaving,
       onLeave: onClose,
       builder: (requestClose) => Scaffold(
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(AppRadii.xl),
-                      border: Border.all(color: colors.outlineVariant),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
+        body: AppPageBackdrop(
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final compact = bounds.maxWidth < 600;
+                final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                final inset = compact ? AppSpacing.md : AppSpacing.lg;
+                // Keep one scrollable form mounted across keyboard, viewport
+                // and text size changes. Do not pin actions over a short form.
+                final pin = bounds.maxHeight >= 480 && scale <= 1.35;
+                final footer = _actions(inset);
+                // Anchor the form to the viewport, not its changing height,
+                // so revealing a detail never moves the row that opened it.
+                final margin = bounds.maxHeight < 400
+                    ? AppSpacing.sm
+                    : AppSpacing.md;
+                final extraTop = compact
+                    ? 0.0
+                    : ((bounds.maxHeight - 840) / 2).clamp(0.0, 96.0);
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 652),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        margin,
+                        margin + extraTop,
+                        margin,
+                        margin,
+                      ),
+                      child: AppCard(
+                        padding: EdgeInsets.zero,
+                        child: AppEditorViewport(
+                          key: ValueKey(eyebrow),
+                          pinFooter: pin,
+                          footer: footer,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              LinearProgressIndicator(value: progress),
-                              const SizedBox(height: AppSpacing.lg),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          eyebrow,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelLarge
-                                              ?.copyWith(color: colors.primary),
-                                        ),
-                                        const SizedBox(height: AppSpacing.sm),
-                                        Text(
-                                          title,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.headlineMedium,
-                                        ),
-                                        if (subtitle != null) ...[
-                                          const SizedBox(height: AppSpacing.sm),
-                                          Text(
-                                            subtitle!,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodyLarge,
+                              _heading(context, requestClose, inset),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  inset,
+                                  AppSpacing.xs,
+                                  inset,
+                                  AppSpacing.md,
+                                ),
+                                child: isLoading
+                                    ? const Center(
+                                        child: CircularProgressIndicator(),
+                                      )
+                                    : Semantics(
+                                        blockUserActions: isSaving,
+                                        child: ExcludeFocus(
+                                          excluding: isSaving,
+                                          child: AbsorbPointer(
+                                            absorbing: isSaving,
+                                            child: AppEditorFields(
+                                              child: child,
+                                            ),
                                           ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    key: const ValueKey('capture-flow-back'),
-                                    tooltip: 'Back',
-                                    onPressed: isSaving
-                                        ? null
-                                        : canGoBack
-                                        ? onBack
-                                        : requestClose,
-                                    icon: const Icon(AppIcons.arrowBack),
-                                  ),
-                                ],
-                              ),
-                              if (statusMessage != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                CaptureInlineMessage(
-                                  message: statusMessage!,
-                                  isError: false,
-                                ),
-                              ],
-                              if (errorMessage != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                CaptureInlineMessage(
-                                  message: errorMessage!,
-                                  isError: true,
-                                ),
-                              ],
-                              if (loadErrorMessage != null) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                CaptureInlineMessage(
-                                  message: loadErrorMessage!,
-                                  isError: true,
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Wrap(
-                                  spacing: AppSpacing.sm,
-                                  runSpacing: AppSpacing.sm,
-                                  children: [
-                                    if (onRetryLoad != null)
-                                      OutlinedButton.icon(
-                                        onPressed: isLoading
-                                            ? null
-                                            : onRetryLoad,
-                                        icon: const Icon(AppIcons.refresh),
-                                        label: const Text('Retry load'),
-                                      ),
-                                    if (secondaryLoadActionLabel != null &&
-                                        onSecondaryLoadAction != null)
-                                      TextButton(
-                                        onPressed: isLoading
-                                            ? null
-                                            : onSecondaryLoadAction,
-                                        child: Text(secondaryLoadActionLabel!),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const Divider(height: 1),
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: isLoading
-                              ? const Center(child: CircularProgressIndicator())
-                              : Semantics(
-                                  blockUserActions: isSaving,
-                                  child: ExcludeFocus(
-                                    excluding: isSaving,
-                                    child: AbsorbPointer(
-                                      absorbing: isSaving,
-                                      child: child,
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        const Divider(height: 1),
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed:
-                                      !isLoading && !isSaving && canGoBack
-                                      ? onBack
-                                      : null,
-                                  icon: const Icon(AppIcons.arrowBack),
-                                  label: const Text('Back'),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed:
-                                      isLoading || isSaving || !canContinue
-                                      ? null
-                                      : onNext,
-                                  icon: isSaving
-                                      ? const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : Icon(
-                                          isLastStep
-                                              ? AppIcons.check
-                                              : AppIcons.arrowForward,
                                         ),
-                                  label: Text(
-                                    isSaving
-                                        ? 'Saving...'
-                                        : isLastStep
-                                        ? saveLabel
-                                        : 'Next',
-                                  ),
-                                ),
+                                      ),
                               ),
                             ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _heading(
+    BuildContext context,
+    VoidCallback requestClose,
+    double inset,
+  ) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, AppSpacing.sm, inset, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                key: const ValueKey('capture-flow-back'),
+                tooltip: 'Back',
+                onPressed: isSaving
+                    ? null
+                    : canGoBack
+                    ? onBack
+                    : requestClose,
+                icon: const Icon(AppIcons.arrowBack),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  eyebrow,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: context.visualTokens.brand,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(16) > 20
+                    ? 40
+                    : 72,
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 4,
+                  backgroundColor: context.visualTokens.outlineSoft,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  semanticsLabel: 'Check-in progress',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.headlineSmall),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(subtitle!, style: theme.textTheme.bodyMedium),
+          ],
+          if (statusMessage != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            CaptureInlineMessage(message: statusMessage!, isError: false),
+          ],
+          if (errorMessage != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            CaptureInlineMessage(message: errorMessage!, isError: true),
+          ],
+          if (loadErrorMessage != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            CaptureInlineMessage(message: loadErrorMessage!, isError: true),
+            const SizedBox(height: AppSpacing.sm),
+            OverflowBar(
+              alignment:
+                  onRetryLoad != null &&
+                      secondaryLoadActionLabel != null &&
+                      onSecondaryLoadAction != null
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: AppSpacing.sm,
+              overflowSpacing: AppSpacing.sm,
+              children: [
+                if (onRetryLoad != null)
+                  OutlinedButton.icon(
+                    onPressed: isLoading ? null : onRetryLoad,
+                    icon: const Icon(AppIcons.refresh),
+                    label: const Text('Retry load'),
+                  ),
+                if (secondaryLoadActionLabel != null &&
+                    onSecondaryLoadAction != null)
+                  TextButton(
+                    onPressed: isLoading ? null : onSecondaryLoadAction,
+                    child: Text(secondaryLoadActionLabel!),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _actions(double inset) {
+    final next = FilledButton.icon(
+      onPressed: isLoading || isSaving || !canContinue ? null : onNext,
+      iconAlignment: IconAlignment.end,
+      icon: isSaving
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(isLastStep ? AppIcons.check : AppIcons.arrowForward),
+      label: Text(
+        isSaving
+            ? 'Saving...'
+            : isLastStep
+            ? saveLabel
+            : 'Next',
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: inset, vertical: 12),
+          child: canGoBack || isLastStep
+              ? AppEditorActions(
+                  secondary: OutlinedButton.icon(
+                    onPressed: !isLoading && !isSaving && canGoBack
+                        ? onBack
+                        : null,
+                    icon: const Icon(AppIcons.arrowBack),
+                    label: const Text('Back'),
+                  ),
+                  primary: next,
+                )
+              : next,
+        ),
+      ],
     );
   }
 }

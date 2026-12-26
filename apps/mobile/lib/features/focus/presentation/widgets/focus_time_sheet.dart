@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/utils/client_uuid.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/theme/app_icons.dart';
+import '../../../../core/widgets/app_editor.dart';
 
 class FocusTimeSheet extends StatefulWidget {
   const FocusTimeSheet({
@@ -58,43 +60,41 @@ class _FocusTimeSheetState extends State<FocusTimeSheet> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
-      title: const Text('Correct time'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+    child: AppEditorDialog(
+      title: 'Correct time',
+      icon: AppIcons.schedule,
+      error: _error,
+      secondary: TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context),
+        child: const Text('Close'),
+      ),
+      primary: FilledButton(
+        onPressed: _busy ? null : _save,
+        child: Text(
+          _busy
+              ? 'Saving…'
+              : _submittedMinutes == null
+              ? 'Save'
+              : 'Retry',
+        ),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            'Within the recorded session. Learning credit updates too.',
-          ),
-          const SizedBox(height: AppSpacing.sm),
           TextField(
             controller: _text,
             enabled: _submittedMinutes == null,
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Minutes',
-              errorText: _error,
-            ),
+            decoration: const InputDecoration(labelText: 'Minutes'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Stay within the recorded session. This also updates learning credit.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: Text(
-            _busy
-                ? 'Saving…'
-                : _submittedMinutes == null
-                ? 'Save'
-                : 'Retry',
-          ),
-        ),
-      ],
     ),
   );
 }

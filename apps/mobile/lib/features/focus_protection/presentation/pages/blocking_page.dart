@@ -18,6 +18,7 @@ import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../application/blocking_gateway.dart';
@@ -34,6 +35,7 @@ import '../widgets/blocking_plan_summary.dart';
 import '../widgets/blocking_reorder_handle.dart';
 import '../widgets/blocking_editor_tabs.dart';
 import '../widgets/blocking_editor_dismiss_guard.dart';
+import '../widgets/blocking_app_catalog.dart';
 import '../widgets/blocking_target_list.dart';
 
 part '../widgets/blocking_nfc_dialogs.dart';
@@ -345,6 +347,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
           context: context,
           builder: (ctx) => AlertDialog(
             scrollable: true,
+            backgroundColor: Theme.of(ctx).colorScheme.surface.withAlpha(255),
             titlePadding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
             contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             title: const Text('Unlock'),
@@ -472,19 +475,12 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   Future<bool> _disclose(String title, String message) async =>
       await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Agree'),
-            ),
-          ],
+        builder: (_) => AppConfirmationDialog(
+          title: title,
+          icon: AppIcons.shieldOutlined,
+          message: message,
+          cancelLabel: 'Not now',
+          confirmLabel: 'Agree',
         ),
       ) ??
       false;
@@ -1536,6 +1532,8 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       builder: (ctx) => PopScope(
         canPop: false,
         child: AlertDialog(
+          scrollable: true,
+          backgroundColor: Theme.of(ctx).colorScheme.surface.withAlpha(255),
           title: const Text('Hold your NFC tag nearby'),
           content: Text(
             enroll
@@ -1821,21 +1819,12 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                               onPressed: () async {
                                 final confirmed = await showDialog<bool>(
                                   context: ctx,
-                                  builder: (dialog) => AlertDialog(
-                                    title: const Text('Remove chip?'),
-                                    content: Text(tag['name']!),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, false),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialog, true),
-                                        child: const Text('Remove'),
-                                      ),
-                                    ],
+                                  builder: (_) => AppConfirmationDialog(
+                                    title: 'Remove chip?',
+                                    icon: AppIcons.nfc,
+                                    message: tag['name']!,
+                                    confirmLabel: 'Remove',
+                                    destructive: true,
                                   ),
                                 );
                                 if (confirmed != true || !ctx.mounted) return;
@@ -1923,7 +1912,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                                 update,
                               );
                             },
-                      child: saving
+                      // Keep the guard active while the chip dialog owns input.
+                      // The covered Save button isn't submitting the form.
+                      child: saving && ModalRoute.isCurrentOf(ctx) != false
                           ? const SizedBox.square(
                               dimension: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),

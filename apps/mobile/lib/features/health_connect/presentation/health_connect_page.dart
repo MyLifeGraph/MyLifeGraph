@@ -8,6 +8,7 @@ import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_feature_palette.dart';
 import '../../../core/theme/app_motion_tokens.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_editor.dart';
 import '../../../core/widgets/app_page.dart';
 import '../../../core/widgets/app_surface.dart';
 
@@ -315,15 +316,23 @@ class _HealthConnectPageState extends ConsumerState<HealthConnectPage> {
 
   Future<void> _vitals(bool enabled) async {
     final controller = ref.read(healthConnectProvider.notifier);
-    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: Text(enabled ? 'Remove heart data?' : 'Share heart data?'),
-      content: Text(enabled
-        ? 'Stops heart-data sharing and removes imported heart values. Sleep, steps and earlier Coach answers stay unchanged.'
-        : 'Daily heart-rate and resting-heart-rate averages will be stored in your cloud account and available to your selected Coach provider. No medical conclusions. You can remove them here.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(enabled ? 'Remove' : 'Agree'))],
-    ));
-    if (accepted != true || !mounted || !identical(controller, ref.read(healthConnectProvider.notifier))) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (_) => AppConfirmationDialog(
+        title: enabled ? 'Remove heart data?' : 'Share heart data?',
+        icon: AppIcons.heartbeat,
+        message: enabled
+            ? 'Stops heart-data sharing and removes imported heart values. Sleep, steps and earlier Coach answers stay unchanged.'
+            : 'Daily heart-rate and resting-heart-rate averages will be stored in your cloud account and available to your selected Coach provider. No medical conclusions. You can remove them here.',
+        confirmLabel: enabled ? 'Remove' : 'Agree',
+        destructive: enabled,
+      ),
+    );
+    if (accepted != true ||
+        !mounted ||
+        !identical(controller, ref.read(healthConnectProvider.notifier))) {
+      return;
+    }
     await controller.setVitals(!enabled);
     if (mounted && ref.read(healthConnectProvider).error == null) {
       if (enabled) { await controller.load(); } else { await controller.sync(); }
@@ -334,23 +343,13 @@ class _HealthConnectPageState extends ConsumerState<HealthConnectPage> {
     final controller = ref.read(healthConnectProvider.notifier);
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Share steps and sleep?'),
-        content: const SingleChildScrollView(
-          child: Text(
+      builder: (_) => const AppConfirmationDialog(
+        title: 'Share steps and sleep?',
+        icon: AppIcons.watch,
+        message:
             'Daily Health Connect totals will be stored in your MyLifeGraph cloud account. Your selected Coach can read them; relevant results may be sent to its AI provider. Manual check-ins stay unchanged.\n\nYou can stop sharing or delete these imports here at any time. Android permission alone does not enable cloud sharing.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Agree and connect'),
-          ),
-        ],
+        confirmLabel: 'Agree and connect',
+        cancelLabel: 'Not now',
       ),
     );
     if (accepted != true || !mounted || !identical(controller, ref.read(healthConnectProvider.notifier))) return;
@@ -364,21 +363,13 @@ class _HealthConnectPageState extends ConsumerState<HealthConnectPage> {
     final controller = ref.read(healthConnectProvider.notifier);
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete watch imports?'),
-        content: const Text(
-          'Stops cloud sharing and deletes only Health Connect imports. Manual check-ins and data on your watch stay unchanged. Earlier saved Coach answers are not rewritten.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete imports'),
-          ),
-        ],
+      builder: (_) => const AppConfirmationDialog(
+        title: 'Delete watch imports?',
+        icon: AppIcons.deleteOutline,
+        message:
+            'Stops cloud sharing and deletes only Health Connect imports. Manual check-ins and data on your watch stay unchanged. Earlier saved Coach answers are not rewritten.',
+        confirmLabel: 'Delete imports',
+        destructive: true,
       ),
     );
     if (accepted == true && mounted && identical(controller, ref.read(healthConnectProvider.notifier))) {

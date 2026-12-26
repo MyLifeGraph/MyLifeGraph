@@ -80,7 +80,7 @@ void main() {
     final notifications = File(
       'lib/features/notifications/presentation/pages/notification_settings_page.dart',
     ).readAsStringSync();
-    expect(notifications, contains('Only while the app is open.'));
+    expect(notifications, contains('While the app is open'));
     expect(
       notifications,
       contains('Android push is separate (Push reminders).'),

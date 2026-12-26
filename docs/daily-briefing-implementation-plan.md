@@ -58,13 +58,16 @@ controllability, retaining optional deselection. A first tap selects the stress
 source and shows a chevron; tapping that selected row again toggles its optional
 detail without changing selection. New selections start collapsed. Specific blocker appears directly
 below the selected option inside the stress-source list, before the next option.
-The option and borderless input share one outline at the option width; the Info
-control stays outside, and only a separator divides the header and input. Reduced
+Each option has its own rounded card. Its borderless input uses the full card
+width when expanded. One information control beside the question explains all five choices.
+Each source retains its own hover description. Reduced
 motion opens it immediately. Neutral hover and a keyboard-focus outline remain
 visually distinct from the selected source or filled rating.
 Without a selected source it stays hidden, including when stress is lowered;
 the existing shared text controller and save field retain its value. Changing
-source never clears it. Reflection/Optional notes remain unchanged.
+source never clears it. The optional blocker grows from one to three visible
+lines. Counters appear near the existing character limits. The reflection and
+blocker remain separate fields.
 
 Optional Skillset collection adds the `skillset-capture-v1` namespace to V5
 branches only: Morning `motivation`, Evening `sport` and `social` are nullable

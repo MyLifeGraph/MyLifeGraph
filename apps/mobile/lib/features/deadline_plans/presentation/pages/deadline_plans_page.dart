@@ -16,6 +16,9 @@ import '../../../../core/time/profile_timezone.dart';
 import '../../../../core/utils/client_uuid.dart';
 import '../../../../core/utils/local_date.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_date_picker.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
 import '../../../../core/widgets/app_page.dart';
@@ -131,7 +134,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     if (!capabilities.canUseDeadlinePlanner) {
       return const AppPage(
         title: 'Preparation plans',
-        subtitle: 'Reserve realistic focus time before an exam or assignment',
+        compactHeader: true,
         backFallback: AppRoutes.planner,
         children: [
           _MessageCard(
@@ -175,9 +178,11 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
 
     return AppPage(
       title: widget.focusedReplan ? 'Replan preparation' : 'Preparation plans',
+      maxWidth: 880,
+      compactHeader: true,
       subtitle: widget.focusedReplan
-          ? 'Review one plan, stage a preview, then confirm explicitly'
-          : 'Reserve realistic focus time before an exam or assignment',
+          ? 'Preview changes before confirming'
+          : null,
       backFallback: AppRoutes.planner,
       actions: [
         IconButton(
@@ -431,6 +436,19 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
         .where((plan) => plan.isTerminal)
         .toList(growable: false);
 
+    // When there's nothing to assess yet, make the first useful action
+    // prominent. Stale, loading and failed reads must stay visible up front.
+    final createFirst =
+        !calendarFocus &&
+        !widget.focusedReplan &&
+        state.loadError == null &&
+        managementPlans.isEmpty &&
+        seriesState.series.isEmpty &&
+        !seriesState.isLoading &&
+        seriesState.loadError == null &&
+        !examPlanHealth.isLoading &&
+        !examPlanHealth.hasError &&
+        (healthValue?.exams.isEmpty ?? true);
     final leading = <Widget>[
       if (seriesError != null) seriesError,
       if (_targetPlanLoading)
@@ -456,7 +474,8 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
           onAction: _retryTargetPlan,
         ),
       if (sourcePrefill != null) _sourcePrefillCard(sourcePrefill),
-      if (!calendarFocus || examPlanHealth.hasError) healthSection,
+      if (!createFirst && (!calendarFocus || examPlanHealth.hasError))
+        healthSection,
     ];
 
     if (state.loadError != null) {
@@ -540,39 +559,43 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       return leading;
     }
 
+    final canCreate = !anyMutationBusy &&
+        !state.requiresExactRetry &&
+        !seriesState.requiresExactRetry &&
+        !multiExamState.requiresExactRetry &&
+        sourcePrefill?.isLoading != true;
     final createPlanAction = FilledButton.icon(
-      onPressed:
-          anyMutationBusy ||
-              state.requiresExactRetry ||
-              seriesState.requiresExactRetry ||
-              multiExamState.requiresExactRetry ||
-              sourcePrefill?.isLoading == true
-          ? null
-          : _choosePreparationKind,
+      onPressed: canCreate ? _choosePreparationKind : null,
       icon: const Icon(AppIcons.eventAvailableOutlined),
       label: const Text('Plan preparation'),
     );
     final management = <Widget>[
       if (!calendarFocus)
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!calendarFocus) ...[
+        if (createFirst)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  'Your estimate leads the plan',
+                  'What are you preparing for?',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Tell MyLifeGraph how much active preparation you expect. It will split that time into reviewable blocks without changing an external calendar.',
+                _PreparationTypes(
+                  onSelected: canCreate ? _startPreparation : null,
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const Divider(height: AppSpacing.md),
+                Text(
+                  'Preview your study blocks before reserving time.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.visualTokens.textSecondary,
+                  ),
+                ),
               ],
-              createPlanAction,
-            ],
-          ),
-        ),
+            ),
+          )
+        else
+          Align(alignment: Alignment.centerLeft, child: createPlanAction),
       if (seriesState.isLoading)
         const AppCard(
           child: Row(
@@ -602,16 +625,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
         ),
         for (final series in seriesState.series) seriesCard(series),
       ],
-      if (managementPlans.isEmpty &&
-          seriesState.series.isEmpty &&
-          !calendarFocus)
-        const _MessageCard(
-          icon: AppIcons.calendarViewWeekOutlined,
-          title: 'No preparation plan yet',
-          message:
-              'Create a staged preview first. Nothing is reserved until you confirm it.',
-        )
-      else if (managementPlans.isNotEmpty) ...[
+      if (managementPlans.isNotEmpty) ...[
         Text('Open plans', style: Theme.of(context).textTheme.titleLarge),
         if (openPlans.isEmpty)
           const Text('No open preparation plans.')
@@ -624,6 +638,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       ],
     ];
     final extraOptions = _MultiExamPlanSection(
+      showEmptyTools: !createFirst,
       state: multiExamState,
       plans: projectedPlans,
       health: healthValue,
@@ -667,6 +682,8 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
         extraOptions,
       ] else ...[
         ...management,
+        // With no exams, there's no capacity result or target to pick.
+        // Balance history, loading, failures and pending operations still render.
         extraOptions,
       ],
       if (_retainedSeriesDraft != null &&
@@ -824,7 +841,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     final confirmed = await _confirm(
       title: 'Confirm all Exam changes?',
       message:
-          '${balance.items.length} changed Exam plans will be confirmed atomically. Existing valid reservations are retained where possible. Nothing changes in an external calendar and no notification is sent.',
+          'All ${balance.items.length} exam plans update together or none do. Valid reservations stay where possible. External calendars stay unchanged. No notification is sent.',
       action: 'Confirm all',
     );
     if (!mounted || !confirmed) return;
@@ -842,6 +859,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       message:
           'Only the shared preview will be discarded. Active Exam plans and their current reservations stay in place.',
       action: 'Discard',
+      destructive: true,
     );
     if (!mounted || !confirmed) return;
     final saved = await ref
@@ -1088,34 +1106,15 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       useRootNavigator: true,
       builder: (dialogContext) => AlertDialog(
         key: const ValueKey('preparation-kind-dialog'),
+        backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
+        insetPadding: const EdgeInsets.all(AppSpacing.md),
         scrollable: true,
-        title: const Text('What are you preparing for?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              key: const ValueKey('preparation-kind-exam'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.schoolOutlined),
-              title: const Text('Exam'),
-              subtitle: const Text('One preparation plan with one deadline.'),
-              trailing: const Icon(AppIcons.arrowForward),
-              onTap: () =>
-                  Navigator.of(dialogContext).pop(DeadlinePlanKind.exam),
-            ),
-            ListTile(
-              key: const ValueKey('preparation-kind-assignment'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.assignmentOutlined),
-              title: const Text('Assignment'),
-              subtitle: const Text(
-                'A finite weekly series with a plan for every assignment.',
-              ),
-              trailing: const Icon(AppIcons.arrowForward),
-              onTap: () =>
-                  Navigator.of(dialogContext).pop(DeadlinePlanKind.assignment),
-            ),
-          ],
+        title: Text(
+          'What are you preparing for?',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        content: _PreparationTypes(
+          onSelected: (kind) => Navigator.of(dialogContext).pop(kind),
         ),
         actions: [
           TextButton(
@@ -1126,6 +1125,13 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
       ),
     );
     if (!mounted || kind == null) return;
+    await _startPreparation(kind);
+  }
+
+  Future<void> _startPreparation(DeadlinePlanKind kind) async {
+    if (_editorOpen || _seriesEditorOpen) return;
+    final balance = ref.read(multiExamPlanControllerProvider);
+    if (balance.requiresExactRetry || balance.isBusy) return;
     if (kind == DeadlinePlanKind.assignment) {
       await _openAssignmentSeriesEditor();
       return;
@@ -1198,6 +1204,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     try {
       draft = await showModalBottomSheet<DeadlinePlanProposalDraft>(
         context: context,
+        showDragHandle: false,
         isScrollControlled: true,
         useRootNavigator: true,
         useSafeArea: true,
@@ -1493,21 +1500,26 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     try {
       draft = await showModalBottomSheet<AssignmentSeriesProposalDraft>(
         context: context,
+        showDragHandle: false,
         isScrollControlled: true,
         useRootNavigator: true,
         useSafeArea: true,
-        builder: (_) => _AssignmentSeriesEditorSheet(
-          profileTimezone: profileTimezone,
-          seriesId: series?.id ?? retainedDraft?.seriesId ?? newClientUuid(),
-          baseRevision:
-              series?.latestRevision ?? retainedDraft?.baseRevision ?? 0,
-          existing: series?.displayedRevision,
-          retainedDraft: retainedDraft,
-          accountDailyPreparationBudgetKnown: workload.hasValue,
-          accountDailyPreparationBudgetMinutes:
-              workload.valueOrNull?.dailyPreparationBudgetMinutes,
-          currentTime: widget.currentTime,
-          onOpenPlanner: () => context.go(AppRoutes.planner),
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: Theme.of(context).colorScheme.surface.withAlpha(255),
+        builder: (_) => _DeadlineSheetSurface(
+          child: _AssignmentSeriesEditorSheet(
+            profileTimezone: profileTimezone,
+            seriesId: series?.id ?? retainedDraft?.seriesId ?? newClientUuid(),
+            baseRevision:
+                series?.latestRevision ?? retainedDraft?.baseRevision ?? 0,
+            existing: series?.displayedRevision,
+            retainedDraft: retainedDraft,
+            accountDailyPreparationBudgetKnown: workload.hasValue,
+            accountDailyPreparationBudgetMinutes:
+                workload.valueOrNull?.dailyPreparationBudgetMinutes,
+            currentTime: widget.currentTime,
+            onOpenPlanner: () => context.go(AppRoutes.planner),
+          ),
         ),
       );
     } finally {
@@ -1541,24 +1553,16 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     final confirmed =
         await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Reserve this assignment series?'),
-            content: Text(
-              '${revision.remainingOccurrences} weekly assignments will each keep an independent preparation plan. '
-              '${_duration(revision.plannedMinutes)} of preparation is staged across the series. '
-              'This is one atomic confirmation: either every future occurrence is updated, or none is.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Keep as preview'),
-              ),
-              FilledButton(
-                key: const ValueKey('assignment-series-confirm'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Confirm whole series'),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Reserve this assignment series?',
+            icon: AppIcons.eventRepeatOutlined,
+            subject:
+                '${revision.remainingOccurrences} weekly assignments · ${_duration(revision.plannedMinutes)} of preparation',
+            message:
+                'Each assignment keeps its own plan. All future assignments update together or none do.',
+            cancelLabel: 'Keep as preview',
+            confirmLabel: 'Confirm whole series',
+            confirmKey: const ValueKey('assignment-series-confirm'),
           ),
         ) ??
         false;
@@ -1580,22 +1584,17 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     final confirmed =
         await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Cancel future assignments?'),
-            content: const Text(
-              'All open future occurrences in this series will be cancelled together. Past and completed assignments keep their history.',
+          builder: (context) => AppConfirmationDialog(
+            title: 'Cancel future assignments?',
+            icon: AppIcons.eventBusyOutlined,
+            message:
+                'All open future assignments in this series will be cancelled together. Past and completed assignments keep their history.',
+            cancelLabel: 'Keep series',
+            confirmLabel: 'Cancel future assignments',
+            confirmKey: const ValueKey(
+              'assignment-series-cancel-future-confirm',
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Keep series'),
-              ),
-              FilledButton(
-                key: const ValueKey('assignment-series-cancel-future-confirm'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Cancel future assignments'),
-              ),
-            ],
+            destructive: true,
           ),
         ) ??
         false;
@@ -1666,27 +1665,19 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     final confirmed =
         await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Reserve these focus blocks?'),
-            content: Text(
-              '${_duration(revision.plannedMinutes)} of preparation'
-              '${recoveryMinutes > 0 ? ' plus ${_duration(recoveryMinutes)} of recovery buffers' : ''} '
-              'will be reserved in MyLifeGraph only. Recovery does not count as preparation or against the preparation budget. Your imported or external calendar will not be changed.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Keep as preview'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(
-                  widget.focusedReplan
-                      ? 'Confirm reservations and return to Planner'
-                      : 'Confirm reservations',
-                ),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: 'Reserve these focus blocks?',
+            icon: AppIcons.eventAvailableOutlined,
+            subject:
+                '${_duration(revision.plannedMinutes)} of preparation'
+                '${recoveryMinutes > 0 ? ' + ${_duration(recoveryMinutes)} of recovery' : ''}',
+            message:
+                'Only MyLifeGraph reserves these times. Your imported or external calendar stays unchanged. '
+                'Recovery counts toward neither preparation time nor its budget.',
+            cancelLabel: 'Keep as preview',
+            confirmLabel: widget.focusedReplan
+                ? 'Confirm reservations and return to Planner'
+                : 'Confirm reservations',
           ),
         ) ??
         false;
@@ -1736,6 +1727,7 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
           ? 'This removes the unconfirmed preview. No task or reservation was created, and no external calendar is changed.'
           : 'Removes this plan and its study blocks from active planning. Focus history is kept. Imported calendar events are separate and remain unchanged.',
       action: plan.isDraft ? 'Discard preview' : 'Remove plan',
+      destructive: true,
     );
     if (!mounted || !confirmed) return;
     setState(() => _operationPlanId = plan.id);
@@ -1760,22 +1752,19 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
     required String title,
     required String message,
     required String action,
+    bool destructive = false,
   }) async {
     return await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: Text(title),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Keep plan'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(action),
-              ),
-            ],
+          builder: (context) => AppConfirmationDialog(
+            title: title,
+            icon: destructive
+                ? AppIcons.eventBusyOutlined
+                : AppIcons.eventAvailableOutlined,
+            message: message,
+            cancelLabel: 'Keep plan',
+            confirmLabel: action,
+            destructive: destructive,
           ),
         ) ??
         false;
@@ -1818,6 +1807,32 @@ class _DeadlinePlansPageState extends ConsumerState<DeadlinePlansPage> {
 
 /// Keeps underlying page text out of focused forms while using the existing
 /// theme's material and optical lighting, not a separate feature palette.
+class _PreparationTypes extends StatelessWidget {
+  const _PreparationTypes({required this.onSelected});
+  final ValueChanged<DeadlinePlanKind>? onSelected;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final kind in DeadlinePlanKind.values) ...[
+        if (kind != DeadlinePlanKind.exam) const Divider(height: 1),
+        ListTile(
+          key: ValueKey('preparation-kind-${kind.code}'),
+          contentPadding: EdgeInsets.zero,
+          enabled: onSelected != null,
+          leading: AppMenuIcon(kind == DeadlinePlanKind.exam
+              ? AppIcons.schoolOutlined : AppIcons.assignmentOutlined),
+          title: Text(kind == DeadlinePlanKind.exam ? 'Exam' : 'Assignment'),
+          subtitle: Text(kind == DeadlinePlanKind.exam ? 'One deadline' : 'Weekly deadlines'),
+          trailing: const AppMenuIcon.end(),
+          onTap: onSelected == null ? null : () => onSelected!(kind),
+        ),
+      ],
+    ],
+  );
+}
+
 class _DeadlineSheetSurface extends StatelessWidget {
   const _DeadlineSheetSurface({required this.child});
   final Widget child;
@@ -1828,7 +1843,10 @@ class _DeadlineSheetSurface extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface.withAlpha(255),
       gradient: Theme.of(context).extension<AppLiquidGlass>()?.base,
     ),
-    child: Material(type: MaterialType.transparency, child: child),
+    child: Material(
+      type: MaterialType.transparency,
+      child: AppEditorFields(child: child),
+    ),
   );
 }
 

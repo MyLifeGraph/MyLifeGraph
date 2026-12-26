@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_life_graph/core/theme/app_icons.dart';
+import 'package:my_life_graph/core/theme/app_visual_tokens.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
+import 'package:my_life_graph/core/widgets/app_repeat_choices.dart';
+import 'package:my_life_graph/core/widgets/app_editor.dart';
 import 'package:my_life_graph/features/planner/domain/planner.dart';
 import 'package:my_life_graph/features/planner/presentation/widgets/planner_dialogs.dart';
 import 'package:my_life_graph/composition/widgets/speech_settings_sheet.dart';
@@ -65,7 +69,113 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0), (800.0, 1.0)]) {
+    testWidgets('long confirmations remain reversible at $width × $scale', (
+      tester,
+    ) async {
+      final results = <Object?>[];
+      final title = List.filled(20, 'Seminar').join(' ');
+      await openEditor(
+        tester,
+        AppConfirmationDialog(
+          title: 'Reserve these focus blocks?',
+          icon: AppIcons.eventAvailableOutlined,
+          subject: title,
+          message: 'Your imported or external calendar stays unchanged.',
+          cancelLabel: 'Keep as preview',
+          confirmLabel: 'Confirm reservations and return to Planner',
+        ),
+        result: results.add,
+        width: width,
+        scale: scale,
+      );
+      expect(find.text(title), findsOneWidget);
+      final keep = find.text('Keep as preview');
+      final confirm = find.text('Confirm reservations and return to Planner');
+      expect(tester.getRect(keep).overlaps(tester.getRect(confirm)), isFalse);
+      if (width <= 390) {
+        expect(
+          tester.getTopLeft(keep).dy,
+          greaterThan(tester.getBottomLeft(confirm).dy),
+        );
+      }
+      await tapVisible(tester, keep);
+      expect(results, [false]);
+      await tapVisible(tester, find.text('Open'));
+      await tapVisible(tester, confirm);
+      expect(results, [false, true]);
+      await tapVisible(tester, find.text('Open'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(results, [false, true, null]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'appointment keeps the same focused input as the keyboard opens',
+    (tester) async {
+      await openEditor(
+        tester,
+        const PlannerCommitmentDialog(initial: null, timezone: 'Europe/Berlin'),
+      );
+      final title = find.byKey(const ValueKey('planner-commitment-title'));
+      final input = find.descendant(
+        of: title,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(title, 'Design seminar');
+      final node = tester.widget<EditableText>(input).focusNode;
+      expect(node.hasFocus, isTrue);
+      addTearDown(tester.view.resetViewInsets);
+      for (final height in [340.0, 532.0, 0.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await tester.pumpAndSettle();
+        expect(tester.widget<EditableText>(input).focusNode, same(node));
+        expect(node.hasFocus, isTrue);
+        expect(
+          tester.widget<TextField>(title).controller!.text,
+          'Design seminar',
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tapVisible(tester, find.text('Cancel'));
+    },
+  );
+
   for (final theme in AppThemeId.values) {
+    testWidgets(
+      'compact actions keep the trailing edge and danger colors: $theme',
+      (tester) async {
+        await openEditor(
+          tester,
+          const AppConfirmationDialog(
+            title: 'Delete watch imports?',
+            icon: AppIcons.close,
+            message: 'Keep manual entries.',
+            cancelLabel: 'Cancel',
+            confirmLabel: 'Delete',
+            destructive: true,
+          ),
+          theme: AppTheme.resolve(theme),
+        );
+        final primary = find.byType(FilledButton);
+        final secondary = find.widgetWithText(TextButton, 'Cancel');
+        final footer = tester.getRect(find.byType(AppEditorActions));
+        final confirm = tester.getRect(primary);
+        final cancel = tester.getRect(secondary);
+        expect(confirm.right, closeTo(footer.right, .1));
+        expect(confirm.width, lessThan(footer.width / 2));
+        expect(confirm.left - cancel.right, inInclusiveRange(4, 12));
+        expect(confirm.center.dy, closeTo(cancel.center.dy, .1));
+        final tokens = tester.element(primary).visualTokens;
+        final style = tester.widget<FilledButton>(primary).style!;
+        expect(style.foregroundColor!.resolve({}), tokens.danger);
+        expect(style.backgroundColor!.resolve({}), tokens.dangerSurface);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets(
       'Task plan switch preserves draft and unscheduled semantics: $theme',
       (tester) async {
@@ -92,12 +202,23 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('planner-task-duration')),
+          findsNothing,
+        );
+        await tapVisible(tester, find.text('Continue'));
+        expect(find.byKey(const ValueKey('planner-task-title')), findsNothing);
+        expect(result, isNull);
+
+        expect(
+          find.byKey(const ValueKey('planner-task-duration')),
           findsOneWidget,
         );
         await tester.enterText(
           find.byKey(const ValueKey('planner-task-duration')),
           '30',
         );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(result, isNull);
         await tapVisible(
           tester,
           find.byKey(const ValueKey('planner-task-schedule')),
@@ -111,6 +232,14 @@ void main() {
           find.byKey(const ValueKey('planner-task-schedule')),
         );
         expect(
+          find.byKey(const ValueKey('planner-task-duration')),
+          findsNothing,
+        );
+        await tapVisible(tester, find.text('Continue'));
+        expect(find.byKey(const ValueKey('planner-task-title')), findsNothing);
+        expect(result, isNull);
+
+        expect(
           tester
               .widget<TextField>(
                 find.byKey(const ValueKey('planner-task-duration')),
@@ -119,6 +248,7 @@ void main() {
               .text,
           '30',
         );
+        await tapVisible(tester, find.text('Back'));
         await tapVisible(
           tester,
           find.byKey(const ValueKey('planner-task-schedule')),
@@ -150,18 +280,11 @@ void main() {
           'Walk',
         );
         expect(
-          tester
-              .widget<RadioGroup<String>>(
-                find.byKey(const ValueKey('planner-habit-cadence')),
-              )
-              .groupValue,
+          tester.widget<AppRepeatChoices>(find.byType(AppRepeatChoices)).value,
           isNull,
         );
         await tapVisible(tester, find.text('Save habit'));
-        expect(
-          find.text('Enter a title and choose a cadence.'),
-          findsOneWidget,
-        );
+        expect(find.text('Choose how often to repeat.'), findsOneWidget);
         await tapVisible(
           tester,
           find.byKey(const ValueKey('planner-habit-cadence-weekdays')),

@@ -112,9 +112,12 @@ class BlockingTargetListState extends State<BlockingTargetList> {
       for (final id in widget.orderedIds) {
         if (_pendingMoved.contains(id)) continue;
         final row = _rows[id]?.currentContext?.findRenderObject();
-        if (row is! RenderBox || !row.attached) continue;
+        if (row is! RenderBox || !row.attached || !row.hasSize) continue;
         final y = row.localToGlobal(Offset.zero).dy;
-        if (y >= top - .5 && y < bottom) {
+        // A partially visible row can still be the one being read. If we
+        // skipped it and the next row moved into the selected group, we
+        // would instead anchor below the tap and scroll by a whole row.
+        if (y + row.size.height > top + .5 && y < bottom - .5) {
           anchor = id;
           before = y;
           break;

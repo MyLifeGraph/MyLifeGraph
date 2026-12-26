@@ -5,7 +5,10 @@ import '../../../../composition/push_providers.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/platform/push_platform.dart';
 import '../../../../core/theme/app_icons.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_info_disclosure.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/settings_target.dart';
 
@@ -56,6 +59,11 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
     }
     final draft = _draft;
     final editable = !state.busy && state.error == null && draft != null;
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 20;
+    Widget notice(String message) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Text(message, style: Theme.of(context).textTheme.bodySmall),
+    );
     final children = <Widget>[
       if (state.busy) const LinearProgressIndicator(),
       if (state.error != null)
@@ -66,28 +74,25 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
           ),
         ),
       if (cloud != null && !cloud.available)
-        const Text('Push is not activated on this server yet.'),
+        notice('Push is not activated on this server yet.'),
       if (!PushPlatform.supported)
-        const Text(
+        notice(
           'Enable on your Android phone. You can turn reminders off here.',
         ),
       if (PushPlatform.supported && !state.configured && !state.busy)
-        const Text('Install a push-enabled APK to connect this phone.'),
+        notice('Install a push-enabled APK to connect this phone.'),
       if (draft != null) ...[
         if (widget.target != null &&
             widget.target != 'quiet' &&
             !draft.containsKey(widget.target))
-          const Text('This reminder is unavailable on this server.'),
-        _group([
+          notice('This reminder is unavailable on this server.'),
+        AppSettingsGroup('', [
           SwitchListTile.adaptive(
-            secondary: MediaQuery.textScalerOf(context).scale(16) > 20
+            secondary: compact
                 ? null
-                : const Icon(AppIcons.notificationsActiveOutlined, size: 20),
-            contentPadding: EdgeInsets.zero,
+                : const AppMenuIcon(AppIcons.notificationsActiveOutlined),
             title: const Text('Important reminders'),
-            subtitle: const Text(
-              'Android notifications, even when the app is closed.',
-            ),
+            subtitle: const Text('Even when the app is closed.'),
             value: draft['enabled'] == true,
             onChanged:
                 editable &&
@@ -111,8 +116,8 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
           ),
         ]),
         if (draft.containsKey('streak') || draft.containsKey('morning')) ...[
-          _heading('Check-ins & streak'),
-          _group([
+          const SizedBox(height: AppSpacing.md),
+          AppSettingsGroup('Check-ins & streak', [
             if (draft.containsKey('streak'))
               _category(
                 draft,
@@ -139,8 +144,8 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
             ],
           ]),
         ],
-        _heading('Other reminders'),
-        _group([
+        const SizedBox(height: AppSpacing.md),
+        AppSettingsGroup('Other reminders', [
           _category(
             draft,
             'sleep',
@@ -163,88 +168,108 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
             editable,
           ),
         ]),
-        _heading('Schedule'),
-        _group([
+        const SizedBox(height: AppSpacing.md),
+        AppSettingsGroup('Schedule', [
           SettingsTarget(
             active: widget.target == 'quiet',
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact =
-                    constraints.maxWidth <
-                    306 * MediaQuery.textScalerOf(context).scale(14) / 14;
-                Widget clock(String key) => TextButton(
-                  style: compact
-                      ? TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                          ),
-                        )
-                      : null,
-                  onPressed: editable ? () => _pickTime(key) : null,
-                  child: Text(draft[key] as String),
-                );
-                final clocks = [
-                  clock('quiet_start'),
-                  const Text('–'),
-                  clock('quiet_end'),
-                ];
-                if (compact) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: AppSpacing.xs,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact =
+                      constraints.maxWidth <
+                      306 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                  Widget clock(String key) => TextButton(
+                    style: compact
+                        ? TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                            ),
+                          )
+                        : null,
+                    onPressed: editable ? () => _pickTime(key) : null,
+                    child: Text(
+                      draft[key] as String,
+                      semanticsLabel:
+                          "${key == 'quiet_start' ? 'Quiet hours start' : 'Quiet hours end'} ${draft[key]}",
+                    ),
+                  );
+                  final clocks = [
+                    clock('quiet_start'),
+                    const Text('–'),
+                    clock('quiet_end'),
+                  ];
+                  if (compact) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Quiet hours'),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: clocks,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      const Text('Quiet hours'),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: clocks,
-                      ),
+                      const AppMenuIcon(AppIcons.darkModeOutlined),
+                      const SizedBox(width: 12),
+                      const Expanded(child: Text('Quiet hours')),
+                      ...clocks,
                     ],
                   );
-                }
-                return Row(
-                  children: [
-                    const Icon(AppIcons.darkModeOutlined, size: 20),
-                    const SizedBox(width: 12),
-                    const Expanded(child: Text('Quiet hours')),
-                    ...clocks,
-                  ],
-                );
-              },
+                },
+              ),
             ),
           ),
         ]),
-        const SizedBox(height: 12),
-        Text(
-          draft.containsKey('streak')
-              ? 'Per 24 h: 2 streak, 2 check-in, 2 other reminders. Patterns: once per 30 days.'
+        AppInfoDisclosure(
+          topic: 'Reminder limits',
+          keyPrefix: 'push-limits',
+          useDialog: true,
+          description: draft.containsKey('streak')
+              ? 'Per 24 h: up to 2 streak, 2 check-in and 2 other reminders. Patterns once per 30 days. Saved check-ins are skipped.'
               : draft.containsKey('morning')
               ? 'Up to 2 check-in reminders plus 2 other reminders per 24 hours. Patterns once per 30 days. Saved check-ins are skipped.'
               : 'Up to 2 reminders per 24 hours. Patterns once per 30 days.',
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [
-            FilledButton(
-              onPressed: editable && _dirty ? _save : null,
-              child: const Text('Save'),
-            ),
-            TextButton(
-              onPressed: state.busy
-                  ? null
-                  : () {
-                      setState(() => _dirty = false);
-                      ref.read(pushProvider.notifier).refresh();
-                    },
-              child: const Text('Reload'),
-            ),
-            if (PushPlatform.supported)
-              TextButton(
-                onPressed: () =>
-                    const PushPlatform().call<void>('openSettings'),
-                child: const Text('Android permissions'),
+          headerBuilder: (context, info) => Row(
+            children: [
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Reminder limits',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-          ],
+              info,
+            ],
+          ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        AppEditorActions(
+          primary: FilledButton(
+            onPressed: editable && _dirty ? _save : null,
+            child: const Text('Save'),
+          ),
+          secondary: TextButton(
+            onPressed: state.busy
+                ? null
+                : () {
+                    setState(() => _dirty = false);
+                    ref.read(pushProvider.notifier).refresh();
+                  },
+            child: const Text('Reload'),
+          ),
+        ),
+        if (PushPlatform.supported)
+          TextButton(
+            onPressed: () => const PushPlatform().call<void>('openSettings'),
+            child: const Text('Android permissions'),
+          ),
       ] else if (!state.busy)
         TextButton(
           onPressed: () => ref.read(pushProvider.notifier).refresh(),
@@ -259,28 +284,13 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
     return Scaffold(
       body: AppPage(
         title: 'Push reminders',
+        maxWidth: 720,
+        compactHeader: true,
         backFallback: '/settings',
         children: [body],
       ),
     );
   }
-
-  Widget _group(List<Widget> rows) => AppCard(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    child: Column(
-      children: [
-        for (final (index, row) in rows.indexed) ...[
-          if (index > 0) const Divider(height: 1, indent: 36),
-          row,
-        ],
-      ],
-    ),
-  );
-
-  Widget _heading(String label) => Padding(
-    padding: const EdgeInsets.only(top: 16, bottom: 4),
-    child: Text(label, style: Theme.of(context).textTheme.labelLarge),
-  );
 
   Widget _category(
     Map<String, dynamic> draft,
@@ -291,33 +301,61 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
   ) {
     final time = '${id}_time';
     final compact = MediaQuery.textScalerOf(context).scale(16) > 20;
+    final value = draft[id] == true;
+    final leading = compact ? null : AppMenuIcon(icon);
+    final key = ValueKey('push-$id');
+    void toggle(bool checked) => setState(() {
+      draft[id] = checked;
+      _dirty = true;
+    });
+
+    final clock = draft[time];
+    // SwitchListTile merges its children's semantics. Keep the time picker
+    // separate so a tap or a screen reader can operate either independently.
     return SettingsTarget(
       active: widget.target == id,
-      child: SwitchListTile.adaptive(
-        dense: !compact,
-        key: ValueKey('push-$id'),
-        contentPadding: EdgeInsets.zero,
-        secondary: compact ? null : Icon(icon, size: 20),
-        title: Text(title),
-        subtitle: id == 'streak'
-            ? const Text('10 h and 5 h before catch-up closes.')
-            : draft[time] is String
-            ? Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: editable ? () => _pickTime(time) : null,
-                  child: Text(draft[time] as String),
+      child: clock is String
+          ? ListTile(
+              leading: leading,
+              title: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                children: [
+                  Text(title),
+                  TextButton(
+                    key: ValueKey('push-$time'),
+                    onPressed: editable ? () => _pickTime(time) : null,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs,
+                      ),
+                      minimumSize: const Size(48, 48),
+                    ),
+                    child: Text(clock, semanticsLabel: '$title time $clock'),
+                  ),
+                ],
+              ),
+              onTap: editable ? () => toggle(!value) : null,
+              trailing: Semantics(
+                label: title,
+                child: Switch.adaptive(
+                  key: key,
+                  value: value,
+                  onChanged: editable ? toggle : null,
                 ),
-              )
-            : null,
-        value: draft[id] == true,
-        onChanged: editable
-            ? (value) => setState(() {
-                draft[id] = value;
-                _dirty = true;
-              })
-            : null,
-      ),
+              ),
+            )
+          : SwitchListTile.adaptive(
+              key: key,
+              secondary: leading,
+              title: Text(title),
+              subtitle: id == 'streak'
+                  ? const Text('10 h and 5 h before catch-up closes.')
+                  : null,
+              value: value,
+              onChanged: editable ? toggle : null,
+            ),
     );
   }
 
@@ -344,21 +382,13 @@ class _PushSettingsPageState extends ConsumerState<PushSettingsPage> {
         ref.read(pushProvider).cloud?.enabled != true) {
       final yes = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Allow push reminders?'),
-          content: const Text(
-            'Google Firebase delivers brief reminders to this Android phone. A device identifier is linked to your account. Private check-in details are not sent. Turn this off here any time.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Allow'),
-            ),
-          ],
+        builder: (context) => AppConfirmationDialog(
+          title: 'Allow push reminders?',
+          icon: AppIcons.notificationsActiveOutlined,
+          message:
+              'Google Firebase delivers brief reminders to this Android phone. A device identifier is linked to your account. Private check-in details are not sent. Turn this off here any time.',
+          cancelLabel: 'Not now',
+          confirmLabel: 'Allow',
         ),
       );
       if (yes != true || !mounted) return;

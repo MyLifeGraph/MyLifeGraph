@@ -19,15 +19,33 @@ void main() {
       await _pumpPage(tester, repository: repository);
 
       expect(find.text('Weekly review'), findsOneWidget);
-      expect(find.text('Last week in context'), findsOneWidget);
-      expect(find.text('Weekly facts'), findsOneWidget);
+      expect(find.text('Last week'), findsOneWidget);
+      expect(find.text('Tasks completed'), findsOneWidget);
+      expect(find.text('Completed'), findsNothing);
+      expect(find.text('Missed'), findsNothing);
+      expect(find.textContaining('3 completed · 7 scheduled'), findsOneWidget);
+      expect(
+        find.textContaining('1 open on recovery days · 1 unknown'),
+        findsOneWidget,
+      );
+      expect(find.text('2 · 1 overdue'), findsOneWidget);
+      await tester.tap(find.text('Habits'));
+      await tester.pumpAndSettle();
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Skipped'), findsOneWidget);
       expect(find.text('Missed'), findsOneWidget);
-      expect(find.text('Carried'), findsOneWidget);
+      expect(find.text('Carried over'), findsOneWidget);
       expect(find.text('Recovery days'), findsOneWidget);
-      expect(find.textContaining('3 habit outcomes'), findsOneWidget);
-      expect(find.textContaining('1 changed definitions'), findsOneWidget);
+      expect(find.text('Tasks completed'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('Habits'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('Unknown'), findsOneWidget);
+      expect(find.text('Open on recovery days'), findsOneWidget);
+      expect(find.text('2 unchanged · 1 changed'), findsOneWidget);
+      await tester.tap(find.text('Habits'));
+      await tester.pumpAndSettle();
+      expect(find.text('Missed'), findsNothing);
       expect(find.text('Walk after lunch'), findsNothing);
       expect(find.textContaining('smaller target'), findsNothing);
       expect(find.textContaining('Apply'), findsNothing);
@@ -45,8 +63,9 @@ void main() {
     },
   );
 
-  testWidgets('missing generation and stale refresh require explicit taps',
-      (tester) async {
+  testWidgets('missing generation and stale refresh require explicit taps', (
+    tester,
+  ) async {
     final missingRepository = _FakeWeeklyReviewRepository(
       _feed(freshness: 'missing', includeReview: false),
       generatedFeed: _feed(),
@@ -77,8 +96,9 @@ void main() {
     expect(find.textContaining('Apply'), findsNothing);
   });
 
-  testWidgets('not-ready and read-error states remain explicit',
-      (tester) async {
+  testWidgets('not-ready and read-error states remain explicit', (
+    tester,
+  ) async {
     await _pumpPage(
       tester,
       repository: _FakeWeeklyReviewRepository(
@@ -96,8 +116,9 @@ void main() {
     expect(find.textContaining('could not be loaded'), findsOneWidget);
   });
 
-  testWidgets('guest mode never presents demo facts as a personal review',
-      (tester) async {
+  testWidgets('guest mode never presents demo facts as a personal review', (
+    tester,
+  ) async {
     await _pumpPage(
       tester,
       repository: _FakeWeeklyReviewRepository(WeeklyReviewFeed.localDemo()),
@@ -105,30 +126,37 @@ void main() {
 
     expect(find.text('Weekly review unavailable'), findsOneWidget);
     expect(find.textContaining('available after you sign in'), findsOneWidget);
-    expect(find.text('Weekly facts'), findsNothing);
+    expect(find.text('Tasks completed'), findsNothing);
     expect(find.textContaining('Apply'), findsNothing);
   });
 
   testWidgets(
-      'current review remains usable at 320 pixels and 200 percent text',
-      (tester) async {
-    await _pumpPage(
-      tester,
-      repository: _FakeWeeklyReviewRepository(_feed()),
-      size: const Size(320, 760),
-      textScaler: const TextScaler.linear(2),
-    );
+    'current review remains usable at 320 pixels and 200 percent text',
+    (tester) async {
+      await _pumpPage(
+        tester,
+        repository: _FakeWeeklyReviewRepository(_feed()),
+        size: const Size(320, 760),
+        textScaler: const TextScaler.linear(2),
+      );
 
-    expect(find.text('Last week in context'), findsOneWidget);
-    expect(find.text('Up to date'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Weekly facts'),
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Weekly facts'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Last week'), findsOneWidget);
+      expect(find.text('Up to date'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Tasks completed'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Tasks completed'), findsOneWidget);
+      await tester.ensureVisible(find.text('Habits'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Habits'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Habit settings'));
+      expect(find.text('2 unchanged · 1 changed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _pumpPage(
@@ -155,9 +183,7 @@ Future<void> _pumpPage(
   addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        weeklyReviewRepositoryProvider.overrideWithValue(repository),
-      ],
+      overrides: [weeklyReviewRepositoryProvider.overrideWithValue(repository)],
       child: MaterialApp.router(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
@@ -173,13 +199,9 @@ Future<void> _pumpPage(
 WeeklyReviewFeed _feed({
   String freshness = 'current',
   bool includeReview = true,
-}) =>
-    WeeklyReviewFeed.fromJson(
-      weeklyReviewResponseJson(
-        freshness: freshness,
-        includeReview: includeReview,
-      ),
-    );
+}) => WeeklyReviewFeed.fromJson(
+  weeklyReviewResponseJson(freshness: freshness, includeReview: includeReview),
+);
 
 class _FakeWeeklyReviewRepository implements WeeklyReviewRepository {
   _FakeWeeklyReviewRepository(

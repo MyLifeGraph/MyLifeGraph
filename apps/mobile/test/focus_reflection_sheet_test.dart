@@ -4,96 +4,115 @@ import 'package:my_life_graph/features/focus/domain/focus_session.dart';
 import 'package:my_life_graph/features/focus/presentation/widgets/focus_reflection_sheet.dart';
 
 void main() {
-  testWidgets('reflection keeps choices after save failure and retries exactly',
-      (tester) async {
-    var calls = 0;
-    FocusReflectionDraft? lastDraft;
+  testWidgets('History does not describe an old break as still running', (
+    tester,
+  ) async {
     await _pumpLauncher(
       tester,
-      session: _terminalSession(),
-      onSave: (draft) async {
-        calls += 1;
-        lastDraft = draft;
-        if (calls == 1) {
-          throw StateError('offline');
-        }
-        return _reflection(draft);
-      },
+      session: _terminalSession(recoveryMinutes: 10),
+      onSave: (draft) async => _reflection(draft),
     );
-
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('Reflect on this Focus session'), findsOneWidget);
-    expect(
-      find.text('What got in the way? Optional, choose up to two'),
-      findsNothing,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('focus-quality-rating-2')));
-    await tester.tap(find.byKey(const ValueKey('useful-progress-rating-4')));
-    await tester.pump();
-    expect(
-      find.text('What got in the way? Optional, choose up to two'),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('focus-obstacle-distracted')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('focus-obstacle-distracted')),
-    );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('save-focus-reflection')),
-    );
-    await tester.drag(
-      find.byType(SingleChildScrollView).last,
-      const Offset(0, -160),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('save-focus-reflection')));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const ValueKey('focus-reflection-error')),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<ChoiceChip>(
-            find.byKey(const ValueKey('focus-quality-rating-2')),
-          )
-          .selected,
-      isTrue,
-    );
-    expect(
-      tester
-          .widget<FilterChip>(
-            find.byKey(const ValueKey('focus-obstacle-distracted')),
-          )
-          .selected,
-      isTrue,
-    );
-
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('save-focus-reflection')),
-    );
-    await tester.drag(
-      find.byType(SingleChildScrollView).last,
-      const Offset(0, -80),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('save-focus-reflection')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('focus-reflection-sheet')), findsNothing);
-    expect(calls, 2);
-    expect(lastDraft?.focusQuality, 2);
-    expect(lastDraft?.usefulProgress, 4);
-    expect(lastDraft?.obstacles, [FocusObstacle.distracted]);
+    expect(find.textContaining('Recovery continues'), findsNothing);
+    expect(find.text('Session saved. Ratings are optional.'), findsOneWidget);
   });
 
-  testWidgets('obstacles are limited to two and abandoned shows them at once',
-      (tester) async {
+  testWidgets(
+    'reflection keeps choices after save failure and retries exactly',
+    (tester) async {
+      var calls = 0;
+      FocusReflectionDraft? lastDraft;
+      await _pumpLauncher(
+        tester,
+        session: _terminalSession(),
+        onSave: (draft) async {
+          calls += 1;
+          lastDraft = draft;
+          if (calls == 1) {
+            throw StateError('offline');
+          }
+          return _reflection(draft);
+        },
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Focus reflection'), findsOneWidget);
+      expect(find.text('What got in the way?'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('focus-quality-rating-2')));
+      await tester.tap(find.byKey(const ValueKey('useful-progress-rating-4')));
+      await tester.pump();
+      expect(find.text('What got in the way?'), findsOneWidget);
+      expect(find.text('Optional · up to two'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('focus-obstacle-distracted')),
+        findsNothing,
+      );
+      await tester.tap(find.text('What got in the way?'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('focus-obstacle-distracted')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('focus-obstacle-distracted')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('save-focus-reflection')),
+      );
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, -160),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('save-focus-reflection')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('focus-reflection-error')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const ValueKey('focus-quality-rating-2')),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<FilterChip>(
+              find.byKey(const ValueKey('focus-obstacle-distracted')),
+            )
+            .selected,
+        isTrue,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('save-focus-reflection')),
+      );
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, -80),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('save-focus-reflection')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('focus-reflection-sheet')),
+        findsNothing,
+      );
+      expect(calls, 2);
+      expect(lastDraft?.focusQuality, 2);
+      expect(lastDraft?.usefulProgress, 4);
+      expect(lastDraft?.obstacles, [FocusObstacle.distracted]);
+    },
+  );
+
+  testWidgets('obstacles are limited to two and abandoned shows them at once', (
+    tester,
+  ) async {
     await _pumpLauncher(
       tester,
       session: _terminalSession(status: FocusSessionStatus.abandoned),
@@ -101,15 +120,10 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('What got in the way? Optional, choose up to two'),
-      findsOneWidget,
-    );
+    expect(find.text('What got in the way?'), findsOneWidget);
 
     for (final code in ['tired', 'distracted', 'interrupted']) {
-      await tester.ensureVisible(
-        find.byKey(ValueKey('focus-obstacle-$code')),
-      );
+      await tester.ensureVisible(find.byKey(ValueKey('focus-obstacle-$code')));
       await tester.tap(find.byKey(ValueKey('focus-obstacle-$code')));
       await tester.pump();
     }
@@ -139,8 +153,9 @@ void main() {
     );
   });
 
-  testWidgets('active sessions are rejected before a sheet opens',
-      (tester) async {
+  testWidgets('active sessions are rejected before a sheet opens', (
+    tester,
+  ) async {
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(
@@ -171,8 +186,9 @@ void main() {
     );
   });
 
-  testWidgets('sheet remains usable at 320 pixels and 200 percent text',
-      (tester) async {
+  testWidgets('sheet remains usable at 320 pixels and 200 percent text', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await _pumpLauncher(
@@ -190,8 +206,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('both rating scales align anchors under columns 1, 3, and 5',
-      (tester) async {
+  testWidgets('both rating scales align anchors under columns 1, 3, and 5', (
+    tester,
+  ) async {
     await _pumpLauncher(
       tester,
       session: _terminalSession(),
@@ -224,9 +241,9 @@ Future<void> _pumpLauncher(
   await tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
       home: Scaffold(
@@ -249,6 +266,7 @@ Future<void> _pumpLauncher(
 
 FocusSession _terminalSession({
   FocusSessionStatus status = FocusSessionStatus.completed,
+  int recoveryMinutes = 0,
 }) {
   final startedAt = DateTime.utc(2026, 7, 26, 8);
   final endedAt = startedAt.add(const Duration(minutes: 25));
@@ -259,6 +277,7 @@ FocusSession _terminalSession({
     endedAt: endedAt,
     plannedMinutes: 25,
     actualMinutes: 25,
+    recoveryMinutes: recoveryMinutes,
     updatedAt: endedAt,
   );
 }

@@ -48,9 +48,38 @@ void main() {
     final stacked = await menuWidth('A');
     expect(await menuWidth('A much longer title', back: true), stacked);
     final inline = await menuWidth('A', compact: true);
+    final titleLeft = tester.getTopLeft(find.text('A')).dx;
     expect(inline, lessThan(stacked));
     expect(await menuWidth('AB', compact: true), lessThan(inline));
-    expect(await menuWidth('A', compact: true, back: true), closeTo(inline - 52, .01));
+    final withBack = await menuWidth('A', compact: true, back: true);
+    final back = tester.getRect(find.byKey(const ValueKey('app-page-back')));
+    final inset = tester.getTopLeft(find.text('A')).dx - titleLeft;
+    expect(back.left, titleLeft);
+    expect(back.width, greaterThanOrEqualTo(44));
+    expect(inset, closeTo(back.width + 8, .01));
+    expect(withBack, closeTo(inline - inset, .01));
+  });
+
+  testWidgets('compact headings keep their subtitle without any actions', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.liquidGlass,
+        home: const Scaffold(
+          body: AppPage(
+            title: 'Title',
+            subtitle: 'Required before continuing.',
+            compactHeader: true,
+            backFallback: '/today',
+            children: [Text('Content')],
+          ),
+        ),
+      ),
+    );
+    final message = tester.getRect(find.text('Required before continuing.'));
+    expect(message.top, greaterThan(tester.getRect(find.text('Title')).bottom));
+    expect(message.bottom, lessThan(tester.getRect(find.text('Content')).top));
   });
 
   testWidgets('optional pull refresh ignores nested horizontal scrolling', (

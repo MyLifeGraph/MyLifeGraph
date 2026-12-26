@@ -11,11 +11,21 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.accessibilityservice.AccessibilityServiceInfo
 
 /** Display-only rule: never starts, finishes or weakens a blocking plan. */
 object BlockingTimerPolicy {
+    // Opt-out also works if Android has locked a manually enabled exception.
+    inline fun displayAllowed(showInDnd: Boolean, filter: () -> Int): Boolean =
+        showInDnd || filter() == NotificationManager.INTERRUPTION_FILTER_ALL
+
+    fun mayRequestException(
+        hasPolicyAccess: Boolean, channelEnabled: Boolean, silent: Boolean,
+        requested: Boolean, current: Boolean,
+    ): Boolean = hasPolicyAccess && channelEnabled && current != requested && (!requested || silent)
+
     fun visible(enabled: Boolean, pausedUntil: Long, end: Long, now: Long,
                 master: Boolean, accessibility: Boolean, targets: Boolean): Boolean =
         master && accessibility && targets && enabled && pausedUntil <= now && end > now
@@ -36,9 +46,9 @@ class BlockingBudgetNotificationSession {
     private var dismissed: String? = null
     private var visit = 0L
     fun dismissalToken(): String? = current?.let { "$instance:$visit:$it" }
-    fun select(key: String?): Boolean {
+    fun select(key: String?, displayAllowed: Boolean = true): Boolean {
         if (current != key) { current = key; dismissed = null; visit++ }
-        return key != null && dismissed != key
+        return displayAllowed && key != null && dismissed != key
     }
     fun dismiss(token: String) { if (dismissalToken() == token) dismissed = current }
 }
@@ -54,7 +64,9 @@ object BlockingTimerNotifications {
     private var lastElapsed = 0L
     private var lastInputs = ""
     private var nextDecisionAt = 0L
-    private var channelCreated = false
+    // Never recreate a user-controlled channel. Remember unsuccessful requests
+    // so the service's one-second reconciliation cannot keep writing settings.
+    private var attemptedBypass: Boolean? = null
     private const val BUDGET_TAG = "mylifegraph-budget-foreground"
     private var budgetPublished: Timer? = null
     private val budgetSession = BlockingBudgetNotificationSession()
@@ -62,17 +74,92 @@ object BlockingTimerNotifications {
 
     fun dismissBudget(key: String) { budgetSession.dismiss(key) }
 
+    private fun notificationsAllowed(context: Context, manager: NotificationManager): Boolean =
+        manager.areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED) &&
+            (Build.VERSION.SDK_INT < 26 ||
+                manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+
+    private fun showDuringCurrentMode(manager: NotificationManager, config: LocalFocusConfiguration): Boolean =
+        BlockingTimerPolicy.displayAllowed(config.showBlockingTimersInDnd) { manager.currentInterruptionFilter }
+
+    @androidx.annotation.RequiresApi(26)
+    private fun configureChannel(manager: NotificationManager, config: LocalFocusConfiguration) {
+        val existing = manager.getNotificationChannel(CHANNEL)
+        val requested = config.showBlockingTimersInDnd && config.enabled && config.blockSelectedApps
+        val channel = existing ?: NotificationChannel(
+            CHANNEL, "Blocking timers", NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        if (existing != null && (channel.canBypassDnd() == requested ||
+                channel.importance == NotificationManager.IMPORTANCE_NONE)) {
+            attemptedBypass = null
+            return
+        }
+        val access = runCatching { manager.isNotificationPolicyAccessGranted }.getOrDefault(false)
+        if (!access) attemptedBypass = null
+        val update = BlockingTimerPolicy.mayRequestException(
+            access, channel.importance != NotificationManager.IMPORTANCE_NONE,
+            channel.sound == null && !channel.shouldVibrate(), requested, channel.canBypassDnd(),
+        )
+        if (existing != null && (!update || attemptedBypass == requested)) return
+        if (update) channel.setBypassDnd(requested)
+        // Android ignores changes to user-edited channels. Read actual status
+        // separately; a successful create call does not prove a grant.
+        try {
+            manager.createNotificationChannel(channel)
+            if (update) attemptedBypass = requested
+        } catch (_: SecurityException) {
+            // Access could have been revoked between checking and registering.
+            if (existing == null) {
+                channel.setBypassDnd(false)
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun channelStatus(context: Context, focusSilencing: Boolean): String = runCatching {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        when {
+            !manager.areNotificationsEnabled() -> "app_off"
+            Build.VERSION.SDK_INT < 26 -> "system"
+            !notificationsAllowed(context, manager) -> "channel_off"
+            Build.VERSION.SDK_INT >= 35 && focusSilencing -> "focus_restricted"
+            manager.getNotificationChannel(CHANNEL)?.canBypassDnd() != true -> "needs_exception"
+            manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+                manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS -> "system"
+            else -> "allowed"
+        }
+    }.getOrDefault("unknown")
+
+    fun openSettings(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val showChannel = manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL) != null
+            val action = if (showChannel) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+                else Settings.ACTION_APP_NOTIFICATION_SETTINGS
+            val settings = Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            if (showChannel) settings.putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+            if (runCatching { context.startActivity(settings) }.isSuccess) return
+        }
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", context.packageName, null)))
+    }
+
     /** This is presentation only; persisted usage/rules remain the authority. */
     fun syncForeground(context: Context, plans: BlockingPlans, app: String?, host: String?, unobscured: Boolean) {
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java)
             val config = FocusProtectionStore(context).readConfiguration()
             val available = unobscured && config.enabled && config.blockSelectedApps && plans.usageGranted() &&
-                manager.areNotificationsEnabled() &&
+                notificationsAllowed(context, manager) &&
                 context.getSystemService(android.os.PowerManager::class.java).isInteractive &&
-                !context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked &&
-                (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) &&
-                (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+                !context.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
             val now = System.currentTimeMillis()
             val values = plans.plans()
             var selected: Timer? = null
@@ -95,7 +182,15 @@ object BlockingTimerNotifications {
             }
             val timer = selected
             val key = "${timer.id}:$app"
-            if (!budgetSession.select(key)) return@runCatching
+            // Hiding for DND is not an app exit or a new foreground visit.
+            val display = showDuringCurrentMode(manager, config)
+            if (!budgetSession.select(key, display)) {
+                if (!display && budgetPublished != null) {
+                    manager.cancel(BUDGET_TAG, 1)
+                    budgetPublished = null
+                }
+                return@runCatching
+            }
             val dismissToken = budgetSession.dismissalToken()!!
             val old = budgetPublished
             if (old?.id == "${timer.id}:$app" && old.name == timer.name && kotlin.math.abs(old.end - timer.end) < 5500 &&
@@ -134,16 +229,8 @@ object BlockingTimerNotifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         val plans = BlockingPlans(context)
         val config = FocusProtectionStore(context).readConfiguration()
-        if (Build.VERSION.SDK_INT >= 26 && !channelCreated) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Blocking timers", NotificationManager.IMPORTANCE_LOW).apply {
-                    setSound(null, null); enableVibration(false); setShowBadge(false)
-                })
-            channelCreated = true
-        }
-        val allowed = manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) &&
-            (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+        if (Build.VERSION.SDK_INT >= 26) runCatching { configureChannel(manager, config) }
+        val allowed = notificationsAllowed(context, manager) && showDuringCurrentMode(manager, config)
         val accessibility = context.getSystemService(AccessibilityManager::class.java)
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any { it.resolveInfo.serviceInfo.packageName == context.packageName &&
@@ -151,6 +238,10 @@ object BlockingTimerNotifications {
         val values = plans.plans()
         val inputs = "${config.enabled}|${config.blockSelectedApps}|$accessibility|$allowed|${plans.websiteConsent()}|$values"
         if (!clockChanged && inputs == lastInputs && (nextDecisionAt == 0L || now < nextDecisionAt)) return
+        if (!allowed) {
+            manager.cancel(BUDGET_TAG, 1)
+            budgetPublished = null
+        }
         val essential = FocusProtectionManager(context).essentialPackages()
         val timers = mutableListOf<Timer>()
         var nextBoundary = Long.MAX_VALUE

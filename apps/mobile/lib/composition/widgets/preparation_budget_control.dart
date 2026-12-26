@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/capabilities/app_surface_capabilities.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/widgets/app_editor.dart';
 import '../../core/widgets/app_menu_icon.dart';
 import '../../features/settings/domain/account_settings.dart';
 import '../../features/settings/presentation/providers/account_settings_providers.dart';
@@ -219,65 +220,86 @@ class _PreparationBudgetDialogState extends State<_PreparationBudgetDialog> {
   Widget build(BuildContext context) {
     final minutes = int.tryParse(_controller.text.trim());
     final valid = minutes != null && isValidDailyPreparationBudget(minutes);
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Daily preparation budget'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Across all exam and assignment plans. Per-plan limits still apply. Existing reservations stay unchanged.',
+    return AppEditorDialog(
+      title: 'Daily preparation budget',
+      icon: AppIcons.schedule,
+      secondary: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: valid
+            ? () => Navigator.pop(context, _PreparationBudgetChoice(minutes))
+            : null,
+        child: const Text('Save budget', textAlign: TextAlign.center),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Shared by exams and assignments. Plan limits and reserved times stay the same.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const ValueKey('daily-preparation-budget-input'),
+            controller: _controller,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Minutes per day',
+              helperText: '25–480 minutes, in five-minute steps.',
+              helperMaxLines: 5,
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              key: const ValueKey('daily-preparation-budget-input'),
-              controller: _controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Minutes per day',
-                helperText: '25–480 minutes, in five-minute steps.',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final preset in const [60, 120, 180, 240, 360, 480])
-                  ChoiceChip(
-                    label: Text(_formatMinutes(preset)),
-                    selected: minutes == preset,
-                    onSelected: (_) =>
-                        setState(() => _controller.text = '$preset'),
-                  ),
-              ],
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              final cols = [6, 3, 2, 1].firstWhere(
+                (n) =>
+                    n == 1 ||
+                    bounds.maxWidth >=
+                        n * (68 * scale).clamp(64.0, double.infinity),
+              );
+              final width =
+                  (bounds.maxWidth - (cols - 1) * AppSpacing.sm) / cols;
+              return Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final preset in const [60, 120, 180, 240, 360, 480])
+                    SizedBox(
+                      width: width,
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        label: SizedBox(
+                          width: double.infinity,
+                          child: Text(
+                            _formatMinutes(preset),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        selected: minutes == preset,
+                        onSelected: (_) =>
+                            setState(() => _controller.text = '$preset'),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (widget.current != null) ...[
+            const Divider(height: AppSpacing.lg),
+            TextButton.icon(
+              onPressed: () =>
+                  Navigator.pop(context, const _PreparationBudgetChoice(null)),
+              icon: const Icon(AppIcons.deleteOutline),
+              label: const Text('Remove budget'),
             ),
           ],
-        ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        if (widget.current != null)
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(context, const _PreparationBudgetChoice(null)),
-            child: const Text('Remove budget'),
-          ),
-        FilledButton(
-          onPressed: valid
-              ? () => Navigator.pop(context, _PreparationBudgetChoice(minutes))
-              : null,
-          child: const Text('Save budget'),
-        ),
-      ],
     );
   }
 }

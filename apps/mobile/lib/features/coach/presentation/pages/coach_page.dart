@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/navigation/root_tab_pager.dart';
 import '../../../../core/theme/app_icons.dart';
@@ -535,22 +536,14 @@ class _CoachPageState extends ConsumerState<CoachPage> {
   Future<void> _confirmDeleteHistory() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete conversation?'),
-        content: const Text(
-          'This removes saved Coach messages and their recorded analysis '
-          'details. It does not delete your personal product data.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete conversation'),
-          ),
-        ],
+      builder: (_) => const AppConfirmationDialog(
+        title: 'Delete conversation?',
+        icon: AppIcons.deleteOutline,
+        message:
+            'This removes saved Coach messages and their recorded analysis '
+            'details. It does not delete your personal product data.',
+        confirmLabel: 'Delete conversation',
+        destructive: true,
       ),
     );
     if (!mounted || confirmed != true) return;

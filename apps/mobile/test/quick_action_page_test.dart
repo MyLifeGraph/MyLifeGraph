@@ -13,9 +13,9 @@ import 'package:my_life_graph/features/quick_action/domain/quick_check_in.dart';
 import 'package:my_life_graph/features/quick_action/presentation/pages/quick_action_page.dart';
 
 const _eveningTitle = 'Evening check-in';
-const _eveningSubtitle = 'Close today with three ratings and useful context';
+const _eveningSubtitle = 'Mood, energy and stress';
 const _morningTitle = 'Morning check-in';
-const _morningSubtitle = 'Add sleep timing, sleep quality, and current energy';
+const _morningSubtitle = 'Sleep and energy';
 
 void main() {
   testWidgets('maps each loaded capture branch to its matching action status',

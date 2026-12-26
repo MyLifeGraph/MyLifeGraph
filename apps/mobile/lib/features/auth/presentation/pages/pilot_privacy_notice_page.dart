@@ -5,7 +5,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_page.dart';
-import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
 import '../../domain/pilot_participation.dart';
 
 class PilotPrivacyNoticePage extends ConsumerWidget {
@@ -17,9 +17,10 @@ class PilotPrivacyNoticePage extends ConsumerWidget {
     return Scaffold(
       body: AppPage(
         title: 'Pilot privacy notice',
+        compactHeader: true,
         subtitle: 'Read this before creating an account or entering real data.',
         backFallback: AppRoutes.auth,
-        maxWidth: 760,
+        maxWidth: 676,
         children: [
           const _NoticeSection(
             title: 'Purpose and participation',
@@ -69,16 +70,24 @@ class _NoticeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
-      variant: AppSurfaceVariant.subtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          SelectableText(body, style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 1),
+        const SizedBox(height: AppSpacing.md),
+        Semantics(
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SelectableText(
+          body,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            height: 1.55,
+            color: context.visualTokens.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }

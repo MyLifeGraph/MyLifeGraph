@@ -5,20 +5,32 @@ import 'package:my_life_graph/features/planner/domain/planner.dart';
 import 'package:my_life_graph/features/planner/presentation/widgets/planner_sections.dart';
 
 void main() {
-  testWidgets('mobile Add new exposes all options without scrolling', (tester) async {
+  testWidgets('mobile Add new exposes all options without scrolling', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     var selected = false;
     final section = PlannerAddNewSection(
-      busy: false, calendarPreference: null, availabilityIncomplete: false,
-      onTask: () {}, onHabit: () {}, onExam: () {}, onAssignment: () {},
-      onCommitment: () => selected = true, onReviewSetup: () {},
+      busy: false,
+      calendarPreference: null,
+      availabilityIncomplete: false,
+      onTask: () {},
+      onHabit: () {},
+      onExam: () {},
+      onAssignment: () {},
+      onCommitment: () => selected = true,
+      onReviewSetup: () {},
       onCalendarPreference: null,
     );
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
-      home: Scaffold(body: Builder(builder: section.buildCreationButton))));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(body: Builder(builder: section.buildCreationButton)),
+      ),
+    );
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
     for (final key in ['task', 'habit', 'exam', 'assignment', 'commitment']) {
@@ -38,7 +50,7 @@ void main() {
       final task = PlannerUnscheduledTask(
         id: 'task',
         title: 'Read chapters',
-        reason: 'no_deadline',
+        reason: 'missing_scheduling_inputs',
         expectedUpdatedAt: DateTime.utc(2026),
         description: null,
         priority: 'medium',
@@ -61,6 +73,7 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Set deadline'), findsOneWidget);
       await tester.tap(find.byTooltip('Complete task'));
       expect(completed, 1);
       await tester.longPress(find.text('Read chapters'));

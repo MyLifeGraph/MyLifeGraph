@@ -280,6 +280,24 @@ void main() {
       await tester.ensureVisible(find.text('+ Add chip'));
       await tester.pumpAndSettle();
       expect(find.text('+ Add chip').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('+ Add chip'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Name');
+      final scan = find.widgetWithText(FilledButton, 'Scan');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.enterText(field, '  ');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(scan).onPressed, isNull);
+      await tester.enterText(field, 'Spare');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(scan).onPressed, isNotNull);
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      await tester.ensureVisible(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(scan, findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -318,7 +336,7 @@ void main() {
     expect(find.text('Main chip'), findsOneWidget);
     await tester.tap(find.byTooltip('Remove chip').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
     await tester.pumpAndSettle();
     expect(find.text('Main chip'), findsNothing);
     expect(find.text('Backup chip'), findsOneWidget);
@@ -606,7 +624,7 @@ void main() {
       activate();
       activate();
       await tester.pump();
-      await tester.tap(find.widgetWithText(TextButton, 'Scan'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Scan'));
       await tester.pump();
       final setupCanPop = tester
           .widget<PopScope>(
@@ -657,7 +675,7 @@ void main() {
     gateway.pendingNfcReply = Completer<void>();
     await tester.tap(setup);
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.tap(find.widgetWithText(TextButton, 'Scan'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Scan'));
     await tester.pump();
     gateway.pendingNfcReply!.completeError(
       PlatformException(

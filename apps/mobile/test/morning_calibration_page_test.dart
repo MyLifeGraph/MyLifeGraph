@@ -66,7 +66,11 @@ void main() {
     expect(edited.hasUnsavedChanges, isTrue);
     await tester.enterText(note, 'AB');
     await tester.pumpAndSettle();
-    expect(find.text('2/500'), findsOneWidget);
+    expect(tester.widget<TextField>(note).controller!.text, 'AB');
+    expect(find.text('2/500'), findsNothing);
+    await tester.enterText(note, 'A' * 450);
+    await tester.pumpAndSettle();
+    expect(find.text('450/500'), findsOneWidget);
     expect(tester.widget(flow), same(edited));
   });
 

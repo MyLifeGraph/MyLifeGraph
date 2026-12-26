@@ -10,6 +10,7 @@ import 'package:my_life_graph/core/network/api_client.dart';
 import 'package:my_life_graph/core/navigation/tab_preview.dart';
 import 'package:my_life_graph/features/planner/domain/planner.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
+import 'package:my_life_graph/core/widgets/app_repeat_choices.dart';
 import 'package:my_life_graph/core/widgets/app_page.dart';
 import 'package:my_life_graph/core/widgets/app_schedule_day_card.dart';
 import 'package:my_life_graph/features/shell/presentation/main_shell.dart';
@@ -200,6 +201,18 @@ void main() {
       expect(find.byKey(const ValueKey('planner-calendar-consent')), findsNothing);
       expect(find.byType(PlannerNeedsAttentionSection), findsNothing);
       }
+      if (size.width == 320) {
+        final title = tester.getRect(find.text('Next seven days'));
+        final add = tester.getRect(find.byKey(const ValueKey('planner-add-new-button')));
+        final days = tester.getRect(find.byTooltip('Days'));
+        final list = tester.getRect(find.byTooltip('List'));
+        expect(add.top, greaterThan(title.bottom));
+        expect(add.height, greaterThanOrEqualTo(44));
+        expect(add.center.dy, days.center.dy);
+        expect(days.center.dy, list.center.dy);
+        expect(days.left - add.right, greaterThanOrEqualTo(8));
+        expect(list.right, lessThanOrEqualTo(size.width));
+      }
       if (size.width == 390) {
         final addControl = find.byKey(const ValueKey('planner-add-new-button'));
         expect(tester.widget(addControl), isA<OutlinedButton>());
@@ -302,9 +315,8 @@ void main() {
         find.byKey(const ValueKey('planner-commitment-title')),
         'Appointment',
       );
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Every week').last);
+      await tester.ensureVisible(find.text('Every week'));
+      await tester.tap(find.text('Every week'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(DropdownButtonFormField<int>));
       await tester.tap(find.byType(DropdownButtonFormField<int>));
@@ -326,11 +338,67 @@ void main() {
       }
       await tester.tap(find.byKey(const ValueKey('planner-commitment-review')));
       await tester.pumpAndSettle();
+      expect(find.text('Appointment'), findsOneWidget);
+      expect(find.textContaining(overnight ? 'Every Wed' : 'Every Tue'), findsOneWidget);
       expect(find.text('Visible plans that need attention:'), findsOneWidget);
       expect(find.text('• Write report'), findsOneWidget);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      final title = find.byKey(const ValueKey('planner-commitment-title'));
+      expect(tester.widget<TextField>(title).controller!.text, 'Appointment');
+      await tester.tap(find.byKey(const ValueKey('planner-commitment-review')));
+      await tester.pumpAndSettle();
+      expect(find.text('• Write report'), findsOneWidget);
+      expect(find.textContaining(overnight ? 'Every Wed' : 'Every Tue'), findsOneWidget);
       expect(backend.requests.where((request) => request.method != 'GET'), isEmpty);
     });
   }
+
+  testWidgets('a failed appointment edit stays with that event, never with Add',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final backend = _PlannerBackend();
+    await _pumpPlanner(tester, backend: backend, theme: AppTheme.liquidGlass);
+    await tester.tap(find.text('This week'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('List'));
+    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('planner-commitment-title'));
+
+    Future<void> openExisting() async {
+      final item = find.descendant(
+        of: find.byKey(const ValueKey('planner-seven-days')),
+        matching: find.text('Tutoring'),
+      );
+      await _scrollPlannerUntilVisible(tester, item, 270);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit commitment'));
+      await tester.pumpAndSettle();
+    }
+
+    await openExisting();
+    await tester.enterText(title, 'Tutoring in room 6');
+    // The test backend rejects this PATCH deterministically.
+    await tester.tap(find.byKey(const ValueKey('planner-commitment-review')));
+    await tester.pumpAndSettle();
+    expect(backend.requests.where((r) => r.method == 'PATCH'), hasLength(1));
+    await _invokeAddNew(tester, 'planner-add-commitment');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(title).controller!.text, isEmpty);
+    expect(find.text('Add fixed commitment'), findsOneWidget);
+    expect(find.text('Review commitment'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await openExisting();
+    expect(tester.widget<TextField>(title).controller!.text, 'Tutoring in room 6');
+    expect(find.text('Save changes'), findsOneWidget);
+    expect(backend.requests.where((r) => r.method != 'GET'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
 
   test('scheduled Planner load is ignored after immediate disposal', () async {
     final uncaughtErrors = <Object>[];
@@ -1705,7 +1773,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Plan Task'), findsOneWidget);
+    expect(find.text('Plan task'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
@@ -1732,6 +1800,7 @@ void main() {
           .initialValue,
       'high',
     );
+    await _continueIfTimed(tester);
     await tester.tap(find.byKey(const ValueKey('planner-task-preview')));
     await tester.pumpAndSettle();
 
@@ -1805,7 +1874,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Plan Habit'), findsOneWidget);
+    expect(find.text('Plan habit'), findsOneWidget);
     expect(find.text('Read current chapters'), findsWidgets);
     expect(find.text('Use the refreshed Setup definition.'), findsOneWidget);
     expect(
@@ -1957,7 +2026,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Plan Habit'), findsOneWidget);
+    expect(find.text('Plan habit'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
@@ -1978,10 +2047,10 @@ void main() {
     );
     expect(
       tester
-          .widget<RadioGroup<String>>(
-            find.byKey(const ValueKey('planner-habit-cadence')),
+          .widget<AppRepeatChoices>(
+            find.byType(AppRepeatChoices),
           )
-          .groupValue,
+          .value,
       'weekdays',
     );
     expect(
@@ -2045,7 +2114,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Plan Task'), findsOneWidget);
+    expect(find.text('Plan task'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
@@ -2063,6 +2132,7 @@ void main() {
           .initialValue,
       'critical',
     );
+    await _continueIfTimed(tester);
     await tester.tap(find.byKey(const ValueKey('planner-task-preview')));
     await tester.pumpAndSettle();
 
@@ -2107,7 +2177,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Add Task'), findsOneWidget);
+    expect(find.text('Add task'), findsOneWidget);
     expect(
       backend.requests.where((request) => request.path.endsWith('/proposals')),
       isEmpty,
@@ -2121,6 +2191,9 @@ void main() {
           ?.text,
       'Prepare presentation',
     );
+    await tester.tap(find.byKey(const ValueKey('planner-task-next')));
+    await tester.pumpAndSettle();
+    expect(backend.requests.where((r) => r.path.endsWith('/proposals')), isEmpty);
     await tester.tap(find.byKey(const ValueKey('planner-task-preview')));
     await tester.pumpAndSettle();
 
@@ -2168,7 +2241,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planner-replace-preview')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Add Habit'), findsOneWidget);
+    expect(find.text('Add habit'), findsOneWidget);
     expect(
       backend.requests.where((request) => request.path.endsWith('/proposals')),
       isEmpty,
@@ -2184,10 +2257,10 @@ void main() {
     );
     expect(
       tester
-          .widget<RadioGroup<String>>(
-            find.byKey(const ValueKey('planner-habit-cadence')),
+          .widget<AppRepeatChoices>(
+            find.byType(AppRepeatChoices),
           )
-          .groupValue,
+          .value,
       'weekdays',
     );
     await tester.tap(find.byKey(const ValueKey('planner-habit-preview')));
@@ -2701,12 +2774,7 @@ void main() {
       find.byKey(const ValueKey('planner-habit-duration')),
       '15',
     );
-    tester
-        .widget<RadioGroup<String>>(
-          find.byKey(const ValueKey('planner-habit-cadence')),
-        )
-        .onChanged
-        .call('daily');
+    await tester.tap(find.byKey(const ValueKey('planner-habit-cadence-daily')));
     await tester.pump();
     _invokeFilledButton(tester, 'planner-habit-preview');
     await tester.pumpAndSettle();
@@ -3207,6 +3275,15 @@ Future<void> _invokeAddNew(WidgetTester tester, String key) async {
   await tester.tap(button);
 }
 
+Future<void> _continueIfTimed(WidgetTester tester) async {
+  final next = find.byKey(const ValueKey('planner-task-next'));
+  if (next.evaluate().isEmpty) return;
+  await tester.ensureVisible(next);
+  await tester.tap(next);
+  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('planner-task-duration')), findsOneWidget);
+}
+
 void _invokeFilledButton(WidgetTester tester, String key) {
   final button = find.byKey(ValueKey(key));
   expect(button, findsOneWidget);
@@ -3259,12 +3336,7 @@ Future<void> _exerciseAmbiguousCreateReconciliation(
       find.byKey(const ValueKey('planner-habit-duration')),
       '25',
     );
-    tester
-        .widget<RadioGroup<String>>(
-          find.byKey(const ValueKey('planner-habit-cadence')),
-        )
-        .onChanged
-        .call('daily');
+    await tester.tap(find.byKey(const ValueKey('planner-habit-cadence-daily')));
     await tester.pump();
   }
   _invokeFilledButton(
@@ -3345,6 +3417,7 @@ Future<void> _exerciseStaleReplacementRetention(
       '25',
     );
   }
+  if (!habit) await _continueIfTimed(tester);
   await tester.tap(
     find.byKey(
       ValueKey(habit ? 'planner-habit-preview' : 'planner-task-preview'),
@@ -3410,6 +3483,7 @@ Future<void> _exerciseStaleReplacementExactRetry(
       '25',
     );
   }
+  if (!habit) await _continueIfTimed(tester);
   await tester.tap(
     find.byKey(
       ValueKey(habit ? 'planner-habit-preview' : 'planner-task-preview'),
@@ -3493,6 +3567,7 @@ Future<void> _exerciseStaleReplacementExactRetryFailure(
       '35',
     );
   }
+  if (!habit) await _continueIfTimed(tester);
   await tester.tap(
     find.byKey(
       ValueKey(habit ? 'planner-habit-preview' : 'planner-task-preview'),

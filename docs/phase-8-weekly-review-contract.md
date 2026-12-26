@@ -236,7 +236,12 @@ opens the review and never generates, confirms, or applies anything.
 
 Weekly Review is an in-page destination. The shared Back action pops its actual
 pushed origin and falls back to Today for a direct deep link. Navigation alone
-never refreshes a review.
+never refreshes a review. The date range and zone, freshness, narrative and
+data quality precede the weekly facts. The facts align each label with its
+value. The Habits row shows completed and scheduled counts, including any
+open recovery days and unknown results separately. Expand it to see each
+outcome count and changes to habit definitions. The explicit update action
+remains separate from navigation.
 
 ## Verification Contract
 

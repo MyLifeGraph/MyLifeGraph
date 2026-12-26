@@ -63,6 +63,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('1 shown'), findsOneWidget);
     final title = find.text('Focus window approaching');
     final dated = find.byKey(const ValueKey('notification-date-$id'));
     expect(tester.widget<Text>(dated).data, startsWith('Earlier · '));
@@ -75,7 +76,12 @@ void main() {
     final read = find.byKey(const ValueKey('notification-read-toggle-$id'));
     await tester.ensureVisible(title);
     await tester.pumpAndSettle();
-    expect(tester.getRect(read).top, tester.getRect(title).top);
+    expect(
+      tester.getRect(read).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.text('Open your planned Focus session.')).bottom,
+      ),
+    );
     await tester.tap(read);
     await tester.pumpAndSettle();
     expect(repository.requests, hasLength(1));
@@ -165,6 +171,7 @@ void main() {
 
       expect(find.text('Original deadline title'), findsOneWidget);
       expect(find.text('Original deadline body.'), findsOneWidget);
+      expect(find.text('Deadline · critical priority'), findsOneWidget);
       expect(find.text('Deadline approaching'), findsNothing);
       expect(find.text('Sleep debt warning'), findsNothing);
       expect(find.text('REMINDER AGENT'), findsNothing);
@@ -579,7 +586,7 @@ void main() {
 
     expect(find.text('Inbox'), findsOneWidget);
     expect(
-        find.text('Counts cover this list.'),
+      find.text('0 shown'),
       findsOneWidget,
     );
     expect(find.text('Account data'), findsOneWidget);

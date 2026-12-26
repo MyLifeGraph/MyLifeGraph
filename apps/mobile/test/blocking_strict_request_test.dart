@@ -325,6 +325,40 @@ void main() {
     expect(gateway.locked, true);
   });
 
+  testWidgets('full NFC names remain distinguishable on a narrow phone', (
+    tester,
+  ) async {
+    const name = 'Replacement chip for the library desk';
+    final gateway = _UnlockGateway(nfc: true)
+      ..tags = List.generate(8, (i) => {'id': 'id$i', 'name': '$name $i'});
+    await _open(tester, gateway);
+    await tester.ensureVisible(find.text('Lost NFC chip?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lost NFC chip?'));
+    tester.view.physicalSize = const Size(320, 680);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final field = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final tag = find.text('$name 1').last;
+    await tester.ensureVisible(tag);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(tag).overflow, isNot(TextOverflow.ellipsis));
+    await tester.tap(tag);
+    await tester.pumpAndSettle();
+    final scan = find.widgetWithText(FilledButton, 'Scan');
+    expect(scan.hitTestable(), findsOneWidget);
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(gateway.nfcCalls.single['replaceId'], 'id1');
+    expect(gateway.locked, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Stay focused cancels request without disabling Discipline', (
     tester,
   ) async {

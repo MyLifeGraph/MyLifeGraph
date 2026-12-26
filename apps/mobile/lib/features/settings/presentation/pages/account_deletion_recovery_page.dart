@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../composition/auth_providers.dart';
+import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/theme/app_icons.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_page.dart';
 
 class AccountDeletionRecoveryPage extends ConsumerStatefulWidget {
   const AccountDeletionRecoveryPage({super.key});
@@ -23,60 +28,92 @@ class _AccountDeletionRecoveryPageState
     final durable = recovery?.journalDurable == true;
     final completed = recovery?.isCompleted == true;
     return Scaffold(
-      appBar: AppBar(title: const Text('Account deletion')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Text(
-              completed
-                  ? 'Deletion completed'
-                  : durable
-                      ? 'Deletion safely recorded'
-                      : 'Deletion needs another retry',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              completed
-                  ? 'Your synced account data has been deleted. Finish signing out on this device.'
-                  : durable
+      body: AppPage(
+        title: 'Account deletion',
+        compactHeader: true,
+        maxWidth: 560,
+        children: [
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      completed
+                          ? AppIcons.checkCircleOutline
+                          : durable
+                          ? AppIcons.hourglass
+                          : AppIcons.warningAmberOutlined,
+                      color: completed
+                          ? context.visualTokens.success
+                          : durable
+                          ? context.visualTokens.brand
+                          : context.visualTokens.attention,
+                      size: 22,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          completed
+                              ? 'Deletion completed'
+                              : durable
+                              ? 'Deletion safely recorded'
+                              : 'Deletion needs another retry',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  completed
+                      ? 'Your synced account data has been deleted. Finish signing out on this device.'
+                      : durable
                       ? 'Your deletion request has been durably recorded. The server will keep retrying until the account is removed.'
-                      : 'The app kept the same deletion identity on this device. Retry while signed in; do not start a second deletion request.',
-            ),
-            if (_message != null) ...[
-              const SizedBox(height: 16),
-              Text(_message!),
-            ],
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _busy
-                  ? null
-                  : durable
+                      : 'Retry the same request saved on this device while signed in. Do not start a second deletion request.',
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Semantics(liveRegion: true, child: Text(_message!)),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : durable
                       ? _finishSignOut
                       : _retry,
-              child: Text(
-                _busy
-                    ? 'Working…'
-                    : durable
+                  child: Text(
+                    _busy
+                        ? 'Working…'
+                        : durable
                         ? 'Finish sign-out'
                         : 'Retry deletion',
-              ),
+                  ),
+                ),
+                if (!durable) ...[
+                  const Divider(height: AppSpacing.xl),
+                  Text(
+                    'This device keeps the request. Sign in to the same account to retry later.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton(
+                    onPressed: _busy ? null : _signOutForLater,
+                    child: const Text(
+                      'Sign out and retry later',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ],
             ),
-            if (!durable) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _busy ? null : _signOutForLater,
-                child: const Text('Sign out and retry later'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'The retry identity remains on this device. Sign in to the same account to continue.',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
