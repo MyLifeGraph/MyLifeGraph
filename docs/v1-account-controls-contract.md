@@ -333,7 +333,7 @@ allowlist that exact callback. Native iOS callback handling is outside the
 current repository boundary.
 
 The student-facing account entry names its modes `Sign in` and `Create account`.
-Recovery is presented on a shared raised surface, keeps validation and completion
+Password recovery uses the same responsive frame as sign-in, keeps validation and completion
 feedback visible, and maps missing configuration or OAuth failures to
 provider-neutral guidance. It never renders Supabase, transport, status-code,
 or raw contract detail even though Supabase remains the technical token owner.
@@ -388,6 +388,9 @@ status from the verified bearer before profile loading, so it never falls into
 guest/demo data. Flutter cancels active Coach response processing, clears BYOK
 credentials before the irreversible request, retains the stable deletion ID
 across restart, and signs out only after durable acceptance/completion.
+The recovery view distinguishes an accepted request with sign-out remaining
+from an unresolved request that can only be retried with the same identity.
+Leaving to retry later is a separate choice in the latter state.
 
 Normal task/habit deletion semantics remain unchanged. Only this full-account
 RPC may remove focus history before deleting its targets. After a confirmed

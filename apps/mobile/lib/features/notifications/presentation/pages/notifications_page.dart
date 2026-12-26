@@ -12,6 +12,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/widgets/app_page.dart';
 import '../../application/notifications_controller.dart';
 import '../../domain/entities/app_notification.dart';
 import '../../domain/entities/notification_action_target.dart';
@@ -22,26 +23,14 @@ class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    bottom: false,
-    child: Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: BackButton(
-            onPressed: () {
-              final router = GoRouter.maybeOf(context);
-              if (router?.canPop() ?? false) {
-                router!.pop();
-              } else {
-                router?.go(AppRoutes.dashboard);
-              }
-            },
-          ),
-        ),
-        const Expanded(child: _NotificationsContent()),
-      ],
-    ),
+  Widget build(BuildContext context) => const AppPage(
+    title: 'Inbox',
+    backFallback: AppRoutes.dashboard,
+    compactHeader: true,
+    maxWidth: 760,
+    viewportBody: _NotificationsContent(),
+    viewportBottomPadding: 0,
+    children: [],
   );
 }
 
@@ -85,7 +74,10 @@ class _NotificationsContent extends ConsumerWidget {
       onLifecycleAction: controller.performAction,
       onRetryAction: controller.retry,
       browseControls: controller.supportsHistory && state.canManageLifecycle
-          ? Row(
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
               children: [
                 FilterChip(
                   label: const Text('Dismissed'),
@@ -94,7 +86,6 @@ class _NotificationsContent extends ConsumerWidget {
                       ? controller.showDismissed
                       : null,
                 ),
-                const Spacer(),
                 if (state.items.length >= state.limit && state.limit < 1000)
                   TextButton(
                     onPressed: controller.canBrowse
@@ -223,123 +214,87 @@ class _NotificationsHome extends StatelessWidget {
         .where((alert) => alert.target != null)
         .length;
 
-    return SafeArea(
-      child: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.xl,
+    return CustomScrollView(
+      slivers: [
+        SliverList.list(
+          children: [
+            _NotificationsHeader(
+              useDemoData: useDemoData,
+              count: alerts.length,
             ),
-            sliver: SliverList.list(
-              children: [
-                _NotificationsHeader(useDemoData: useDemoData),
-                if (browseControls != null) browseControls!,
-                if (isRefreshing) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  const LinearProgressIndicator(
-                    key: ValueKey('notifications-refresh-progress'),
-                  ),
-                ],
-                if (refreshError != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  _NotificationsRefreshError(onRetry: onReload),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-                _NotificationSummaryGrid(
-                  unreadCount: unreadCount,
-                  readCount: readCount,
-                  actionableCount: actionableCount,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                if (alerts.isEmpty)
-                  const _EmptyNotifications()
-                else
-                  ...alerts.map(
-                    (alert) => Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: _NotificationCard(
-                        alert: alert,
-                        canManageLifecycle: canManageLifecycle,
-                        onOpen: alert.target == null
-                            ? null
-                            : () => onOpen(alert.target!),
-                        onLifecycleAction: (command) =>
-                            onLifecycleAction(alert.notification.id, command),
-                        onRetryAction: () =>
-                            onRetryAction(alert.notification.id),
-                        onReload: onReload,
-                      ),
-                    ),
-                  ),
-              ],
+            const SizedBox(height: AppSpacing.sm),
+            _NotificationSummaryGrid(
+              unreadCount: unreadCount,
+              readCount: readCount,
+              actionableCount: actionableCount,
             ),
-          ),
-        ],
-      ),
+            if (browseControls != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              browseControls!,
+            ],
+            if (isRefreshing) ...[
+              const SizedBox(height: AppSpacing.md),
+              const LinearProgressIndicator(
+                key: ValueKey('notifications-refresh-progress'),
+              ),
+            ],
+            if (refreshError != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              _NotificationsRefreshError(onRetry: onReload),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            if (alerts.isEmpty) const _EmptyNotifications(),
+          ],
+        ),
+        SliverList.separated(
+          itemCount: alerts.length,
+          separatorBuilder: (context, index) =>
+              const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (context, index) {
+            final alert = alerts[index];
+            return _NotificationCard(
+              alert: alert,
+              canManageLifecycle: canManageLifecycle,
+              onOpen: alert.target == null ? null : () => onOpen(alert.target!),
+              onLifecycleAction: (command) =>
+                  onLifecycleAction(alert.notification.id, command),
+              onRetryAction: () => onRetryAction(alert.notification.id),
+              onReload: onReload,
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
+      ],
     );
   }
 }
 
 class _NotificationsHeader extends StatelessWidget {
-  const _NotificationsHeader({required this.useDemoData});
+  const _NotificationsHeader({required this.useDemoData, required this.count});
+  final int count;
 
   final bool useDemoData;
 
   @override
   Widget build(BuildContext context) {
-    final copy = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
       children: [
-        Text('Inbox', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: AppSpacing.xs),
         Text(
-          useDemoData
-              ? 'Local examples · not synced or sent. Counts cover up to 30 shown items.'
-              : 'Counts cover this list.',
-          style: Theme.of(context).textTheme.bodySmall,
+          useDemoData ? 'Demo data' : 'Account data',
+          key: const ValueKey('notifications-data-origin'),
+          style: Theme.of(context).textTheme.labelMedium,
+        ),
+        Text(
+          useDemoData ? '$count shown · Not synced or sent' : '$count shown',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.visualTokens.textSecondary,
+          ),
         ),
       ],
-    );
-    final origin = Container(
-      key: const ValueKey('notifications-data-origin'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-      ),
-      child: Text(
-        useDemoData ? 'Demo data' : 'Account data',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 360) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              copy,
-              const SizedBox(height: AppSpacing.md),
-              origin,
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: copy),
-            const SizedBox(width: AppSpacing.md),
-            origin,
-          ],
-        );
-      },
     );
   }
 }
@@ -382,14 +337,16 @@ class _NotificationSummaryGrid extends StatelessWidget {
       ),
     ];
 
-    return IntrinsicHeight(
+    return AppSurface(
+      variant: AppSurfaceVariant.subtle,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var index = 0; index < metrics.length; index++) ...[
-            Expanded(child: _NotificationMetricCard(metric: metrics[index])),
-            if (index < metrics.length - 1)
-              const SizedBox(width: AppSpacing.sm),
+          for (final (index, metric) in metrics.indexed) ...[
+            if (index != 0)
+              const SizedBox(height: 28, child: VerticalDivider(width: 1)),
+            Expanded(child: _NotificationMetricCard(metric: metric)),
           ],
         ],
       ),
@@ -404,7 +361,8 @@ class _NotificationMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Column(
+    return Column(
+      key: metric.key,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
@@ -427,11 +385,6 @@ class _NotificationMetricCard extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
-    );
-    return _NotificationsPanel(
-      key: metric.key,
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: content,
     );
   }
 }
@@ -475,16 +428,8 @@ class _NotificationCard extends StatelessWidget {
     final notification = alert.notification;
     final accent = _accentForPriority(context, notification.priority);
 
-    final icon = Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-      ),
-      child: ExcludeSemantics(
-        child: Icon(_iconForType(notification.type), color: accent, size: 20),
-      ),
+    final icon = ExcludeSemantics(
+      child: Icon(_iconForType(notification.type), color: accent, size: 18),
     );
     final content = _NotificationCardContent(
       categoryIcon: icon,
@@ -504,7 +449,12 @@ class _NotificationCard extends StatelessWidget {
       child: _NotificationsPanel(
         key: ValueKey('notification-${notification.id}'),
         onTap: onOpen,
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          canManageLifecycle || onOpen != null ? AppSpacing.sm : AppSpacing.md,
+        ),
         child: content,
       ),
     );
@@ -551,6 +501,15 @@ class _NotificationCardContent extends StatelessWidget {
   final Future<bool> Function() onRetryAction;
   final VoidCallback onReload;
 
+  static String _typeLabel(String type) => switch (type) {
+    'deadline' => 'Deadline',
+    'warning' => 'Warning',
+    'coaching' => 'Coaching',
+    'summary' => 'Summary',
+    'reminder' => 'Reminder',
+    _ => type,
+  };
+
   @override
   Widget build(BuildContext context) {
     final notification = alert.notification;
@@ -564,6 +523,11 @@ class _NotificationCardContent extends StatelessWidget {
         ? NotificationLifecycleCommand.markUnread
         : NotificationLifecycleCommand.markRead;
     final readLabel = notification.isRead ? 'Mark unread' : 'Mark read';
+    final priority =
+        '${_typeLabel(notification.type)} · ${notification.priority} priority';
+    final routine =
+        notification.type == 'reminder' &&
+        (notification.priority == 'low' || notification.priority == 'medium');
 
     // Disabled controls and gaps must not activate the card underneath.
     final actions = GestureDetector(
@@ -649,58 +613,42 @@ class _NotificationCardContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final title = Text(
-              notification.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            );
-            if (!canManageLifecycle && onOpen == null) return title;
-            if (constraints.maxWidth < 250 ||
-                MediaQuery.textScalerOf(context).scale(14) > 18) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title,
-                  Align(alignment: Alignment.centerRight, child: actions),
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: title),
-                const SizedBox(width: AppSpacing.xs),
-                actions,
-              ],
-            );
-          },
+        Text(
+          notification.title,
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.xs),
         Wrap(
-          spacing: AppSpacing.xs,
+          spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            categoryIcon,
-            _NotificationBadge(label: notification.type),
-            _NotificationBadge(label: notification.priority),
-            _NotificationBadge(
-              key: ValueKey('notification-read-state-${notification.id}'),
-              label: notification.isRead ? 'Read' : 'Unread',
+            if (routine)
+              Tooltip(message: priority, child: categoryIcon)
+            else
+              categoryIcon,
+            Text(
+              '${DateTime.now().toUtc().difference(notification.createdAt.toUtc()).inHours >= 24 ? 'Earlier · ' : ''}'
+              '${DateFormat('MMM d, HH:mm').format(notification.createdAt.toLocal())}',
+              key: ValueKey('notification-date-${notification.id}'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.visualTokens.textSecondary,
+              ),
             ),
-            if (notification.isDeterministicallyGenerated)
-              const _NotificationBadge(label: 'Rule-based reminder'),
+            Semantics(
+              key: ValueKey('notification-read-state-${notification.id}'),
+              child: Text(
+                notification.isRead ? 'Read' : 'Unread',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: notification.isRead
+                      ? context.visualTokens.textSecondary
+                      : context.visualTokens.brand,
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text(
-          '${DateTime.now().toUtc().difference(notification.createdAt.toUtc()).inHours >= 24 ? 'Earlier · ' : ''}'
-          '${DateFormat('MMM d, HH:mm').format(notification.createdAt.toLocal())}',
-          key: ValueKey('notification-date-${notification.id}'),
-          style: Theme.of(context).textTheme.labelMedium,
-        ),
-        const SizedBox(height: AppSpacing.xs),
         Text(notification.body, style: Theme.of(context).textTheme.bodyMedium),
         if (notification.dueAt != null) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -720,6 +668,31 @@ class _NotificationCardContent extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+        const SizedBox(height: AppSpacing.xs),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: routine ? WrapAlignment.end : WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            children: [
+              if (!routine)
+                Text(
+                  priority,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.visualTokens.textSecondary,
+                  ),
+                ),
+              if (canManageLifecycle || onOpen != null) actions,
+            ],
+          ),
+        ),
+        if (notification.isDeterministicallyGenerated)
+          Text(
+            'Rule-based reminder',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
         if (isPending) ...[
           const SizedBox(height: AppSpacing.md),
           Semantics(
@@ -833,9 +806,13 @@ class _NotificationActionError extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
+            OverflowBar(
+              alignment: exact
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              overflowAlignment: OverflowBarAlignment.end,
               spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+              overflowSpacing: AppSpacing.sm,
               children: [
                 if (exact)
                   Semantics(
@@ -868,27 +845,6 @@ class _NotificationActionError extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _NotificationBadge extends StatelessWidget {
-  const _NotificationBadge({required this.label, super.key});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-      ),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
     );
   }
 }

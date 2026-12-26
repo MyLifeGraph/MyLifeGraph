@@ -1,20 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_icons.dart';
+import '../../../../core/widgets/app_editor.dart';
+
 Future<bool> confirmCaptureDiscard(BuildContext context) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard changes?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
+      builder: (_) => const AppConfirmationDialog(
+        title: 'Discard changes?',
+        icon: AppIcons.undo,
+        message: 'Your unsaved edits will be lost.',
+        cancelLabel: 'Keep editing',
+        confirmLabel: 'Discard',
+        destructive: true,
       ),
     ) ==
     true;

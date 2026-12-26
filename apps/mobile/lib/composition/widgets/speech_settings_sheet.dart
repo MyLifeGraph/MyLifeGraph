@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/widgets/app_card.dart';
+import '../../core/widgets/app_editor.dart';
 import '../../core/widgets/app_surface.dart';
 import '../../features/coach/application/speech_settings.dart';
 import '../../features/coach/domain/speech_models.dart';
@@ -68,22 +69,13 @@ class _SpeechSettingsSheetState extends ConsumerState<_SpeechSettingsSheet> {
   Future<void> _download(SpeechSettings settings, SpeechModel model) async {
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Download ${model.label}?'),
-        content: Text(
-          '${(model.bytes / 1000000).ceil()} MB from Hugging Face. Use Wi-Fi and keep the app open.'
-          '${model.id == 'parakeet-v3' ? ' Parakeet needs considerably more memory and may be slow on older phones.' : ''}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Download'),
-          ),
-        ],
+      builder: (_) => AppConfirmationDialog(
+        title: 'Download ${model.label}?',
+        icon: AppIcons.downloadOutlined,
+        message:
+            '${(model.bytes / 1000000).ceil()} MB from Hugging Face. Use Wi-Fi and keep the app open.'
+            '${model.id == 'parakeet-v3' ? ' Parakeet needs considerably more memory and may be slow on older phones.' : ''}',
+        confirmLabel: 'Download',
       ),
     );
     if (accepted == true && mounted) await settings.download(model);

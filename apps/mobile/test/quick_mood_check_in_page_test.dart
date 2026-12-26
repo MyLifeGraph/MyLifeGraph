@@ -41,11 +41,19 @@ void main() {
     expect(edited.hasUnsavedChanges, isTrue);
     await tester.enterText(reflection, 'AB');
     await tester.pumpAndSettle();
-    expect(find.text('2/500'), findsOneWidget);
+    expect(tester.widget<TextField>(reflection).controller!.text, 'AB');
+    expect(find.text('2/500'), findsNothing);
+    await tester.enterText(reflection, 'A' * 450);
+    await tester.pumpAndSettle();
+    expect(find.text('450/500'), findsOneWidget);
     expect(tester.widget(flow), same(edited));
     await tester.enterText(blocker, 'ABC');
     await tester.pumpAndSettle();
-    expect(find.text('3/240'), findsOneWidget);
+    expect(tester.widget<TextField>(blocker).controller!.text, 'ABC');
+    expect(find.text('3/240'), findsNothing);
+    await tester.enterText(blocker, 'B' * 200);
+    await tester.pumpAndSettle();
+    expect(find.text('200/240'), findsOneWidget);
     tester.widget<TextField>(blocker).controller!.selection =
         const TextSelection.collapsed(offset: 1);
     await tester.pump();
@@ -67,7 +75,7 @@ void main() {
         find.text('Could not save. Your answers are still here. Try again.'),
         findsNothing,
       );
-      expect(find.text('What should tomorrow know?'), findsOneWidget);
+      expect(find.text('What shaped your day?'), findsOneWidget);
       expect(find.text('Exact retry reflection'), findsOneWidget);
       expect(find.text('Exact retry blocker'), findsOneWidget);
       expect(store.eveningAttempts, hasLength(1));
@@ -108,7 +116,7 @@ void main() {
         .widget<CaptureDatePicker>(find.byType(CaptureDatePicker))
         .onChanged(DateTime(2026, 9, 25));
     await tester.pumpAndSettle();
-    expect(find.text('What should tomorrow know?'), findsOneWidget);
+    expect(find.text('What shaped your day?'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField).last).controller!.text,
       'Keep this unsaved note',
@@ -334,7 +342,7 @@ void main() {
   ) async {
     final store = _RecordingCaptureStore();
     await _pumpEveningPage(tester, store, skillsetEnabled: true);
-    expect(find.text('Close today in under a minute'), findsOneWidget);
+    expect(find.text('How was your day?'), findsOneWidget);
     expect(
       find.text('Three quick ratings are enough for today\'s state.'),
       findsNothing,
@@ -509,7 +517,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('capture-flow-back')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Close today in under a minute'), findsOneWidget);
+      expect(find.text('How was your day?'), findsOneWidget);
       expect(find.text('Planned sleep time'), findsNothing);
       expect(find.text('7 / 10'), findsNWidgets(2));
     },
@@ -600,8 +608,8 @@ void main() {
 
     expect(find.text('Make tomorrow gentler'), findsNothing);
     expect(find.textContaining('friction'), findsNothing);
-    expect(find.text('Where did today\'s stress come from?'), findsOneWidget);
-    expect(find.text('Optional notes'), findsOneWidget);
+    expect(find.text('What caused the most stress?'), findsOneWidget);
+    expect(_textFieldWithLabel('Reflection (optional)'), findsOneWidget);
     expect(
       _textFieldWithLabel('Possible priority tomorrow (optional)'),
       findsNothing,
@@ -617,6 +625,45 @@ void main() {
     expect(saved.toMetadataJson(), isNot(contains('tomorrow_priority')));
   });
 
+  for (final size in [const Size(390, 844), const Size(1200, 1200)]) {
+    testWidgets('Evening source stays in place and the shared help preserves the draft at $size', (tester) async {
+      final store = _RecordingCaptureStore();
+      await _pumpEveningPage(tester, store, viewSize: size);
+      await _completeEveningDraft(tester, includeOptionals: false);
+      final source = find.bySemanticsLabel('stress source private_emotional');
+      final cards = [
+        for (final value in StressSource.values)
+          find.byKey(ValueKey('capture-choice-card-$value')),
+      ];
+      for (final (index, card) in cards.indexed) {
+        final surface = tester.widget<Material>(card);
+        expect(surface.shape, isA<RoundedRectangleBorder>());
+        expect(surface.color!.a, lessThan(1.0));
+        if (index > 0) {
+          expect(
+            tester.getRect(card).top - tester.getRect(cards[index - 1]).bottom,
+            greaterThanOrEqualTo(6),
+          );
+        }
+      }
+      final before = tester.getCenter(source);
+      await tester.tap(source);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(source), before);
+      final detail = _textFieldWithLabel('Specific blocker (optional)');
+      await tester.enterText(detail, 'Commute');
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, find.bySemanticsLabel('Show information about What caused the most stress?'));
+      expect(find.text('Family, conflict, grief or worry'), findsOneWidget);
+      expect(find.text('Travel, noise or interruptions'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(detail).controller!.text, 'Commute');
+      expect(store.eveningAttempts, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'stress source info supports hover and tap without changing selection',
     (tester) async {
@@ -625,6 +672,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: CaptureChoiceControl<String>(
+              heading: 'Sources',
               value: null,
               choices: const [
                 CaptureChoice(
@@ -633,6 +681,7 @@ void main() {
                   semanticLabel: 'stress source workload',
                   description: 'Deadlines, volume, meetings, or responsibility',
                 ),
+                CaptureChoice(value: 'external', label: 'Environment', description: 'Travel or noise'),
               ],
               onChanged: (_) => changed += 1,
             ),
@@ -640,11 +689,13 @@ void main() {
         ),
       );
 
-      final info = find.byKey(const ValueKey('capture-choice-info-Workload'));
+      final info = find.byKey(const ValueKey('capture-choice-control-Sources'));
+      final source = find.text('Workload');
+      expect(find.byType(IconButton), findsOneWidget);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: tester.getCenter(info));
-      await mouse.moveTo(tester.getCenter(info));
+      await mouse.addPointer(location: tester.getCenter(source));
+      await mouse.moveTo(tester.getCenter(source));
       await tester.pump(const Duration(seconds: 1));
       expect(
         find.text('Deadlines, volume, meetings, or responsibility'),
@@ -654,20 +705,16 @@ void main() {
 
       await mouse.moveTo(const Offset(1, 1));
       await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Show information about Sources'), findsOneWidget);
       await tester.tap(info);
       await tester.pumpAndSettle();
-      expect(
-        find.text('Deadlines, volume, meetings, or responsibility'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Deadlines, volume, meetings, or responsibility'), findsOneWidget);
+      expect(find.textContaining('Travel or noise'), findsOneWidget);
       expect(changed, 0);
-      expect(
-        find.bySemanticsLabel(
-          'More information about Workload: '
-          'Deadlines, volume, meetings, or responsibility',
-        ),
-        findsOneWidget,
-      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Travel or noise'), findsNothing);
+      expect(changed, 0);
     },
   );
 

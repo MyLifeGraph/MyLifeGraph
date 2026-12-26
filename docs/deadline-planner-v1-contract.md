@@ -601,7 +601,7 @@ backend anti-replay ledgers and export no request fingerprint.
 ## Flutter Surface
 
 Compact Exam Study settings groups the existing controls under Study rhythm,
-Limits and Availability, expanded initially with state retained when collapsed.
+Limits and Availability. These groups start collapsed and retain draft state.
 The per-plan cap is labelled This exam · per day, distinct from the unchanged
 Total budget control. All validation, draft, capacity, preview and confirmation
 behavior remains unchanged; the footer stays pinned and scrollable fields remain.
@@ -615,11 +615,13 @@ write still attempts its projection refresh once and always releases the shared
 mutation gate. Reload follows existing explicit ambiguous-request reconciliation
 semantics; it grants no mutation authority.
 
-The compact Exam editor uses a prominent New exam/Edit plan heading with Close,
-paired date/time inputs and uniform estimate shortcuts. Optional Study settings
-expand into an outlined group, replacing the basic fields with a short summary;
-Back to exam details restores the maintained draft. Basic-field validation
-returns to those fields. New locked Exams communicate their kind in the heading
+The compact Exam editor shows the name and paired date/time controls first.
+Continue validates the basics and opens Study time with estimate shortcuts.
+Study settings opens a subpage with the title and estimate. Study rhythm,
+Limits and Availability show their draft values. Opening one group closes the
+others. Back, including system Back, returns to the estimate and then to the
+basics without writing or discarding input. A validation error reveals the
+affected step or group. New locked Exams communicate their kind in the heading
 rather than a duplicate badge; existing-plan kinds remain explicitly read-only.
 Other single-plan kinds retain their existing steps. Date and time controls show the profile timezone
 once; the time control can edit an already selected date without repeating the
@@ -633,14 +635,14 @@ lives under Details; the reservation confirmation rule stays visible. No
 backend fields or calculation rules are introduced. Per-plan defaults are unchanged.
 
 The single-plan editor keeps its action footer outside the form scroll area
-and above keyboard/system insets. Exams expose Cancel/Create preview immediately;
-other single-plan kinds retain Cancel/Back and Continue/Create preview. Actions remain
-visible while entering a title or estimate; large text stacks the same actions.
+and above keyboard/system insets. Exams offer Cancel and Continue, then Back
+and Create preview. Other single-plan kinds retain their progression. Actions
+stay visible while entering a title or estimate. Large text stacks the actions.
 The compact Exam heading and Close stay above the scroll area when height allows;
 with a short keyboard-constrained viewport they scroll with the fields so the
 action footer remains reachable. All fields remain scrollable, including
 capacity details and preferences.
-The saved replan summary and separate Assignment Series editor are unchanged.
+The saved replan summary stays separate from the Assignment Series editor.
 Successful Exam proposals open a dedicated Review study plan sheet. Close,
 Back and outside dismissal preserve the staged proposal without confirming or
 discarding it. Review preview on the underlying card reopens the same proposal.
@@ -697,6 +699,12 @@ Editing or replanning any existing plan, including focused and direct deep-link
 entry, shows the persisted root kind read-only and submits it unchanged. A new
 generic Calendar-source proposal still offers the explicit kind choice.
 
+The Assignment series sheet shows one step at a time with a progress indicator.
+The first step collects the title and first deadline in profile time. The
+second shows count, final deadline and study time per assignment. The third
+shows the shared budget, calendar setting and whole-series confirmation
+warning. Study rhythm and Limits summarize the focus block and per-assignment
+limit, with one group open at a time. Back preserves the draft. Opening a step does not create a proposal or reserve time.
 The Assignment editor defaults to 12 weekly occurrences, shows the derived
 last deadline, and allows 2 through 20 occurrences for a new series. Its one
 preview and one confirmation cover the complete series. Series cards expose
@@ -748,14 +756,15 @@ remain expandable below it (no empty expander). Calendar-source retry/reload
 actions use labelled refresh icons in their card headers.
 Health (`Enough study time?`) and multi-Exam (`Redistribute study time`) tools
 are directly visible, without the former `More planning options` accordion.
-Static introductory paragraphs are removed or shortened. Empty results show
-brief guidance; the Exam picker and preview button remain visible and disabled
-when prerequisites are missing. The Health card fills the same available width
+When a normal first visit has no open plans, series or exams to assess, the
+two creation choices appear directly in place of empty results. Loading,
+read errors and existing plan work remain visible. Redistribution omits the
+picker and preview action when there are no eligible exams. The Health card fills the same available width
 as the adjacent cards. Loaded results, retry/error states, previews and
 confirmation rules are unchanged. The saved-plans group starts closed and
 opens for selected details or errors. Health read errors and
 retained-input/global retry notices remain outside the groups. Normal navigation
-without a Calendar event keeps its existing layout and all commands are unchanged.
+without a Calendar event retains the same commands.
 Every plan is an accordion and
 at most one selected or newly previewed plan is open. Collapsed rows expose only
 status, Exam/Assignment type, title, and a short progress or attention summary.
@@ -781,7 +790,7 @@ no proposal and moves no block. `Create preview with these values` deliberately
 sends the same versioned proposal used by the full editor; the active
 reservations remain in force until explicit confirmation. Leaving after
 proposal creation intentionally preserves the staged preview. `Change values`
-reveals the existing three-step editor. A stale/terminal/unavailable plan shows
+opens the relevant Exam or Assignment editor. An unavailable or stale plan shows
 an inline explanation and a route back to Planner. A stale or unavailable
 imported source or a passed deadline disables the compact submit and requires
 full review. Draft plans, plans that already have a pending revision, and values
@@ -1150,8 +1159,8 @@ managed-task ownership, and measured progress unchanged.
 New Calendar-source plans use two short input screens followed by the existing
 generated preview: event/type, then total study time. Prefilled event fields and
 source linking remain under `Edit event details`, initially open when required
-values are missing or the source needs review. `Adjust plan` reveals all existing
-placement controls and capacity checks on the study-time screen. Budget status,
-source warnings, and loaded capacity results/errors remain visible when collapsed.
-Validation, explicit proposal/confirmation, defaults, and retained draft values
-are unchanged. Existing-plan and non-Calendar editors retain their three steps.
+values are missing or the source needs review. An Exam uses the same Study settings subpage as a manual Exam. Other new
+Calendar plans use `Adjust plan` on the study-time screen. Placement controls,
+capacity results and errors remain available through these controls. Required
+source warnings, validation, explicit confirmation and retained draft values
+are unchanged. Other single-plan editors outside this flow retain three steps.

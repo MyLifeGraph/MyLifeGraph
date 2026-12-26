@@ -24,7 +24,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_theme_selection_provider.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/settings_target.dart';
 import '../../../app_updates/application/app_updates.dart';
@@ -33,61 +35,6 @@ import '../../domain/account_settings.dart';
 import '../providers/account_settings_providers.dart';
 
 part 'settings_search.dart';
-
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup(this.label, this.children, {this.color});
-  final String label;
-  final List<Widget> children;
-  final Color? color;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (label.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 12, bottom: 6),
-            child: Semantics(
-              header: true,
-              child: Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: context.visualTokens.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: ListTileTheme(
-            data: theme.listTileTheme.copyWith(
-              iconColor: color ?? context.visualTokens.brand,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-              minLeadingWidth: 22,
-              horizontalTitleGap: 12,
-              minTileHeight: 51,
-              titleTextStyle: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: context.visualTokens.textPrimary,
-              ),
-              minVerticalPadding: 8,
-            ),
-            child: Column(
-              children: [
-                for (final (index, child) in children.indexed) ...[
-                  if (index > 0)
-                    const Divider(height: 1, indent: 48, endIndent: 14),
-                  child,
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({this.detail, this.target, super.key});
@@ -297,7 +244,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ),
 
-      _SettingsGroup('', [
+      AppSettingsGroup('', [
         SettingsTarget(
           active: target == 'export',
           child: ListTile(
@@ -597,7 +544,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
 
     Widget group(String label, List<_Item> items, Color tone) =>
-        _SettingsGroup(label, items.map((e) => tile(e)).toList(), color: tone);
+        AppSettingsGroup(
+          label,
+          items.map((e) => tile(e)).toList(),
+          color: tone,
+        );
     final hits = _search(
       query,
       visible,
@@ -645,7 +596,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final menu = <Widget>[
       search,
       if (query.isEmpty) ...[
-        _SettingsGroup('', [tile(_Item.profile)]),
+        AppSettingsGroup('', [tile(_Item.profile)]),
         group('Planning & focus', planning, tokens.brand),
         group('Reminders', reminders, tokens.dataViolet),
         group('Connections', connections, tokens.success),
@@ -659,7 +610,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           child: Center(child: Text('No results. Try “calendar” or “theme”.')),
         )
       else ...[
-        _SettingsGroup('', [
+        AppSettingsGroup('', [
           for (final h in hits) tile(h.item, title: h.title, anchor: h.target),
         ]),
         if (!syncedAccount) const Text('Locked options need a synced account.'),
@@ -1223,64 +1174,63 @@ class _TimezoneDialogState extends State<_TimezoneDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Account timezone'),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: _selected,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'IANA timezone',
-                helperText:
-                    'Used for local dates, briefings, reviews, and budgets.',
-              ),
-              items: [
-                for (final timezone in supportedAccountTimezones)
-                  DropdownMenuItem(value: timezone, child: Text(timezone)),
-                const DropdownMenuItem(
-                  value: _customValue,
-                  child: Text('Enter another IANA timezone…'),
-                ),
-              ],
-              onChanged: (value) => setState(() => _selected = value),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'New rule-based proposals and recurring commitments use this timezone. Existing preparation reservations keep their saved instants; imported calendar files do not refresh automatically.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (_selected == _customValue) ...[
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _customController,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Custom IANA timezone',
-                  hintText: 'Africa/Johannesburg',
-                ),
-                onChanged: (_) => setState(() {}),
+    return AppEditorDialog(
+      title: 'Account timezone',
+      icon: AppIcons.publicOutlined,
+      secondary: TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: !isValidAccountTimezone(_selectedTimezone)
+            ? null
+            : () => Navigator.of(context).pop(_selectedTimezone.trim()),
+        child: const Text('Save timezone', textAlign: TextAlign.center),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            initialValue: _selected,
+            isExpanded: true,
+            itemHeight: null,
+            decoration: const InputDecoration(labelText: 'IANA timezone'),
+            items: [
+              for (final timezone in supportedAccountTimezones)
+                DropdownMenuItem(value: timezone, child: Text(timezone)),
+              const DropdownMenuItem(
+                value: _customValue,
+                child: Text('Enter another IANA timezone…'),
               ),
             ],
+            onChanged: (value) => setState(() => _selected = value),
+          ),
+          if (_selected == _customValue) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _customController,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(
+                labelText: 'Custom IANA timezone',
+                hintText: 'Africa/Johannesburg',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
           ],
-        ),
+          const SizedBox(height: AppSpacing.md),
+          const Text(
+            'Sets local dates for briefings, reviews, budgets, new rule-based proposals and recurring commitments.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Existing preparation reservations keep their saved times. Imported calendar files do not refresh automatically.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: !isValidAccountTimezone(_selectedTimezone)
-              ? null
-              : () => Navigator.of(context).pop(_selectedTimezone.trim()),
-          child: const Text('Save timezone'),
-        ),
-      ],
     );
   }
 
@@ -1307,20 +1257,41 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final confirmed = _confirmationController.text == 'DELETE';
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Delete account permanently?'),
-      content: Column(
+    final colors = Theme.of(context).colorScheme;
+    return AppEditorDialog(
+      title: 'Delete account permanently?',
+      icon: AppIcons.deleteForeverOutlined,
+      iconColor: colors.error,
+      secondary: TextButton(
+        onPressed: () => Navigator.of(context).pop(false),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: confirmed ? () => Navigator.of(context).pop(true) : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: colors.error,
+          foregroundColor: colors.onError,
+        ),
+        child: const Text('Delete account', textAlign: TextAlign.center),
+      ),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'This permanently deletes the synced account and owned data. This action cannot be undone. For safety, you must have signed in within the last 15 minutes.',
+            'This permanently deletes the synced account and owned data. This action cannot be undone.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'For safety, you must have signed in within the last 15 minutes.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _confirmationController,
             autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'Type DELETE to confirm',
             ),
@@ -1328,20 +1299,6 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: confirmed ? () => Navigator.of(context).pop(true) : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            foregroundColor: Theme.of(context).colorScheme.onError,
-          ),
-          child: const Text('Delete account'),
-        ),
-      ],
     );
   }
 }

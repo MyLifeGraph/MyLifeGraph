@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../../../composition/projection_refresh_providers.dart';
 import '../providers/learning_providers.dart';
 
@@ -50,6 +53,8 @@ class _PersonalLearningPageState extends ConsumerState<PersonalLearningPage> {
     if (preferences == null) {
       return AppPage(
         title: 'Personal learning',
+        maxWidth: 720,
+        compactHeader: true,
         backFallback: AppRoutes.settings,
         children: [
           AppCard(
@@ -75,104 +80,78 @@ class _PersonalLearningPageState extends ConsumerState<PersonalLearningPage> {
         !state.isClearing &&
         !state.requiresExactRetry &&
         !state.reloadRequired;
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 20;
     return AppPage(
       title: 'Personal learning',
+      maxWidth: 720,
+      compactHeader: true,
       backFallback: AppRoutes.settings,
       children: [
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        AppInfoDisclosure(
+          topic: 'How it works',
+          keyPrefix: 'learning-info',
+          useDialog: true,
+          description:
+              'You can edit ratings in Recent focus history. Analysis compares up to 90 days of Focus reflections and sleep check-ins. Only established Focus times can guide new plans. Sleep insights never change targets, capacity or plans.',
+          headerBuilder: (context, info) => Row(
             children: [
-              SwitchListTile(
-                key: const ValueKey('focus-reflection-prompt-setting'),
-                contentPadding: EdgeInsets.zero,
-                value: _reflectionPrompt,
-                onChanged: enabled
-                    ? (value) => _setDraft(() => _reflectionPrompt = value)
-                    : null,
-                title: const Text('Ask after Focus sessions'),
-                subtitle: const Text('Rate or edit anytime in Recent focus.'),
-              ),
-              const Divider(),
-              SwitchListTile(
-                key: const ValueKey('personal-pattern-analysis-setting'),
-                contentPadding: EdgeInsets.zero,
-                value: _analysis,
-                onChanged: enabled
-                    ? (value) => _setDraft(() {
-                        _analysis = value;
-                        if (!value) _learnedPlanning = false;
-                      })
-                    : null,
-                title: const Text('Analyze my study patterns'),
-                subtitle: const Text('Uses saved study activity.'),
-              ),
-              const AppInfoSectionDisclosure(
-                heading: 'How it works',
-                description:
-                    'It compares up to 90 days of Focus reflections and valid sleep captures using fixed calculations you can inspect. Only mature timing evidence can guide new planning previews.',
-                compactHeading: true,
-                keyPrefix: 'learning-info',
-              ),
-              const Divider(),
-              SwitchListTile(
-                key: const ValueKey('learned-focus-planning-setting'),
-                contentPadding: EdgeInsets.zero,
-                value: _learnedPlanning,
-                onChanged: enabled && _analysis && pilotEnabled
-                    ? (value) => _setDraft(() => _learnedPlanning = value)
-                    : null,
-                title: const Text('Use learned Focus times'),
-                subtitle: Text(
-                  !pilotEnabled
-                      ? 'Unavailable in this build.'
-                      : !_analysis
-                      ? 'Enable pattern analysis first.'
-                      : 'Optional preference for new plans only. Existing plans never move.',
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Study patterns',
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Sleep insights never change targets, capacity or plans.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              info,
             ],
           ),
         ),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Focus reflection history',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              const Text(
-                'Clearing removes ratings and obstacles, but keeps finished Focus sessions.',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              OutlinedButton.icon(
-                key: const ValueKey('clear-focus-reflection-history'),
-                onPressed: enabled ? _confirmClear : null,
-                icon: state.isClearing
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(AppIcons.deleteSweepOutlined),
-                label: const Text('Clear Focus reflection history'),
-              ),
-              if (state.lastClearedCount != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  '${state.lastClearedCount} reflections cleared.',
-                  key: const ValueKey('focus-reflections-cleared-result'),
-                ),
-              ],
-            ],
+        AppSettingsGroup('', [
+          SwitchListTile(
+            key: const ValueKey('focus-reflection-prompt-setting'),
+            secondary: compact
+                ? null
+                : const AppMenuIcon(AppIcons.chatCentered),
+            value: _reflectionPrompt,
+            onChanged: enabled
+                ? (value) => _setDraft(() => _reflectionPrompt = value)
+                : null,
+            title: const Text('Ask after Focus sessions'),
           ),
-        ),
+          SwitchListTile(
+            key: const ValueKey('personal-pattern-analysis-setting'),
+            secondary: compact
+                ? null
+                : const AppMenuIcon(AppIcons.tuneOutlined),
+            value: _analysis,
+            onChanged: enabled
+                ? (value) => _setDraft(() {
+                    _analysis = value;
+                    if (!value) _learnedPlanning = false;
+                  })
+                : null,
+            title: const Text('Analyze my study patterns'),
+            subtitle: const Text('Uses saved study activity.'),
+          ),
+          SwitchListTile(
+            key: const ValueKey('learned-focus-planning-setting'),
+            secondary: compact
+                ? null
+                : const AppMenuIcon(AppIcons.timerOutlined),
+            value: _learnedPlanning,
+            onChanged: enabled && _analysis && pilotEnabled
+                ? (value) => _setDraft(() => _learnedPlanning = value)
+                : null,
+            title: const Text('Use learned Focus times'),
+            subtitle: Text(
+              !pilotEnabled
+                  ? 'Unavailable in this build.'
+                  : !_analysis
+                  ? 'Enable pattern analysis first.'
+                  : 'Preference for new plans only.',
+            ),
+          ),
+        ]),
         if (state.error != null)
           AppCard(
             child: Column(
@@ -205,9 +184,8 @@ class _PersonalLearningPageState extends ConsumerState<PersonalLearningPage> {
               ],
             ),
           ),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
+        AppEditorActions(
+          primary: FilledButton.icon(
             key: const ValueKey('personal-learning-save'),
             onPressed: enabled && _dirty ? _save : null,
             icon: state.isSaving
@@ -216,9 +194,30 @@ class _PersonalLearningPageState extends ConsumerState<PersonalLearningPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(AppIcons.saveOutlined),
-            label: const Text('Save Personal learning'),
+            label: const Text('Save'),
+          ),
+          secondary: TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            key: const ValueKey('clear-focus-reflection-history'),
+            onPressed: enabled ? _confirmClear : null,
+            icon: state.isClearing
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(AppIcons.deleteSweepOutlined),
+            label: const Text('Clear Focus reflections'),
           ),
         ),
+        if (state.lastClearedCount != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '${state.lastClearedCount} reflections cleared.',
+            key: const ValueKey('focus-reflections-cleared-result'),
+          ),
+        ],
       ],
     );
   }
@@ -248,22 +247,14 @@ class _PersonalLearningPageState extends ConsumerState<PersonalLearningPage> {
   Future<void> _confirmClear() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear Focus reflection history?'),
-        content: const Text(
-          'This permanently deletes all Focus ratings and obstacles. Finished sessions remain. This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-clear-focus-reflections'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Clear reflections'),
-          ),
-        ],
+      builder: (context) => AppConfirmationDialog(
+        title: 'Clear Focus reflection history?',
+        icon: AppIcons.deleteSweepOutlined,
+        message:
+            'This permanently deletes all ratings and obstacles but keeps finished Focus sessions. This cannot be undone.',
+        confirmLabel: 'Clear reflections',
+        destructive: true,
+        confirmKey: const ValueKey('confirm-clear-focus-reflections'),
       ),
     );
     if (confirmed != true || !mounted) return;

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/widgets/app_backdrop.dart';
+import 'package:my_life_graph/features/focus_protection/application/blocking_gateway.dart';
+import 'package:my_life_graph/features/focus_protection/domain/focus_protection.dart';
 import 'package:my_life_graph/features/focus_protection/application/phone_lock_gateway.dart';
 import 'package:my_life_graph/features/focus_protection/application/focus_protection_gateway.dart';
 import 'package:my_life_graph/features/focus_protection/presentation/pages/focus_protection_settings_page.dart';
@@ -69,6 +71,65 @@ class Device extends PhoneLockGateway {
   Future<void> phone() async {}
 }
 
+class _PhoneAccess extends UnsupportedFocusProtectionGateway {
+  FocusProtectionConfiguration configuration =
+      FocusProtectionConfiguration.disabled().copyWith(
+        enabled: true,
+        blockSelectedApps: true,
+        selectedPackages: {'original.selection'},
+        consentVersions: {
+          focusProtectionAccessibilityConsent: focusProtectionConsentVersion,
+        },
+      );
+  int saves = 0;
+  bool reject = false;
+  bool unknown = false;
+  bool locked = false;
+  bool failSave = false;
+
+  @override
+  Future<FocusProtectionStatus> readStatus() async => FocusProtectionStatus(
+    platformSupported: true,
+    accessibilityEnabled: true,
+    notificationPolicyGranted: false,
+    configurationKnown: !unknown,
+    configuration: configuration,
+    lease: locked
+        ? FocusProtectionLease(
+            state: FocusProtectionLeaseState.active,
+            sessionId: 'live',
+            startedAt: DateTime.now(),
+            endsAt: null,
+          )
+        : null,
+  );
+
+  @override
+  Future<FocusProtectionStatus> saveConfiguration(
+    FocusProtectionConfiguration value,
+  ) async {
+    saves++;
+    if (failSave) throw StateError('unavailable');
+    if (!reject) configuration = value;
+    return readStatus();
+  }
+}
+
+class _PhoneCatalog extends BlockingGateway {
+  int loads = 0;
+  @override
+  Future<List<Map>> catalog() async {
+    loads++;
+    return [
+      {'packageName': 'org.calc', 'label': 'Calculator'},
+      {'packageName': 'org.clock', 'label': 'Clock'},
+      {'packageName': 'org.maps', 'label': 'Maps'},
+      for (var index = 1; index < 30; index++)
+        {'packageName': 'org.app$index', 'label': 'Study app $index'},
+    ];
+  }
+}
+
 Future<void> open(
   WidgetTester t,
   Device device, {
@@ -76,6 +137,8 @@ Future<void> open(
   double width = 390,
   double scale = 1,
   ThemeData? theme,
+  FocusProtectionGateway? protection,
+  BlockingGateway? catalog,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = Size(width, 844);
@@ -85,8 +148,9 @@ Future<void> open(
     ProviderScope(
       overrides: [
         phoneLockGatewayProvider.overrideWithValue(device),
+        if (catalog != null) blockingGatewayProvider.overrideWithValue(catalog),
         focusProtectionGatewayProvider.overrideWithValue(
-          UnsupportedFocusProtectionGateway(),
+          protection ?? UnsupportedFocusProtectionGateway(),
         ),
       ],
       child: MaterialApp(
@@ -114,16 +178,172 @@ Future<void> tap(WidgetTester t, String value) async {
 }
 
 void main() {
-  testWidgets('open-end Focus retains an independently configurable Phone Lock timer', (t) async {
+  testWidgets('Allowed apps offers local disclosure before any list read', (
+    t,
+  ) async {
     final device = Device();
-    await open(t, device, launch: PhoneLockLaunch(focusMinutes: null, options: PhoneLockOptions(minutes: 50)));
-    expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '50 min')).selected, isTrue);
-    await tap(t, '60 min');
-    await tap(t, 'Use with Focus');
-    expect(find.text('Ready to lock?'), findsOneWidget);
+    final protection = _PhoneAccess();
+    final catalog = _PhoneCatalog();
+    await open(t, device, protection: protection, catalog: catalog);
+    await tap(t, 'Allowed apps');
+    expect(find.text('Allow installed-app lookup?'), findsOneWidget);
+    expect(protection.saves, 0);
+    expect(catalog.loads, 0);
+    await tap(t, 'Not now');
+    expect(protection.saves, 0);
+    expect(catalog.loads, 0);
     expect(device.writes, 0);
-    expect(find.textContaining('Focus session timer'), findsNothing);
+    expect(find.text('Review lock'), findsOneWidget);
   });
+
+  for (final scenario in ['changed', 'unknown', 'declined', 'failed']) {
+    testWidgets('no app lookup when permission is $scenario', (t) async {
+      final device = Device();
+      final protection = _PhoneAccess();
+      final catalog = _PhoneCatalog();
+      await open(t, device, protection: protection, catalog: catalog);
+      await tap(t, 'Allowed apps');
+      protection.locked = scenario == 'changed';
+      protection.unknown = scenario == 'unknown';
+      protection.reject = scenario == 'declined';
+      protection.failSave = scenario == 'failed';
+      await tap(t, 'Agree and show apps');
+      expect(catalog.loads, 0);
+      expect(protection.saves, protection.locked || protection.unknown ? 0 : 1);
+      expect(find.byKey(const ValueKey('phone-lock-app-list')), findsNothing);
+      expect(device.writes, 0);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'allow-list reuses selection order, preserves consent and only saves a draft',
+    (t) async {
+      final device = Device();
+      final protection = _PhoneAccess();
+      final catalog = _PhoneCatalog();
+      await open(t, device, protection: protection, catalog: catalog);
+      await tap(t, 'Allowed apps');
+      protection.configuration = protection.configuration.copyWith(
+        selectedPackages: {'latest.selection'},
+      );
+      await tap(t, 'Agree and show apps');
+      expect(protection.saves, 1);
+      expect(protection.configuration.selectedPackages, {'latest.selection'});
+      expect(
+        protection.configuration.hasConsent(
+          focusProtectionAccessibilityConsent,
+        ),
+        isTrue,
+      );
+      expect(
+        protection.configuration.hasConsent(focusProtectionAppCatalogConsent),
+        isTrue,
+      );
+      expect(catalog.loads, 1);
+      expect(find.textContaining('emergency calls'), findsOneWidget);
+      final maps = find.text('Maps');
+      final calc = find.text('Calculator');
+      expect(t.getTopLeft(maps).dy, greaterThan(t.getTopLeft(calc).dy));
+      // ensureVisible would scroll an already visible row to the top,
+      // intentionally activating the list's reading-position anchor.
+      await t.tap(maps.hitTestable());
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(maps).dy, lessThan(t.getTopLeft(calc).dy));
+      await t.tap(maps.hitTestable());
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(maps).dy, greaterThan(t.getTopLeft(calc).dy));
+
+      final list = find.byKey(const ValueKey('phone-lock-app-list'));
+      final anchor = find.text('Study app 10');
+      await t.dragUntilVisible(anchor, list, const Offset(0, -180));
+      await t.ensureVisible(anchor);
+      await t.pumpAndSettle();
+      final before = t.getTopLeft(anchor).dy;
+      await t.tap(find.text('Study app 11').hitTestable());
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(anchor).dy, closeTo(before, 1));
+      expect(find.text('Study app 11').hitTestable(), findsNothing);
+      await t.enterText(find.byType(TextField), 'CLO');
+      await t.pumpAndSettle();
+      expect(calc, findsNothing);
+      await tap(t, 'Clock');
+      await tap(t, 'Cancel');
+      expect(find.text('Phone and alarms'), findsOneWidget);
+      await tap(t, 'Allowed apps');
+      expect(protection.saves, 1);
+      expect(catalog.loads, 2);
+      await tap(t, 'Maps');
+      await tap(t, 'Save');
+      expect(find.text('Phone, alarms and 1 other app'), findsOneWidget);
+      expect(device.writes, 0);
+      await tap(t, 'Review lock');
+      await tap(t, 'Start phone lock');
+      expect(device.writes, 1);
+      expect(device.saved!.allowedApps, {'org.maps'});
+      expect(find.text('Phone / Emergency'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'small phone with large text keeps both review actions accessible',
+    (t) async {
+      final device = Device();
+      final protection = _PhoneAccess();
+      final catalog = _PhoneCatalog();
+      await open(
+        t,
+        device,
+        protection: protection,
+        catalog: catalog,
+        width: 320,
+        scale: 2,
+      );
+      await t.scrollUntilVisible(
+        find.text('Allowed apps'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tap(t, 'Allowed apps');
+      await tap(t, 'Agree and show apps');
+      await tap(t, 'Maps');
+      await tap(t, 'Save');
+      await tap(t, 'Review lock');
+      await t.ensureVisible(find.text('Start phone lock'));
+      await t.pumpAndSettle();
+      expect(find.text('Start phone lock').hitTestable(), findsOneWidget);
+      await tap(t, 'Cancel');
+      expect(device.writes, 0);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'open-end Focus retains an independently configurable Phone Lock timer',
+    (t) async {
+      final device = Device();
+      await open(
+        t,
+        device,
+        launch: PhoneLockLaunch(
+          focusMinutes: null,
+          options: PhoneLockOptions(minutes: 50),
+        ),
+      );
+      expect(
+        t
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '50 min'))
+            .selected,
+        isTrue,
+      );
+      await tap(t, '60 min');
+      await tap(t, 'Use with Focus');
+      expect(find.text('Ready to lock?'), findsOneWidget);
+      expect(device.writes, 0);
+      expect(find.textContaining('Focus session timer'), findsNothing);
+    },
+  );
 
   for (final linked in [false, true]) {
     testWidgets(

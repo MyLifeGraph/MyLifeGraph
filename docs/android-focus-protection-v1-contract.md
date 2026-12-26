@@ -35,6 +35,14 @@ older hosts keep the generic setup hint. Only native `ready` authorizes review,
 and native start rechecks every existing safety gate. Missing NFC/chip proof still
 cannot start a lock. Neither configuration nor permissions are enabled silently.
 
+Allowed apps uses the shared device-local app picker. It checks the current
+installed-app disclosure before catalog access. If that disclosure is missing,
+the user can decline or explicitly agree. Re-read protection settings before
+merging only the disclosure version and require a confirmed configuration.
+An unavailable status or active Focus lease blocks the consent change.
+Choosing apps updates the Phone lock draft only. It never grants Android
+permissions, starts a lock or changes existing blocking plans.
+
 Plans has a separate Phone lock entry below Block now. Focus setup has an optional,
 initially off entry immediately before Start. Both open the same theme-owned 92%
 sheet; ordinary scrolling never dismisses it. Focus setup returns a reviewed draft
@@ -216,7 +224,9 @@ their installed apps are selected; tapping remains additive and never removes
 manual choices. Section changes and search preserve the draft; only Save persists it.
 The editor measures only newly added preset members when preserving the
 viewport. Repeating an already complete preset keeps the selection and scroll
-offset unchanged. Android's limits apply independently to apps and websites
+offset unchanged. The reading anchor includes a partially visible first row
+when selected items move to the top or back into the list.
+Android's limits apply independently to apps and websites
 (500 each) and to the normalized host (253 characters). Validation leaves the
 draft editable. When usage access has been revoked, a retained budget can
 only cover previously saved targets. New ones require access or removing
@@ -285,8 +295,19 @@ reconcile persisted truth. API 26+ also sets a notification timeout. On API 24â€
 hard process death/Doze can delay cleanup until an allowed alarm/service/app path.
 Clock changes rebuild the countdown; no fixed timezone offset is used.
 Plan names are private on the lockscreen, with generic public copy.
-No FCM, Supabase row, Focus lifecycle, DND policy or analysis input changes.
-Own DND and OEM/system notification settings can hide this optional display.
+The device-only `showBlockingTimersInDnd` preference defaults to true when
+absent. An older client omitting it on save preserves the current value.
+It applies only to the silent `mylifegraph-blocking-timers-v1` channel used by
+timed plans and the foreground budget. With protection and app blocking enabled,
+Android 8+ can grant a priority-mode exception with Notification Policy access
+on an unmodified silent channel. The app does not replace a channel, raise its
+importance, change global DND, or change the Focus rule. Settings reads the
+effective channel back and links to the channel if Android requires action.
+Android 7, restrictive modes, OEM settings and Focus silencing on Android 15+
+can limit visibility. Off suppresses the timer in active or unknown filters,
+even if the channel has a manual exception. Reconciliation restores eligible
+timers after DND using the original deadline or usage, preserving per-visit
+dismissal. No FCM, Supabase row, Focus timer, analysis or enforcement change.
 
 ### Usage budgets and charts
 
@@ -445,6 +466,9 @@ foreground Discipline screen are rechecked at commit. Two matching physical
 contacts are required. Registration alone never supplies unlock proof or changes
 wait, charger, Wi-Fi, plans or active Focus. Existing chips remain valid; at the
 eight-chip limit the user must explicitly select one lost chip to replace atomically.
+The replacement picker wraps long names so the distinguishing part remains
+readable. A blank chip name cannot start a scan. Opening the name dialog
+retains the editor's admission guard without showing a background save spinner.
 Duplicate scans never remove the selected chip. Other settings remain protected.
 Blank/written tag contents are neither read nor overwritten.
 One reader session accepts each physical contact once; enrollment requires
@@ -812,6 +836,10 @@ zero-effect implementation. Methods are `readStatus`, `listLaunchableApps`,
 `saveConfiguration`, `openAccessibilitySettings`,
 `openNotificationPolicySettings`, `activateLease`, `deactivateLease`, and
 `emergencyRelease`.
+
+Local status also returns `blockingTimerChannel` (allowed, off, needs an exception,
+restricted or unknown). The optional `openBlockingTimerSettings` method opens
+the existing channel settings, falling back to this appâ€™s Android details.
 
 Typed values are `InstalledLaunchableApp`,
 `FocusProtectionConfiguration`, `FocusProtectionLease`, and

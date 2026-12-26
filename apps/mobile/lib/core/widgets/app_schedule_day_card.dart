@@ -114,6 +114,36 @@ class AppScheduleDayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (timelineStyle && showDate && items.isEmpty) {
+      final date = DateFormat('EEEE, MMM d').format(localDate);
+      final theme = Theme.of(context);
+      return Semantics(
+        label: '$date. $emptyLabel',
+        excludeSemantics: true,
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              children: [
+                Text(date, style: theme.textTheme.bodyMedium),
+                Text(
+                  'No events',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

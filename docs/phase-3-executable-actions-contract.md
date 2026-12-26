@@ -281,7 +281,11 @@ priority, followed by the saved Study duration, the latest terminal session,
 and the 25-minute fallback. Saved active preparation items appear as a
 passive reminder list with a single `Ready & start` confirmation. There are no
 per-item choices, persisted acknowledgements or inputs to correlations.
-A manual session may override its duration once.
+A manual session may override its duration once. The custom duration dialog
+keeps invalid input editable with inline feedback. Applying a duration changes
+only the draft. The active view identifies countdown versus elapsed time and
+keeps the session actions separate from recovery. History shows the date and
+time in the profile zone. Actions can move below the row on a narrow device.
 
 Scheduled Focus uses the additive `focus-start-v2` backend path. A session may
 retain one immutable `focus_session_schedule_sources` row pointing to its

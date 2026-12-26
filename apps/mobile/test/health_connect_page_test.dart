@@ -87,8 +87,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Share heart data?'), findsOneWidget);
       expect(gateway.vitalsRequests, 0);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      expect(find.text('Agree').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
+      expect(find.text('Share heart data?'), findsNothing);
       expect(gateway.commands, isEmpty);
       expect(tester.takeException(), isNull);
     });

@@ -60,6 +60,7 @@ class FocusProtectionConfiguration {
     required this.enabled,
     required this.blockSelectedApps,
     required this.silenceNotifications,
+    this.showBlockingTimersInDnd = true,
     Iterable<String> selectedPackages = const [],
     Map<String, int> consentVersions = const {},
     this.blockingMode = AppBlockingMode.focus,
@@ -92,6 +93,7 @@ class FocusProtectionConfiguration {
     if (map['enabled'] is! bool ||
         map['blockSelectedApps'] is! bool ||
         map['silenceNotifications'] is! bool ||
+        (map.containsKey('showBlockingTimersInDnd') && map['showBlockingTimersInDnd'] is! bool) ||
         rawPackages is! List ||
         rawConsents is! Map) {
       throw const FormatException('Invalid focus protection configuration.');
@@ -116,6 +118,7 @@ class FocusProtectionConfiguration {
       enabled: map['enabled'] as bool,
       blockSelectedApps: map['blockSelectedApps'] as bool,
       silenceNotifications: map['silenceNotifications'] as bool,
+      showBlockingTimersInDnd: map['showBlockingTimersInDnd'] as bool? ?? true,
       selectedPackages: packages,
       consentVersions: consents,
       blockingMode: AppBlockingMode.values.byName(
@@ -139,6 +142,7 @@ class FocusProtectionConfiguration {
   final bool enabled;
   final bool blockSelectedApps;
   final bool silenceNotifications;
+  final bool showBlockingTimersInDnd;
   final Set<String> selectedPackages;
   final Map<String, int> consentVersions;
   final AppBlockingMode blockingMode;
@@ -158,6 +162,7 @@ class FocusProtectionConfiguration {
     bool? enabled,
     bool? blockSelectedApps,
     bool? silenceNotifications,
+    bool? showBlockingTimersInDnd,
     Iterable<String>? selectedPackages,
     Map<String, int>? consentVersions,
     AppBlockingMode? blockingMode,
@@ -170,6 +175,7 @@ class FocusProtectionConfiguration {
       enabled: enabled ?? this.enabled,
       blockSelectedApps: blockSelectedApps ?? this.blockSelectedApps,
       silenceNotifications: silenceNotifications ?? this.silenceNotifications,
+      showBlockingTimersInDnd: showBlockingTimersInDnd ?? this.showBlockingTimersInDnd,
       selectedPackages: selectedPackages ?? this.selectedPackages,
       consentVersions: consentVersions ?? this.consentVersions,
       blockingMode: blockingMode ?? this.blockingMode,
@@ -184,6 +190,7 @@ class FocusProtectionConfiguration {
     'enabled': enabled,
     'blockSelectedApps': blockSelectedApps,
     'silenceNotifications': silenceNotifications,
+    'showBlockingTimersInDnd': showBlockingTimersInDnd,
     'selectedPackages': selectedPackages.toList()..sort(),
     'consentVersions': consentVersions,
     'blockingMode': blockingMode.name,
@@ -269,12 +276,27 @@ enum FocusProtectionWarning {
   }
 }
 
+enum BlockingTimerChannel {
+  allowed, appOff, channelOff, needsException, focusRestricted, system, unknown;
+
+  static BlockingTimerChannel fromCode(Object? code) => switch (code) {
+    'allowed' => allowed,
+    'app_off' => appOff,
+    'channel_off' => channelOff,
+    'needs_exception' => needsException,
+    'focus_restricted' => focusRestricted,
+    'system' => system,
+    _ => unknown,
+  };
+}
+
 @immutable
 class FocusProtectionStatus {
   FocusProtectionStatus({
     required this.platformSupported,
     required this.accessibilityEnabled,
     required this.notificationPolicyGranted,
+    this.blockingTimerChannel = BlockingTimerChannel.unknown,
     required this.configuration,
     required this.lease,
     this.configurationKnown = true,
@@ -305,6 +327,7 @@ class FocusProtectionStatus {
       platformSupported: map['platformSupported'] as bool,
       accessibilityEnabled: map['accessibilityEnabled'] as bool,
       notificationPolicyGranted: map['notificationPolicyGranted'] as bool,
+      blockingTimerChannel: BlockingTimerChannel.fromCode(map['blockingTimerChannel']),
       configuration: FocusProtectionConfiguration.fromMap(rawConfiguration),
       lease: rawLease is Map ? FocusProtectionLease.fromMap(rawLease) : null,
       activeMechanisms: rawMechanisms.whereType<String>(),
@@ -329,6 +352,7 @@ class FocusProtectionStatus {
   final bool platformSupported;
   final bool accessibilityEnabled;
   final bool notificationPolicyGranted;
+  final BlockingTimerChannel blockingTimerChannel;
   final FocusProtectionConfiguration configuration;
   final FocusProtectionLease? lease;
   final bool configurationKnown;

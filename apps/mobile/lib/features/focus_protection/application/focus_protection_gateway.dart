@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/focus_protection.dart';
 import 'focus_protection_host.dart';
 
+abstract interface class BlockingTimerSettingsGateway {
+  Future<void> openBlockingTimerSettings();
+}
+
 abstract interface class OpenEndFocusProtectionGateway {
   Future<FocusProtectionStatus> activateOpenEndLease({required String sessionId, required DateTime startedAt});
 }
@@ -25,7 +29,7 @@ abstract interface class FocusProtectionGateway {
   Future<FocusProtectionStatus> emergencyRelease(String sessionId);
 }
 
-class MethodChannelFocusProtectionGateway implements FocusProtectionGateway, OpenEndFocusProtectionGateway {
+class MethodChannelFocusProtectionGateway implements FocusProtectionGateway, OpenEndFocusProtectionGateway, BlockingTimerSettingsGateway {
   const MethodChannelFocusProtectionGateway({
     MethodChannel channel = const MethodChannel(
       'com.mylifegraph.app/focus_protection',
@@ -64,6 +68,10 @@ class MethodChannelFocusProtectionGateway implements FocusProtectionGateway, Ope
   @override
   Future<void> openAccessibilitySettings() =>
       _channel.invokeMethod<void>('openAccessibilitySettings');
+
+  @override
+  Future<void> openBlockingTimerSettings() =>
+      _channel.invokeMethod<void>('openBlockingTimerSettings');
 
   @override
   Future<void> openNotificationPolicySettings() =>

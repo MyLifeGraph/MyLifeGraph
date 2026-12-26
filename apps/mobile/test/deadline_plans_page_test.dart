@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:my_life_graph/core/widgets/app_editor.dart';
 import 'package:my_life_graph/core/capabilities/app_surface_capabilities.dart';
 import 'package:my_life_graph/core/errors/app_exception.dart';
 import 'package:my_life_graph/core/network/api_failure.dart';
@@ -84,7 +85,7 @@ void main() {
     );
     tester.view.viewInsets = FakeViewPadding(bottom: keyboardHeight);
     await tester.pumpAndSettle();
-    final preview = find.widgetWithText(FilledButton, 'Create preview');
+    final preview = find.widgetWithText(FilledButton, 'Continue');
     final cancel = find.widgetWithText(TextButton, 'Cancel');
     final keyboardTop = size.height - keyboardHeight;
     expect(tester.getRect(preview).bottom, lessThanOrEqualTo(keyboardTop));
@@ -97,13 +98,19 @@ void main() {
     }
     await tester.tap(preview);
     await tester.pumpAndSettle();
+    final create = find.widgetWithText(FilledButton, 'Create preview');
+    final back = find.widgetWithText(TextButton, 'Back');
+    expect(find.byKey(const ValueKey('deadline-plan-title')), findsNothing);
+    expect(create.hitTestable(), findsOneWidget);
+    expect(back.hitTestable(), findsOneWidget);
+    await _tap(tester, create);
     expect(find.text('Enter 30 minutes to 500 hours of total preparation.'), findsOneWidget);
     expect(repository.proposalDrafts, isEmpty);
-    expect(find.text('Continue'), findsNothing);
-    expect(find.widgetWithText(TextButton, 'Back'), findsNothing);
+    expect(create.hitTestable(), findsOneWidget);
+    expect(tester.getRect(create).bottom, lessThanOrEqualTo(keyboardTop));
+    await _tap(tester, back);
     expect(preview.hitTestable(), findsOneWidget);
     expect(cancel.hitTestable(), findsOneWidget);
-    expect(tester.getRect(preview).bottom, lessThanOrEqualTo(keyboardTop));
     expect(tester.widget<TextField>(find.byKey(const ValueKey('deadline-plan-title'))).controller!.text,
         'QA-Device-20261004-Exam');
     await tester.tap(cancel);
@@ -167,9 +174,11 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      await _tap(tester, find.text('Continue'));
       await _tap(tester, find.byKey(const ValueKey('deadline-estimate-20h')));
       expect(tester.takeException(), isNull);
       await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+      await _tap(tester, find.text('Study rhythm'));
       await _tap(tester, find.byKey(const ValueKey('preparation-session-custom')));
       await tester.enterText(find.byKey(const ValueKey('preparation-session-minutes')), '60');
       await tester.pumpAndSettle();
@@ -179,9 +188,11 @@ void main() {
         await _tap(tester, title);
         await _tap(tester, title);
       }
+      await _tap(tester, find.text('Study rhythm'));
       expect(tester.state<FormFieldState<String>>(
         find.byKey(const ValueKey('preparation-session-minutes')),
       ).value, '60');
+      await _tap(tester, find.text('Study rhythm'));
       await _tap(tester, find.byKey(const ValueKey('deadline-planning-details')));
       expect(find.textContaining('Daily budget is shared'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -205,17 +216,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Exam settings scrolling keeps heading and Close pinned on phone', (tester) async {
+  testWidgets('Exam settings scrolling keeps heading and Close pinned on short phone', (tester) async {
     final repository = _FakeDeadlinePlanRepository();
-    await _pumpPage(tester, repository: repository, size: const Size(390, 844),
+    await _pumpPage(tester, repository: repository, size: const Size(390, 550),
       page: DeadlinePlansPage(initialKind: DeadlinePlanKind.exam,
         initialTitle: 'Algorithms exam', initialDeadlineAt: DateTime(2026, 7, 30, 10), currentTime: now));
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
+    final limits = find.byKey(const ValueKey('exam-settings-Limits'));
+    final cap = find.byKey(const ValueKey('deadline-daily-cap'));
+    final limitsHeader = find.descendant(of: limits, matching: find.byType(ListTile)).first;
+    // Keep room for the label that floats above the field's outline.
+    expect(tester.getTopLeft(cap).dy - tester.getBottomLeft(limitsHeader).dy,
+        greaterThanOrEqualTo(8));
     final heading = find.byKey(const ValueKey('deadline-editor-heading'));
     final close = find.byKey(const ValueKey('deadline-editor-close'));
     final headingTop = tester.getTopLeft(heading);
     final body = find.ancestor(
-      of: find.byKey(const ValueKey('deadline-study-settings')),
+      of: find.byKey(const ValueKey('exam-settings-Limits')),
       matching: find.byType(SingleChildScrollView)).first;
     await tester.drag(body, const Offset(0, -450));
     await tester.pumpAndSettle();
@@ -247,13 +266,16 @@ void main() {
             currentTime: DateTime(2026, 7, 18, 9),
           ),
         );
+        await _tap(tester, find.text('Continue'));
         await _tap(tester, find.byKey(const ValueKey('deadline-estimate-2h')));
         await captureCatalog(tester, 'exam-basics-${wide ? 'desktop' : 'mobile'}');
         await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
         await captureCatalog(tester, 'exam-settings-${wide ? 'desktop' : 'mobile'}');
+        await _tap(tester, find.text('Study rhythm'));
         await _tap(tester, find.byKey(const ValueKey('preparation-session-custom')));
         await tester.enterText(find.byKey(const ValueKey('preparation-session-minutes')), '40');
         FocusManager.instance.primaryFocus?.unfocus();
+        await _tap(tester, find.text('Limits'));
         await tester.ensureVisible(find.byKey(const ValueKey('deadline-daily-cap')));
         await tester.pumpAndSettle();
         await captureCatalog(tester, 'exam-settings-custom-${wide ? 'desktop' : 'mobile'}');
@@ -271,6 +293,7 @@ void main() {
       await _pumpPage(tester, repository: repository,
         page: DeadlinePlansPage(initialKind: DeadlinePlanKind.exam,
           initialTitle: 'Algorithms exam', initialDeadlineAt: DateTime(2026, 7, 30, 10), currentTime: now));
+      await _tap(tester, find.text('Continue'));
       await _tap(tester, find.byKey(const ValueKey('deadline-estimate-2h')));
       await _tap(tester, find.text('Create preview'));
       expect(find.byKey(const ValueKey('deadline-review-sheet')), findsOneWidget);
@@ -303,11 +326,14 @@ void main() {
     expect(find.byKey(const ValueKey('deadline-review-sheet')), findsNothing);
     expect(find.byKey(const ValueKey('deadline-editor-footer')), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('deadline-plan-title'))).controller!.text, 'Algorithms exam');
+    await _tap(tester, find.text('Continue'));
     expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('deadline-estimate-2h'))).selected, isTrue);
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Study rhythm'));
     expect(tester.widget<TextFormField>(find.byKey(const ValueKey('preparation-session-minutes'))).initialValue, '40');
+    await _tap(tester, find.text('Limits'));
     expect(tester.widget<TextField>(find.byKey(const ValueKey('deadline-daily-cap'))).controller!.text, '120');
-    await _tap(tester, find.text('Cancel'));
+    await _tap(tester, find.byKey(const ValueKey('deadline-editor-close')));
     expect(repository.proposalDrafts, isEmpty);
     expect(repository.confirmCalls, 0);
     expect(repository.cancelCalls, 0);
@@ -323,11 +349,11 @@ void main() {
     expect(find.byKey(const ValueKey('deadline-review-sheet')), findsNothing);
     expect(find.text('Discard preparation preview?'), findsOneWidget);
     expect(repository.cancelCalls, 0);
-    await _tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Keep plan')));
+    await _tap(tester, find.descendant(of: find.byType(AppConfirmationDialog), matching: find.text('Keep plan')));
     expect(repository.cancelCalls, 0);
     await _tap(tester, find.byKey(const ValueKey('deadline-open-review-$deadlinePlanId')));
     await _tap(tester, _inExamReview(find.text('Discard preview')));
-    await _tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Discard preview')));
+    await _tap(tester, find.descendant(of: find.byType(AppConfirmationDialog), matching: find.text('Discard preview')));
     expect(repository.cancelCalls, 1);
     expect(repository.cancelRevisions, [1]);
     expect(repository.confirmCalls, 0);
@@ -344,15 +370,15 @@ void main() {
     await _tap(tester, _inExamReview(find.text('Confirm reservations')));
     expect(find.byKey(const ValueKey('deadline-review-sheet')), findsNothing);
     expect(repository.confirmCalls, 0);
-    await _tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Keep as preview')));
+    await _tap(tester, find.descendant(of: find.byType(AppConfirmationDialog), matching: find.text('Keep as preview')));
     expect(repository.confirmCalls, 0);
     await _tap(tester, find.byKey(const ValueKey('deadline-open-review-$deadlinePlanId')));
     await _tap(tester, _inExamReview(find.text('Confirm reservations')));
-    await _tap(tester, find.descendant(of: find.byType(AlertDialog), matching: find.text('Confirm reservations')));
+    await _tap(tester, find.descendant(of: find.byType(AppConfirmationDialog), matching: find.text('Confirm reservations')));
     expect(repository.confirmCalls, 1);
     expect(repository.confirmRevisions, [1]);
     expect(find.byKey(const ValueKey('deadline-review-sheet')), findsNothing);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppConfirmationDialog), findsNothing);
     await tester.ensureVisible(find.text('Retry unchanged'));
     await tester.pumpAndSettle();
     expect(find.text('Retry unchanged').hitTestable(), findsOneWidget);
@@ -411,6 +437,7 @@ void main() {
     await _tapPlanAction(tester, 'Plan again');
     expect(repository.proposalDrafts, isEmpty);
     expect(repository.confirmCalls, 0);
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-5h')));
     await _tap(tester, find.text('Create preview'));
     final draft = repository.proposalDrafts.single;
@@ -508,9 +535,11 @@ void main() {
         await _tap(tester, find.byTooltip('Reload preparation plans'));
         expect(seriesRepository.reads, reads);
         expect(find.text('Retry unchanged'), findsOneWidget);
-        final create = find.widgetWithText(FilledButton, 'Plan preparation');
-        await tester.scrollUntilVisible(create, 200, scrollable: _pageScrollable());
-        expect(tester.widget<FilledButton>(create).onPressed, isNull);
+        for (final type in ['exam', 'assignment']) {
+          final create = find.byKey(ValueKey('preparation-kind-$type'));
+          await tester.scrollUntilVisible(create, 200, scrollable: _pageScrollable());
+          expect(tester.widget<ListTile>(create).onTap, isNull);
+        }
         tester.state<ScrollableState>(_pageScrollable()).position.jumpTo(0);
         await tester.pumpAndSettle();
         await _tap(tester, find.text('Retry unchanged'));
@@ -890,8 +919,14 @@ void main() {
       tester.widget<FilledButton>(confirm).onPressed,
       isNotNull,
     );
-    expect(tester.getSize(confirm).width, tester.getSize(discard).width);
-    expect(tester.getSize(confirm).width, greaterThan(200));
+    final primary = tester.getRect(confirm);
+    final secondary = tester.getRect(discard);
+    expect(primary.right, closeTo(secondary.right, 0.1));
+    expect(primary.bottom, lessThan(secondary.top));
+    for (final rect in [primary, secondary]) {
+      expect(rect.shortestSide, greaterThanOrEqualTo(44));
+    }
+    expect(tester.takeException(), isNull);
     semantics.dispose();
   });
 
@@ -957,7 +992,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Which assignment series?'), findsOneWidget);
+    expect(find.text('Add weekly assignments'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('assignment-series-locked-kind')),
       findsOneWidget,
@@ -980,8 +1015,22 @@ void main() {
       find.byKey(const ValueKey('assignment-series-count')),
     );
     expect(count.controller!.text, '12');
+    final lastDue = find.byKey(const ValueKey('assignment-series-end-summary'));
+    final countField = find.byKey(const ValueKey('assignment-series-count'));
+    final originalDate = tester.widget<Text>(lastDue).data;
+    for (final invalid in ['1', '21', '999999999999999999']) {
+      await tester.enterText(countField, invalid);
+      await tester.pump();
+      expect(lastDue, findsNothing);
+    }
+    await tester.enterText(countField, '2');
+    await tester.pump();
+    expect(tester.widget<Text>(lastDue).data, isNot(originalDate));
+    await tester.enterText(countField, '12');
+    await tester.pump();
+    expect(tester.widget<Text>(lastDue).data, originalDate);
     expect(
-      find.text('12 is the default for a typical semester.'),
+      find.text('Study time per assignment'),
       findsOneWidget,
     );
     expect(find.textContaining('prior work'), findsNothing);
@@ -992,6 +1041,8 @@ void main() {
       find.byKey(const ValueKey('assignment-series-estimate-1h')),
     );
     await _tap(tester, find.text('Continue'));
+    expect(find.byKey(const ValueKey('assignment-series-daily-cap')), findsNothing);
+    await _tap(tester, find.byKey(const ValueKey('series-limits')));
     final dailyCap = tester.widget<TextField>(
       find.byKey(const ValueKey('assignment-series-daily-cap')),
     );
@@ -1014,12 +1065,12 @@ void main() {
     expect(find.text('New exam'), findsOneWidget);
     expect(find.byKey(const ValueKey('deadline-locked-kind')), findsOneWidget);
     expect(find.byType(SegmentedButton<DeadlinePlanKind>), findsNothing);
-    expect(find.text('Continue'), findsNothing);
+    expect(find.text('Continue'), findsOneWidget);
     expect(find.text('1 / 3'), findsNothing);
     expect(find.widgetWithText(TextButton, 'Back'), findsNothing);
-    expect(find.byKey(const ValueKey('deadline-study-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
     expect(find.byKey(const ValueKey('deadline-daily-cap')), findsNothing);
-    expect(find.byKey(const ValueKey('deadline-estimate-2h')), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-estimate-2h')), findsNothing);
   });
 
   testWidgets('new Exam keeps the 120 minute daily default', (tester) async {
@@ -1035,9 +1086,11 @@ void main() {
       ),
     );
 
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-2h')));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
 
+    await _tap(tester, find.text('Limits'));
     final dailyCap = tester.widget<TextField>(
       find.byKey(const ValueKey('deadline-daily-cap')),
     );
@@ -1047,16 +1100,28 @@ void main() {
     expect(repository.proposalDrafts.single.kind, DeadlinePlanKind.exam);
   });
 
-  testWidgets('single-page Exam validates title estimate and date before proposing',
+  testWidgets('two-step Exam validates title estimate and date before proposing',
       (tester) async {
     final repository = _FakeDeadlinePlanRepository();
     await _pumpPage(tester, repository: repository,
       page: DeadlinePlansPage(initialKind: DeadlinePlanKind.exam, currentTime: now));
-    final create = find.widgetWithText(FilledButton, 'Create preview');
-    await _tap(tester, create);
+    final next = find.widgetWithText(FilledButton, 'Continue');
+    await _tap(tester, next);
     expect(find.text('Enter an exam title.'), findsOneWidget);
     expect(repository.proposalDrafts, isEmpty);
     await tester.enterText(find.byKey(const ValueKey('deadline-plan-title')), 'Algorithms exam');
+    await _tap(tester, next);
+    expect(find.text('Choose the exam date and time.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-total-hours')), findsNothing);
+    expect(find.text('Create preview'), findsNothing);
+    expect(repository.proposalDrafts, isEmpty);
+    await _tap(tester, find.widgetWithIcon(OutlinedButton, AppIcons.eventOutlined));
+    Navigator.of(tester.element(find.byType(DatePickerDialog))).pop(DateTime(2026, 7, 25));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(TimePickerDialog))).pop(const TimeOfDay(hour: 14, minute: 45));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Continue'));
+    final create = find.widgetWithText(FilledButton, 'Create preview');
     await _tap(tester, create);
     expect(find.text('Enter 30 minutes to 500 hours of total preparation.'), findsOneWidget);
     expect(repository.proposalDrafts, isEmpty);
@@ -1064,14 +1129,6 @@ void main() {
       expect(tester.widget<ChoiceChip>(find.byKey(ValueKey('deadline-estimate-${hours}h'))).selected, isFalse);
     }
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-2h')));
-    await _tap(tester, create);
-    expect(find.text('Review all required plan values.'), findsOneWidget);
-    expect(repository.proposalDrafts, isEmpty);
-    await _tap(tester, find.widgetWithIcon(OutlinedButton, AppIcons.eventOutlined));
-    Navigator.of(tester.element(find.byType(DatePickerDialog))).pop(DateTime(2026, 7, 25));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(TimePickerDialog))).pop(const TimeOfDay(hour: 14, minute: 45));
-    await tester.pumpAndSettle();
     await _tap(tester, create);
     final draft = repository.proposalDrafts.single;
     expect(draft.title, 'Algorithms exam');
@@ -1095,8 +1152,8 @@ void main() {
     );
     await _tapPlanAction(tester, 'Edit plan');
     await _tap(tester, find.text('Change values'));
-    await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
-    await _tap(tester, find.textContaining('Start · '));
+    await _tap(tester, find.text('Continue'));
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
     expect(tester.takeException(), isNull);
     expect(find.byType(DatePickerDialog), findsNothing);
     expect(find.text('The finish-by time must be in the future.'), findsOneWidget);
@@ -1117,16 +1174,19 @@ void main() {
     await _tapPlanAction(tester, 'Edit plan');
     await _tap(tester, find.text('Change values'));
     expect(find.byKey(const ValueKey('deadline-daily-cap')), findsNothing);
-    expect(find.text('Continue'), findsNothing);
+    await _tap(tester, find.text('Continue'));
     final settings = find.byKey(const ValueKey('deadline-study-settings'));
     await _tap(tester, settings);
+    await _tap(tester, find.text('Limits'));
     expect(tester.widget<TextField>(find.byKey(const ValueKey('deadline-daily-cap'))).controller!.text, '175');
     final custom = find.byKey(const ValueKey('preparation-session-minutes'));
+    await _tap(tester, find.text('Study rhythm'));
     expect(tester.widget<TextFormField>(custom).initialValue, '65');
-    expect(find.text('2 clear days'), findsWidgets);
-    await _tap(tester, settings);
+    expect(find.textContaining('2 clear days'), findsWidgets);
+    await _tap(tester, find.text('Back'));
     expect(custom, findsNothing);
     await _tap(tester, settings);
+    await _tap(tester, find.text('Study rhythm'));
     expect(tester.widget<TextFormField>(custom).initialValue, '65');
     await _tap(tester, find.text('Create preview'));
     final draft = repository.proposalDrafts.single;
@@ -1155,12 +1215,15 @@ void main() {
       page: DeadlinePlansPage(initialKind: DeadlinePlanKind.exam,
         initialTitle: 'Unsaved exam', initialDeadlineAt: DateTime(2026, 7, 25, 17),
         currentTime: now));
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-10h')));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
     await tester.enterText(find.byKey(const ValueKey('deadline-daily-cap')), '175');
+    await _tap(tester, find.text('Study rhythm'));
     await _tap(tester, find.byKey(const ValueKey('preparation-session-custom')));
     await tester.enterText(find.byKey(const ValueKey('preparation-session-minutes')), '65');
-    await _tap(tester, find.widgetWithText(TextButton, 'Cancel'));
+    await _tap(tester, find.byKey(const ValueKey('deadline-editor-close')));
     expect(find.byKey(const ValueKey('deadline-editor-footer')), findsNothing);
     expect(repository.proposalDrafts, isEmpty);
     expect(repository.confirmCalls, 0);
@@ -1242,7 +1305,7 @@ void main() {
   });
 
   for (final width in [390.0, 1100.0]) {
-  testWidgets('empty study tools retain disabled actions and equal widths at $width',
+  testWidgets('empty plans start with one choice and no unusable tools at $width',
       (tester) async {
     await _pumpPage(
       tester,
@@ -1256,30 +1319,65 @@ void main() {
       ),
       page: DeadlinePlansPage(currentTime: now),
     );
-    expect(find.text('No active exam plans.'), findsOneWidget);
-    final healthWidth = tester.getSize(
-      find.byKey(const ValueKey('preparation-exam-plan-health')),
-    ).width;
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('multi-exam-balance-cta')), 500,
-      scrollable: _pageScrollable(),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Confirm an exam plan to use this.'), findsOneWidget);
-    final picker = tester.widget<DropdownButtonFormField<String>>(
-      find.byKey(const ValueKey('multi-exam-target-picker')),
-    );
-    final preview = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('multi-exam-preview-button')),
-    );
-    expect(picker.onChanged, isNull);
-    expect(preview.onPressed, isNull);
-    expect(tester.getSize(find.byKey(const ValueKey('multi-exam-balance-cta'))).width,
-        closeTo(healthWidth, 0.01));
+    expect(find.text('What are you preparing for?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('preparation-exam-plan-health')), findsNothing);
+    expect(find.byKey(const ValueKey('multi-exam-target-picker')), findsNothing);
+    expect(find.byKey(const ValueKey('multi-exam-preview-button')), findsNothing);
+    final exam = find.byKey(const ValueKey('preparation-kind-exam'));
+    final series = find.byKey(const ValueKey('preparation-kind-assignment'));
+    expect(exam.hitTestable(), findsOneWidget);
+    expect(series.hitTestable(), findsOneWidget);
+    expect(tester.getSize(exam).width, closeTo(tester.getSize(series).width, 0.01));
+    await _tap(tester, series);
+    expect(find.byKey(const ValueKey('assignment-series-title')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   }
+
+  testWidgets('Exam system back preserves an invalid draft and reveals its field on retry', (tester) async {
+    final repository = _FakeDeadlinePlanRepository();
+    await _pumpPage(
+      tester,
+      repository: repository,
+      size: const Size(390, 844),
+      page: DeadlinePlansPage(
+        initialKind: DeadlinePlanKind.exam,
+        initialTitle: 'Algorithms exam',
+        initialDeadlineAt: DateTime(2026, 7, 25, 17),
+        currentTime: now,
+      ),
+    );
+    final estimate = find.byKey(const ValueKey('deadline-estimate-5h'));
+    final settings = find.byKey(const ValueKey('deadline-study-settings'));
+    final minutes = find.byKey(const ValueKey('preparation-session-minutes'));
+    await _tap(tester, find.text('Continue'));
+    await _tap(tester, estimate);
+    await _tap(tester, settings);
+    await _tap(tester, find.text('Study rhythm'));
+    await _tap(tester, find.byKey(const ValueKey('preparation-session-custom')));
+    await tester.enterText(minutes, '19');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(settings, findsOneWidget);
+    expect(minutes, findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Algorithms exam'), findsOneWidget);
+    expect(estimate, findsNothing);
+    await _tap(tester, find.text('Continue'));
+    expect(tester.widget<ChoiceChip>(estimate).selected, isTrue);
+    await _tap(tester, find.text('Create preview'));
+    expect(repository.proposalDrafts, isEmpty);
+    expect(tester.state<FormFieldState<String>>(minutes).value, '19');
+    await tester.enterText(minutes, '65');
+    await _tap(tester, find.text('Create preview'));
+    expect(repository.proposalDrafts.single.estimatedTotalMinutes, 300);
+    expect(repository.proposalDrafts.single.preferredSessionMinutes, 65);
+    expect(repository.confirmCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Exam presets and custom focus minutes retain exact draft values',
       (tester) async {
@@ -1295,12 +1393,14 @@ void main() {
       ),
       size: const Size(390, 844),
     );
+    await _tap(tester, find.text('Continue'));
     for (final hours in [20, 30]) {
       final preset = find.byKey(ValueKey('deadline-estimate-${hours}h'));
       await _tap(tester, preset);
       expect(tester.widget<ChoiceChip>(preset).selected, isTrue);
     }
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Study rhythm'));
     await _tap(tester, find.byKey(const ValueKey('preparation-session-custom')));
     final minutes = find.byKey(const ValueKey('preparation-session-minutes'));
     for (final invalid in ['24', '181', '']) {
@@ -1310,9 +1410,10 @@ void main() {
       expect(find.text('Enter 25–180 minutes.'), findsOneWidget);
     }
     await tester.enterText(minutes, '65');
-    await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Back'));
     expect(minutes, findsNothing);
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Study rhythm'));
     final input = find.descendant(of: minutes, matching: find.byType(EditableText));
     expect(tester.widget<EditableText>(input).controller.text, '65');
     await _tap(tester, find.text('Create preview'));
@@ -1383,8 +1484,10 @@ void main() {
       ),
     );
 
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-2h')));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
     final check = find.byKey(const ValueKey('exam-plan-health-preview'));
     await tester.ensureVisible(check);
     await tester.tap(check);
@@ -1436,13 +1539,14 @@ void main() {
       if (find.text('Change values').evaluate().isNotEmpty) {
         await _tap(tester, find.text('Change values'));
       }
+      await _tap(tester, find.text('Continue'));
       await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
       await _tap(
         tester,
         find.byKey(const ValueKey('exam-plan-health-preview')),
       );
       final preview = healthRepository.previewDrafts.single;
-      await _tap(tester, find.widgetWithText(TextButton, 'Cancel'));
+      await _tap(tester, find.byKey(const ValueKey('deadline-editor-close')));
       return preview;
     }
 
@@ -1566,6 +1670,8 @@ void main() {
     await _tap(tester, find.text('Edit all future'));
     await _tap(tester, find.text('Continue'));
     await _tap(tester, find.text('Continue'));
+    expect(find.byKey(const ValueKey('assignment-series-daily-cap')), findsNothing);
+    await _tap(tester, find.byKey(const ValueKey('series-limits')));
     var dailyCap = tester.widget<TextField>(
       find.byKey(const ValueKey('assignment-series-daily-cap')),
     );
@@ -1581,6 +1687,8 @@ void main() {
     await _tap(tester, find.text('Review series values'));
     await _tap(tester, find.text('Continue'));
     await _tap(tester, find.text('Continue'));
+    expect(find.byKey(const ValueKey('assignment-series-daily-cap')), findsNothing);
+    await _tap(tester, find.byKey(const ValueKey('series-limits')));
     dailyCap = tester.widget<TextField>(
       find.byKey(const ValueKey('assignment-series-daily-cap')),
     );
@@ -1641,14 +1749,9 @@ void main() {
       ),
     );
 
-    expect(find.text('Which assignment series?'), findsOneWidget);
+    expect(find.text('Add weekly assignments'), findsOneWidget);
     await _tap(tester, find.text('Cancel'));
-    await _tap(tester, find.text('Plan preparation'));
-
-    expect(
-      find.byKey(const ValueKey('preparation-kind-dialog')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('preparation-kind-dialog')), findsNothing);
     expect(
       find.byKey(const ValueKey('preparation-kind-exam')),
       findsOneWidget,
@@ -1668,19 +1771,18 @@ void main() {
     expect(find.byType(SegmentedButton<DeadlinePlanKind>), findsNothing);
 
     await _tap(tester, find.text('Cancel'));
-    await _tap(tester, find.text('Plan preparation'));
     await _tap(
       tester,
       find.byKey(const ValueKey('preparation-kind-assignment')),
     );
-    expect(find.text('Which assignment series?'), findsOneWidget);
+    expect(find.text('Add weekly assignments'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('assignment-series-locked-kind')),
       findsOneWidget,
     );
   });
 
-  testWidgets('single-page Exam requires an explicit estimate without prior-work choice',
+  testWidgets('two-step Exam requires an explicit estimate without prior-work choice',
       (tester) async {
     final repository = _FakeDeadlinePlanRepository();
     await _pumpPage(
@@ -1693,8 +1795,8 @@ void main() {
       ),
     );
 
-    await _tap(tester, find.text('Plan preparation'));
     await _tap(tester, find.text('Exam'));
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.text('Create preview'));
     expect(
       find.text('Enter 30 minutes to 500 hours of total preparation.'),
@@ -1708,6 +1810,7 @@ void main() {
         find.byTooltip('Show information about Study time'));
     expect(find.textContaining('cannot estimate this for you'), findsOneWidget);
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
     expect(find.text('3 / 3'), findsNothing);
     expect(find.textContaining('prior work'), findsNothing);
     expect(
@@ -1740,10 +1843,11 @@ void main() {
     );
     expect(find.textContaining('50 min reserved'), findsNothing);
 
-    await _tap(tester, find.text('Plan preparation'));
     await _tap(tester, find.text('Exam'));
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-estimate-5h')));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+await _tap(tester, find.text('Limits'));
 
     expect(
       find.text('All plans · 2h/day'),
@@ -1827,7 +1931,7 @@ void main() {
     await _tap(
       tester,
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppConfirmationDialog),
         matching: find.text('Confirm reservations'),
       ),
     );
@@ -1880,6 +1984,7 @@ void main() {
       find.textContaining('before this plan was first activated'),
       findsNothing,
     );
+    await _tap(tester, find.text('Continue'));
     expect(find.textContaining('25 min linked Focus'), findsOneWidget);
     await _tap(tester, find.text('Create preview'));
 
@@ -1915,7 +2020,8 @@ void main() {
 
     await _tap(tester, find.text('Edit plan'));
     expect(find.text('1 / 3'), findsNothing);
-    expect(find.byKey(const ValueKey('deadline-study-settings')), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
     expect(find.text('Create preview with these values'), findsNothing);
     expect(repository.proposalDrafts, isEmpty);
   });
@@ -2232,7 +2338,8 @@ void main() {
 
     await _tap(tester, find.text('Change values'));
     expect(find.text('1 / 3'), findsNothing);
-    expect(find.byKey(const ValueKey('deadline-study-settings')), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
   });
 
   testWidgets('large active plan initially renders only six block rows',
@@ -2407,7 +2514,7 @@ void main() {
     await _tap(
       tester,
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppConfirmationDialog),
         matching: find.text('Mark complete'),
       ),
     );
@@ -2439,7 +2546,7 @@ void main() {
     await _tap(
       tester,
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppConfirmationDialog),
         matching: find.text('Mark complete'),
       ),
     );
@@ -2501,7 +2608,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(SegmentedButton<DeadlinePlanKind>), findsNothing);
+    await _tap(tester, find.text('Continue'));
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
     final dailyCap = tester.widget<TextField>(
       find.byKey(const ValueKey('deadline-daily-cap')),
     );
@@ -2624,7 +2733,7 @@ void main() {
     await _tap(tester, find.text('Edit event details'));
     await _tap(tester, find.text('Exam'));
     expect(find.text('New exam'), findsOneWidget);
-    expect(find.text('Continue'), findsNothing);
+    await _tap(tester, find.text('Continue'));
     expect(find.textContaining('Try topics'), findsNothing);
     await _tap(tester, find.text('Create preview'));
     expect(repository.proposalDrafts, isEmpty);
@@ -2632,12 +2741,13 @@ void main() {
     await _tap(tester, find.text('2 h'));
     expect(find.byKey(const ValueKey('deadline-daily-cap')), findsNothing);
     await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Limits'));
     expect(find.byKey(const ValueKey('deadline-daily-cap')), findsOneWidget);
     expect(find.textContaining('Clear days have no study blocks'), findsNothing);
     await _tap(tester,
         find.byKey(const ValueKey('deadline-planning-details')));
     expect(find.textContaining('Clear days have no study blocks'), findsOneWidget);
-    await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+    await _tap(tester, find.text('Back'));
     await _tap(tester, find.text('Create preview'));
     expect(repository.proposalDrafts.single.sourceCalendarEventId, deadlineCalendarEventId);
     expect(repository.proposalDrafts.single.estimatedTotalMinutes, 120);
@@ -2765,7 +2875,7 @@ void main() {
       find.byKey(const ValueKey('deadline-plan-title')),
       findsNothing,
     );
-    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 1 of 2'), findsOneWidget);
   });
 
   testWidgets('missing deep-linked terminal plan gets one targeted read',
@@ -2828,7 +2938,8 @@ void main() {
 
     await _tap(tester, find.text('Change values'));
     expect(find.text('1 / 3'), findsNothing);
-    expect(find.byKey(const ValueKey('deadline-study-settings')), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
     expect(find.byKey(const ValueKey('deadline-plan-title')), findsOneWidget);
     expect(repository.proposalDrafts, isEmpty);
   });
@@ -2862,7 +2973,9 @@ void main() {
       expect(find.byType(SegmentedButton<DeadlinePlanKind>), findsNothing);
 
       if (kind == DeadlinePlanKind.exam) {
+        await _tap(tester, find.text('Continue'));
         await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+      await _tap(tester, find.text('Limits'));
       } else {
         await _tap(tester, find.text('Continue'));
         await _tap(tester, find.text('Continue'));
@@ -3050,7 +3163,7 @@ void main() {
     await _tap(
       tester,
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppConfirmationDialog),
         matching: find.text('Confirm reservations and return to Planner'),
       ),
     );
@@ -3196,21 +3309,8 @@ void main() {
         currentTime: now,
       ),
     );
-    await tester.scrollUntilVisible(
-      find.text('Plan preparation'),
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Plan preparation'));
-    await tester.pumpAndSettle();
-    await tester.pump();
-
     expect(tester.takeException(), isNull);
-    expect(
-      find.byKey(const ValueKey('preparation-kind-dialog')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('preparation-kind-dialog')), findsNothing);
     await _tap(
       tester,
       find.byKey(const ValueKey('preparation-kind-exam')),
@@ -3218,8 +3318,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('1 / 3'), findsNothing);
     expect(find.text('New exam'), findsOneWidget);
-    expect(find.byKey(const ValueKey('deadline-study-settings')), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Create preview').hitTestable(), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-study-settings')), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Continue').hitTestable(), findsOneWidget);
   });
 
   testWidgets('narrow high-text-scale replan summary does not overflow',
@@ -3255,10 +3356,14 @@ void main() {
 const deadlineCalendarEventId = '88888888-8888-4888-8888-888888888888';
 
 Future<void> _completeNewWizard(WidgetTester tester) async {
-  await _tap(tester, find.text('Plan preparation'));
+  if (find.text('Plan preparation').evaluate().isNotEmpty) {
+    await _tap(tester, find.text('Plan preparation'));
+  }
   await _tap(tester, find.text('Exam'));
+  await _tap(tester, find.text('Continue'));
   await _tap(tester, find.byKey(const ValueKey('deadline-estimate-5h')));
   await _tap(tester, find.byKey(const ValueKey('deadline-study-settings')));
+  await _tap(tester, find.text('Limits'));
   expect(find.text('0 clear days'), findsWidgets);
   await _tap(tester, find.text('Create preview'));
 }

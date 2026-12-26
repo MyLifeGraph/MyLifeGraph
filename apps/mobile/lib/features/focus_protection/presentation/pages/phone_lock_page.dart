@@ -1,16 +1,20 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
+import '../../../../core/widgets/app_editor.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import '../../../../core/widgets/app_page.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../../../core/widgets/app_surface.dart';
 import '../../application/phone_lock_gateway.dart';
 import '../../application/blocking_gateway.dart';
 import '../../application/focus_protection_gateway.dart';
 import '../../domain/focus_protection.dart';
 import '../../domain/phone_lock.dart';
+import '../widgets/blocking_app_catalog.dart';
+import '../widgets/blocking_target_list.dart';
 import '../widgets/strict_status_ring.dart';
 import 'focus_protection_settings_page.dart';
 
@@ -44,6 +48,7 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
     with WidgetsBindingObserver {
   late PhoneLockOptions _options;
   PhoneLockStatus? _status;
+  bool _loadingApps = false;
   bool _busy = false, _reading = false, _foreground = true;
   String? _error;
   Timer? _timer;
@@ -106,76 +111,61 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
     setState(() => _busy = true);
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ready to lock?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('All other apps and Home are blocked.'),
-              const SizedBox(height: AppSpacing.md),
-              AppSurface(
-                child: Column(
-                  children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(AppIcons.lockOutline),
-                      title: const Text('Unlock with'),
-                      subtitle: Text(
-                        _options.mode == 'nfc'
-                            ? 'Saved NFC chip'
-                            : '${_options.minutes} min timer',
-                      ),
-                    ),
-                    if (_options.mode == 'nfc') ...[
-                      const Divider(),
-                      const ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(AppIcons.hourglass),
-                        title: Text('Recovery'),
-                        subtitle: Text(
-                          'Saved backup chip or 15-minute recovery wait',
-                        ),
-                      ),
-                    ],
-                    const Divider(),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(AppIcons.squaresFour),
-                      title: const Text('Allowed apps'),
-                      subtitle: Text(
-                        'Phone, alarms + ${_options.allowedApps.length}',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Calls and essential Android functions remain available. Protection depends on Android permissions.',
-              ),
-              if (_options.mode == 'nfc') ...[
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Recovery continues in the background. New chips cannot replace this lock’s saved chips.',
-                ),
-              ],
-            ],
+      builder: (context) => AppEditorDialog(
+        title: 'Ready to lock?',
+        icon: AppIcons.lockOutline,
+        secondary: TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        primary: FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(
+            widget.launch == null ? 'Start phone lock' : 'Use with Focus',
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              widget.launch == null ? 'Start phone lock' : 'Use with Focus',
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('All other apps and Home are blocked.'),
+            const SizedBox(height: AppSpacing.sm),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Unlock with'),
+              subtitle: Text(
+                _options.mode == 'nfc'
+                    ? 'Saved NFC chip'
+                    : '${_options.minutes} min timer',
+              ),
             ),
-          ),
-        ],
+            if (_options.mode == 'nfc') ...[
+              const Divider(height: 1),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Recovery'),
+                subtitle: Text('Saved backup chip or 15-minute recovery wait'),
+              ),
+            ],
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Allowed apps'),
+              subtitle: Text(_allowedSummary),
+            ),
+            const Divider(height: 1),
+            const SizedBox(height: AppSpacing.md),
+            const Text(
+              'Calls and essential Android functions remain available. Protection depends on Android permissions.',
+            ),
+            if (_options.mode == 'nfc') ...[
+              const SizedBox(height: AppSpacing.sm),
+              const Text(
+                'Recovery continues in the background. New chips cannot replace this lock’s saved chips.',
+              ),
+            ],
+          ],
+        ),
       ),
     );
     if (!mounted) return;
@@ -238,72 +228,86 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
     return 'Enable app protection and Accessibility first.';
   }
 
+  String get _allowedSummary => switch (_options.allowedApps.length) {
+    0 => 'Phone and alarms',
+    1 => 'Phone, alarms and 1 other app',
+    final count => 'Phone, alarms and $count other apps',
+  };
+
   Future<void> _apps() async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    if (_busy || _reading || _status?.active != false) return;
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
     try {
-      final device = await ref
-          .read(focusProtectionGatewayProvider)
-          .readStatus();
-      if (!device.configuration.hasConsent(focusProtectionAppCatalogConsent)) {
-        throw const FormatException(
-          'Allow the installed-app list in Permissions & limits first.',
-        );
+      final protection = ref.read(focusProtectionGatewayProvider);
+      var device = await protection.readStatus();
+      if (!mounted || !_foreground) return;
+      if (!device.platformSupported || !device.configurationKnown) {
+        throw const FormatException('Could not check installed-app access.');
       }
+      if (!device.configuration.hasConsent(focusProtectionAppCatalogConsent)) {
+        if (device.lease?.isActive == true) {
+          throw const FormatException(
+            'Finish Focus before allowing app lookup.',
+          );
+        }
+        final agreed = await showDialog<bool>(
+          context: context,
+          builder: (_) => const AppConfirmationDialog(
+            title: 'Allow installed-app lookup?',
+            icon: AppIcons.squaresFour,
+            message:
+                'Read launchable app names and icons to choose allowed apps. '
+                'The list and your selection stay on this device.',
+            cancelLabel: 'Not now',
+            confirmLabel: 'Agree and show apps',
+          ),
+        );
+        if (agreed != true || !mounted || !_foreground) return;
+        // A permission dialog can outlive a settings change or a new lease.
+        // Merge only this disclosure into a freshly read configuration.
+        device = await protection.readStatus();
+        if (!mounted || !_foreground) return;
+        if (!device.platformSupported ||
+            !device.configurationKnown ||
+            device.lease?.isActive == true) {
+          throw const FormatException(
+            'Protection changed. Check settings and try again.',
+          );
+        }
+        final current = device.configuration;
+        if (!current.hasConsent(focusProtectionAppCatalogConsent)) {
+          device = await protection.saveConfiguration(
+            current.copyWith(
+              consentVersions: {
+                ...current.consentVersions,
+                focusProtectionAppCatalogConsent: focusProtectionConsentVersion,
+              },
+            ),
+          );
+          if (!mounted || !_foreground) return;
+          if (!device.platformSupported ||
+              !device.configurationKnown ||
+              !device.configuration.hasConsent(
+                focusProtectionAppCatalogConsent,
+              )) {
+            throw const FormatException(
+              'Installed-app access was not confirmed.',
+            );
+          }
+        }
+      }
+      setState(() => _loadingApps = true);
       final apps = await ref.read(blockingGatewayProvider).catalog();
-      if (!mounted) return;
-      final selected = {..._options.allowedApps};
+      if (!mounted || !_foreground) return;
+      setState(() => _loadingApps = false);
+      final catalog = BlockingAppCatalog(apps);
       final result = await showDialog<Set<String>>(
         context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, change) => AlertDialog(
-            title: const Text('Allowed apps'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ListTile(
-                    leading: Icon(AppIcons.lockOutline),
-                    title: Text('Phone and emergency calls'),
-                    subtitle: Text('Always available'),
-                  ),
-                  const Divider(),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final app in apps)
-                          CheckboxListTile(
-                            value: selected.contains(app['packageName']),
-                            secondary: _appIcon(app['icon']),
-                            title: Text(app['label'] as String),
-                            onChanged: (checked) => change(() {
-                              if (checked == true) {
-                                selected.add(app['packageName'] as String);
-                              } else {
-                                selected.remove(app['packageName']);
-                              }
-                            }),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, selected),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
+        builder: (_) =>
+            _AllowedAppsDialog(catalog: catalog, initial: _options.allowedApps),
       );
       if (mounted && result != null) {
         setState(() => _options = _options.copyWith(allowedApps: result));
@@ -315,30 +319,20 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
         );
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Widget _appIcon(Object? encoded) {
-    try {
-      if (encoded is String && encoded.isNotEmpty) {
-        return Image.memory(
-          base64Decode(encoded),
-          width: 28,
-          height: 28,
-          errorBuilder: (_, _, _) => const Icon(AppIcons.deviceMobile),
-        );
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _loadingApps = false;
+        });
       }
-    } catch (_) {
-      /* Safe local fallback. */
     }
-    return const Icon(AppIcons.deviceMobile);
   }
 
   @override
   Widget build(BuildContext context) {
     final status = _status;
     final active = status?.active == true;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final needsPhone =
         status?.phoneAvailable == false &&
         status?.protectionEnabled != false &&
@@ -348,6 +342,7 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
       child: AppPage(
         key: ValueKey('phone-lock-$active'),
         title: 'Phone lock',
+        maxWidth: 620,
         subtitle: active ? null : 'Choose how to unlock.',
         compactHeader: true,
         onRefresh: _load,
@@ -412,78 +407,61 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
               child: const Text('Allowed apps & recovery'),
             ),
           ] else if (status != null) ...[
-            AppSurface(
-              child: Column(
-                children: [
-                  RadioGroup<String>(
-                    groupValue: _options.mode,
-                    onChanged: (value) {
-                      if (!_busy && value != null) {
-                        setState(
-                          () => _options = _options.copyWith(mode: value),
-                        );
-                      }
-                    },
-                    child: Column(
-                      children: [
-                        RadioListTile<String>(
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          value: 'timer',
-                          title: const Text('Timer'),
-                          subtitle: const Text('Until the timer ends'),
-                          secondary: const Icon(AppIcons.timerOutlined),
-                        ),
-                        const Divider(),
-                        RadioListTile<String>(
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          value: 'nfc',
-                          title: const Text('NFC chip'),
-                          subtitle: const Text('Until you scan a saved chip'),
-                          secondary: const Icon(AppIcons.nfc),
-                        ),
-                      ],
-                    ),
+            RadioGroup<String>(
+              groupValue: _options.mode,
+              onChanged: (value) {
+                if (!_busy && value != null) {
+                  setState(() => _options = _options.copyWith(mode: value));
+                }
+              },
+              child: AppSettingsGroup('', [
+                RadioListTile<String>(
+                  controlAffinity: ListTileControlAffinity.trailing,
+                  value: 'timer',
+                  title: const Text('Timer'),
+                  subtitle: Text(
+                    widget.launch?.focusMinutes != null
+                        ? '${widget.launch!.focusMinutes} min · Focus session timer'
+                        : 'Until the timer ends',
                   ),
-                  if (_options.mode == 'timer') ...[
-                    const SizedBox(height: AppSpacing.md),
-                    if (widget.launch?.focusMinutes != null)
-                      Text(
-                        '${widget.launch!.focusMinutes} min · Focus session timer',
-                      )
-                    else
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: [
-                          for (final minutes in (<int>{25, 45, 60, 90, 120, 240, _options.minutes}.toList()..sort()))
-                            ChoiceChip(
-                              label: Text('$minutes min'),
-                              selected: _options.minutes == minutes,
-                              onSelected: _busy
-                                  ? null
-                                  : (_) => setState(
-                                      () => _options = _options.copyWith(
-                                        minutes: minutes,
-                                      ),
-                                    ),
-                            ),
-                        ],
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            AppSurface(
-              child: ListTile(
-                leading: const Icon(AppIcons.squaresFour),
-                title: const Text('Allowed apps'),
-                subtitle: Text(
-                  'Phone, alarms + ${_options.allowedApps.length}',
+                  secondary: largeText
+                      ? null
+                      : const AppMenuIcon(AppIcons.timerOutlined),
                 ),
-                trailing: const Icon(AppIcons.chevronRight),
+                RadioListTile<String>(
+                  controlAffinity: ListTileControlAffinity.trailing,
+                  value: 'nfc',
+                  title: const Text('NFC chip'),
+                  subtitle: const Text('Until you scan a saved chip'),
+                  secondary: largeText ? null : const AppMenuIcon(AppIcons.nfc),
+                ),
+              ]),
+            ),
+            if (_options.mode == 'timer' && widget.launch?.focusMinutes == null)
+              _LockDurationChoices(
+                minutes: _options.minutes,
+                onSelected: _busy
+                    ? null
+                    : (minutes) => setState(() {
+                        _options = _options.copyWith(minutes: minutes);
+                      }),
+              ),
+            AppSettingsGroup('', [
+              ListTile(
+                leading: largeText
+                    ? null
+                    : const AppMenuIcon(AppIcons.squaresFour),
+                title: const Text('Allowed apps'),
+                subtitle: Text(_allowedSummary),
+                trailing: _loadingApps
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const AppMenuIcon.end(),
                 onTap: _busy ? null : _apps,
               ),
-            ),
+            ]),
             if (!status.ready) Text(_setupMessage(status)),
             if (_options.mode == 'nfc' &&
                 (!status.nfcAvailable || !status.nfcEnrolled))
@@ -542,5 +520,143 @@ class _PhoneLockPageState extends ConsumerState<PhoneLockPage>
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+class _LockDurationChoices extends StatelessWidget {
+  const _LockDurationChoices({required this.minutes, required this.onSelected});
+
+  final int minutes;
+  final ValueChanged<int>? onSelected;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final options = (<int>{25, 45, 60, 90, 120, 240, minutes}.toList()
+        ..sort());
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final columns = (constraints.maxWidth / (98 * scale)).floor().clamp(1, 3);
+      final width =
+          (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
+      return Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final option in options)
+            SizedBox(
+              width: width,
+              child: ChoiceChip(
+                showCheckmark: false,
+                label: Center(
+                  child: Text('$option min', textAlign: TextAlign.center),
+                ),
+                selected: option == minutes,
+                onSelected: onSelected == null
+                    ? null
+                    : (_) => onSelected!(option),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _AllowedAppsDialog extends StatefulWidget {
+  const _AllowedAppsDialog({required this.catalog, required this.initial});
+
+  final BlockingAppCatalog catalog;
+  final Set<String> initial;
+
+  @override
+  State<_AllowedAppsDialog> createState() => _AllowedAppsDialogState();
+}
+
+class _AllowedAppsDialogState extends State<_AllowedAppsDialog> {
+  late final _selected = widget.initial.toSet();
+  final _scroll = ScrollController();
+  String _search = '';
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = widget.catalog.visibleIds(_search, _selected);
+    return AppEditorDialog(
+      title: 'Allowed apps',
+      icon: AppIcons.squaresFour,
+      secondary: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: () => Navigator.pop(context, _selected),
+        child: const Text('Save'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const AppMenuIcon(AppIcons.lockOutline),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Phone and emergency calls are always available.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(AppIcons.search),
+              labelText: 'Search apps',
+            ),
+            onChanged: (value) {
+              setState(() => _search = value.trim().toLowerCase());
+              if (_scroll.hasClients) _scroll.jumpTo(0);
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (ids.isEmpty)
+            Text(_search.isEmpty ? 'No apps available.' : 'No matching apps.')
+          else
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.sizeOf(context).height * .42).clamp(
+                  180.0,
+                  420.0,
+                ),
+              ),
+              child: BlockingTargetList(
+                ids: ids,
+                selected: _selected,
+                controller: _scroll,
+                listKey: const ValueKey('phone-lock-app-list'),
+                itemBuilder: (id, change) => widget.catalog.tile(
+                  context,
+                  id: id,
+                  selected: _selected.contains(id),
+                  onChanged: change,
+                ),
+                onChanged: (id, checked) => setState(() {
+                  if (checked) {
+                    _selected.add(id);
+                  } else {
+                    _selected.remove(id);
+                  }
+                }),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

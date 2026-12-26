@@ -303,7 +303,29 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Habit management'), findsOneWidget);
+    expect(find.text('Manage habits'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Add habit'));
+    await tester.pumpAndSettle();
+    Future<void> tapLabel(String label) async {
+      final item = find.text(label);
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tapLabel('Save habit');
+    expect(find.text('Enter a habit title.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tapLabel('Selected weekdays');
+    final bounds = tester.getRect(find.text('Tue'));
+    await tapLabel('Mon');
+    expect(tester.getRect(find.text('Tue')).left, bounds.left);
+    expect(find.text('Enter a habit title.'), findsNothing);
+    await tapLabel('Times per week');
+    expect(find.text('Weekly target (1–7)'), findsOneWidget);
+    await tapLabel('Cancel');
     expect(tester.takeException(), isNull);
   });
 }

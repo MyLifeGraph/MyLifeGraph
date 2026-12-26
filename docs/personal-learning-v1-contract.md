@@ -66,11 +66,17 @@ database boundary. Guest and demo flows issue no reflection request.
 
 The session transition is always persisted before a prompt opens. A reflection
 failure cannot roll back the session transition. For a completed session,
-recovery starts before the prompt and continues while it is open. The same
-bottom sheet is used by the automatic terminal prompt and by `Rate`/`Edit` in
+any reserved recovery starts before the prompt and continues while it is open.
+Only the immediate prompt with an active countdown mentions a running break.
+History and Evening reviews cannot infer this from planned recovery minutes.
+The same bottom sheet is used by the automatic terminal prompt and by `Rate`/`Edit` in
 Focus history. Obstacles are offered only for an abandoned session or when
 either rating is low. Active sessions, expired-but-unfinished timers, and
-unstarted Planner blocks cannot be rated.
+unstarted Planner blocks cannot be rated. Rating buttons stay aligned with
+their verbal anchors. The optional obstacle prompt identifies the two-choice
+limit. It opens on demand after a low rating and starts open for abandonment
+or saved obstacles. Collapsing the list preserves the chosen items. Clearing reflection history is separate from saving learning preferences
+and requires its own confirmation.
 
 A Focus history refresh cannot replace a locally confirmed reflection save or
 deletion with an older in-flight response. The controller merges only session

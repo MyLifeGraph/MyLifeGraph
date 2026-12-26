@@ -208,6 +208,7 @@ void main() {
   testWidgets(
     'rapid reload is singleflight and large text remains scrollable',
     (tester) async {
+      await loadCatalogFonts();
       final api = _Api();
       await _open(tester, api, scale: 2);
       expect(find.text('Daily app time'), findsOneWidget);
@@ -248,9 +249,12 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.textContaining('cloud account'), findsOneWidget);
       expect(find.textContaining('earlier Coach replies'), findsOneWidget);
-      final dialog = find.byType(AlertDialog);
+      final dialog = find.byType(Dialog);
       for (final label in ['App time', 'Top apps', 'Blocking attempts']) {
-        expect(find.descendant(of: dialog, matching: find.text(label)), findsOneWidget);
+        expect(
+          find.descendant(of: dialog, matching: find.text(label)),
+          findsOneWidget,
+        );
       }
       await tester.ensureVisible(find.text('Privacy details'));
       await tester.tap(find.text('Privacy details'));

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_life_graph/core/navigation/app_routes.dart';
+import 'package:my_life_graph/core/theme/app_theme.dart';
+import 'package:my_life_graph/features/auth/presentation/pages/pilot_privacy_notice_page.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
 import 'package:my_life_graph/core/config/app_config.dart';
 import 'package:my_life_graph/features/auth/data/auth_repository.dart';
@@ -55,6 +57,47 @@ void main() {
       expect(find.text('I confirm that I am 18 or older'), findsNothing);
       expect(find.text('Continue as guest'), findsNothing);
       expect(find.text('Read pilot privacy notice'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the privacy contact is reachable on a narrow phone with large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appConfigProvider.overrideWithValue(_optionalConfig)],
+          child: MaterialApp(
+            theme: AppTheme.liquidGlass,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const PilotPrivacyNoticePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = find.byType(Scrollable).first;
+      final intro = find.text('Purpose and participation');
+      await tester.scrollUntilVisible(intro, 300, scrollable: scroll);
+      expect(intro, findsOneWidget);
+      final contact = find.textContaining(_optionalConfig.pilotContactEmail);
+      await tester.scrollUntilVisible(
+        contact,
+        420,
+        maxScrolls: 120,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(contact).dy, lessThan(640));
+      expect(tester.getBottomLeft(contact).dy, greaterThan(0));
+      expect(tester.takeException(), isNull);
     },
   );
 

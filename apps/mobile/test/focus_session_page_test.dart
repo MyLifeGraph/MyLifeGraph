@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_life_graph/core/widgets/app_editor.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import 'package:my_life_graph/composition/focus_session_providers.dart'
     show focusSessionControllerProvider;
@@ -48,6 +49,22 @@ void main() {
       await tester.ensureVisible(find.text('Finish focus session'));
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Finish focus session')).onPressed, isNotNull);
+      final history = find.text('Recent focus history');
+      await tester.ensureVisible(history);
+      await tester.pumpAndSettle();
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      final correction = find.byTooltip('Correct time');
+      await tester.ensureVisible(correction);
+      await tester.pumpAndSettle();
+      expect(find.text('30 min · completed'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('30 min · completed')).bottom,
+        lessThanOrEqualTo(tester.getRect(correction).top),
+      );
+      await tester.tap(correction);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '30'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -180,6 +197,7 @@ void main() {
             140,
             scrollable: find.byType(Scrollable).first,
           );
+          expect(find.text('Retry Phone lock').hitTestable(), findsOneWidget);
           await tester.tap(find.text('Retry Phone lock'));
           await tester.pumpAndSettle();
           expect(source.startCalls, 1);
@@ -577,7 +595,7 @@ void main() {
           .initialValue,
       isNull,
     );
-    expect(find.text('Focus block (normal)'), findsOneWidget);
+    expect(find.text('Link task or habit'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -752,6 +770,7 @@ void main() {
     await tester.tap(find.text('Start focus session'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(AppEditorDialog), findsOneWidget);
     expect(find.text('Prepare to focus'), findsOneWidget);
     expect(find.text('Water'), findsOneWidget);
     expect(find.text('Study materials'), findsOneWidget);
@@ -767,14 +786,14 @@ void main() {
     expect(find.text('Ready & start'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppEditorDialog),
         matching: find.byType(ChoiceChip),
       ),
       findsNothing,
     );
     expect(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(AppEditorDialog),
         matching: find.byType(Checkbox),
       ),
       findsNothing,
@@ -895,6 +914,8 @@ void main() {
 
   testWidgets('reminders can be cancelled and confirmed once on a small screen',
       (tester) async {
+    // Use real glyph widths for the 360px side-by-side layout check.
+    await loadCatalogFonts();
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -912,8 +933,9 @@ void main() {
             _CountingSnapshotRefresh(),
           ),
         ],
-        child: const MaterialApp(
-          home: Scaffold(body: FocusSessionPage()),
+        child: MaterialApp(
+          theme: AppTheme.liquidGlass,
+          home: const Scaffold(body: FocusSessionPage()),
         ),
       ),
     );
@@ -928,6 +950,8 @@ void main() {
     final cancel = find.widgetWithText(TextButton, 'Cancel');
     final start = find.byKey(const ValueKey('focus-preparation-start'));
     expect(tester.getCenter(cancel).dy, tester.getCenter(start).dy);
+    expect(tester.getRect(start).left - tester.getRect(cancel).right, 8);
+    expect(tester.getRect(start).width, lessThan(160));
     expect(tester.takeException(), isNull);
     await tester.tap(cancel);
     await tester.pumpAndSettle();
@@ -1096,7 +1120,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('What got in the way? Optional, choose up to two'),
+      find.text('What got in the way?'),
       findsOneWidget,
     );
     await tester.ensureVisible(
@@ -1112,6 +1136,67 @@ void main() {
     expect(find.text('Start a focus block'), findsOneWidget);
     expect(source.savedDraft, isNull);
   });
+
+  testWidgets(
+    'custom minutes explain the scheduled limit and keep the typed value',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      final source = _ScheduledFocusSource();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            profileLocalDateSourceProvider.overrideWithValue(
+              const SessionProfileLocalDateSource(session: null),
+            ),
+            appConfigProvider.overrideWithValue(_realConfig),
+            focusSessionPageDataSourceProvider.overrideWithValue(source),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.liquidGlass,
+            home: const Scaffold(
+              body: FocusSessionPage(
+                initialSourceKind: FocusScheduleSourceKind.plannerTaskBlock,
+                initialSourceBlockId: 'f5000000-0000-4000-8000-000000000001',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final custom = find.widgetWithText(ChoiceChip, 'Custom');
+      await tester.scrollUntilVisible(
+        custom, 200, scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(custom);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('custom-focus-duration'));
+      await tester.enterText(input, '21');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+      await tester.pumpAndSettle();
+      final apply = find.text('Use duration');
+      await tester.ensureVisible(apply);
+      await tester.pumpAndSettle();
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter 5–20 whole minutes.'), findsOneWidget);
+      expect(find.text('21'), findsOneWidget);
+      expect(source.scheduledStarts, 0);
+      await tester.enterText(input, '15');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter 5–20 whole minutes.'), findsNothing);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(_selectedFocusDuration(tester), 15);
+      expect(source.scheduledStarts, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
       'scheduled source locks target and recovery, then starts by block id',

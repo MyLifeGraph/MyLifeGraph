@@ -23,10 +23,23 @@ class _NfcReplacementDialogState extends State<_NfcReplacementDialog> {
         _name.text.trim().isNotEmpty &&
         _name.text.trim().length <= 40 &&
         (!full || _replaceId != null);
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Add replacement chip'),
-      content: Column(
+    return AppEditorDialog(
+      title: 'Add replacement chip',
+      icon: AppIcons.nfc,
+      secondary: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      primary: FilledButton(
+        onPressed: !valid
+            ? null
+            : () => Navigator.pop(context, (
+                name: _name.text.trim(),
+                replaceId: _replaceId,
+              )),
+        child: const Text('Scan'),
+      ),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -44,11 +57,18 @@ class _NfcReplacementDialogState extends State<_NfcReplacementDialog> {
             DropdownButtonFormField<String>(
               decoration: const InputDecoration(labelText: 'Replace lost chip'),
               isExpanded: true,
+              isDense: false,
+              itemHeight: null,
               items: [
                 for (final tag in widget.tags)
                   DropdownMenuItem(
                     value: tag['id'],
-                    child: Text(tag['name']!, overflow: TextOverflow.ellipsis),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Text(tag['name']!),
+                    ),
                   ),
               ],
               onChanged: (value) => setState(() => _replaceId = value),
@@ -60,22 +80,6 @@ class _NfcReplacementDialogState extends State<_NfcReplacementDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(shape: const StadiumBorder()),
-          onPressed: !valid
-              ? null
-              : () => Navigator.pop(context, (
-                  name: _name.text.trim(),
-                  replaceId: _replaceId,
-                )),
-          child: const Text('Scan'),
-        ),
-      ],
     );
   }
 }
@@ -96,27 +100,25 @@ class _NfcChipNameDialogState extends State<_NfcChipNameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add chip'),
-    content: TextField(
+  Widget build(BuildContext context) => AppEditorDialog(
+    title: 'Add chip',
+    icon: AppIcons.nfc,
+    secondary: TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Cancel'),
+    ),
+    primary: FilledButton(
+      onPressed: _controller.text.trim().isEmpty
+          ? null
+          : () => Navigator.pop(context, _controller.text.trim()),
+      child: const Text('Scan'),
+    ),
+    child: TextField(
       controller: _controller,
       maxLength: 40,
       autofocus: true,
       decoration: const InputDecoration(labelText: 'Name'),
+      onChanged: (_) => setState(() {}),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      TextButton(
-        onPressed: () {
-          if (_controller.text.trim().isNotEmpty) {
-            Navigator.pop(context, _controller.text.trim());
-          }
-        },
-        child: const Text('Scan'),
-      ),
-    ],
   );
 }

@@ -136,6 +136,11 @@ none of it alone proves physical-device delivery.
 
 ## Existing foreground V1 contract
 
+The separate [blocking channel](android-focus-protection-v1-contract.md#local-timer-notifications)
+may request a silent Do Not Disturb exception. This never applies to Focus,
+check-ins, streak or other push reminders. Reminder limits are available on
+demand in Settings.
+
 ### Local Android Focus timer
 
 A successful canonical Focus start/reconciliation updates a separate device-local

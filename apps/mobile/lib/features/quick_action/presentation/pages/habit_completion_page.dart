@@ -12,6 +12,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../domain/habit_v1.dart';
@@ -35,7 +36,8 @@ class _HabitCompletionPageState extends HabitListState<HabitCompletionPage> {
     final today = ref.watch(profileLocalDateSourceProvider).today();
     return AppPage(
       title: 'Today\'s habits',
-      subtitle: 'Complete, intentionally skip, or undo today\'s opportunities',
+      compactHeader: true,
+      maxWidth: 720,
       backFallback: AppRoutes.quickAction,
       actions: [
         IconButton(
@@ -158,6 +160,10 @@ class HabitOutcomeTile extends StatelessWidget {
     final completed = outcome == HabitOutcome.completed;
     final skipped = outcome == HabitOutcome.skipped;
     return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Semantics(
         container: true,
         explicitChildNodes: true,
@@ -187,7 +193,10 @@ class HabitOutcomeTile extends StatelessWidget {
                           : skipped ? AppIcons.fastForwardOutlined
                           : AppIcons.radioButtonUnchecked,
                       color: outcome == null
-                          ? null : Theme.of(context).colorScheme.primary,
+                          ? null
+                          : completed
+                          ? context.visualTokens.success
+                          : context.visualTokens.textSecondary,
                     ),
                   ),
                 const SizedBox(width: AppSpacing.xs),
@@ -211,8 +220,12 @@ class HabitOutcomeTile extends StatelessWidget {
                         [
                           habit.cadence.label,
                           if (habit.isSetupManaged) 'Managed in Setup',
+                          if (completed) 'Completed today',
+                          if (skipped) 'Skipped today',
                         ].join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.visualTokens.textSecondary,
+                        ),
                       ),
                     ],
                   ),
@@ -226,39 +239,49 @@ class HabitOutcomeTile extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             ExcludeSemantics(
               child: LinearProgressIndicator(
                 value: progress.ratio,
-                minHeight: 8,
+                minHeight: 4,
                 borderRadius: BorderRadius.circular(AppRadii.sm),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.xs,
-              children: [
-                Text(
-                  '${progress.label} completed opportunities',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                if (progress.skipped > 0)
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Semantics(
+                    label: '${progress.label} completed opportunities',
+                    excludeSemantics: true,
+                    child: Text(
+                      '${progress.label} completed',
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                  if (progress.skipped > 0)
+                    Text(
+                      '${progress.skipped} skipped',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (progress.missed > 0)
+                    Text(
+                      '${progress.missed} missed',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   Text(
-                    '${progress.skipped} skipped',
+                    'Streak ${progress.streak}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                if (progress.missed > 0)
-                  Text(
-                    '${progress.missed} missed',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                Text(
-                  '${progress.streak} streak',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(height: AppSpacing.xs),
           ],
         ),
       ),

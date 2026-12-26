@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_page.dart';
-import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
+import '../../../../core/widgets/app_settings_group.dart';
 import '../../application/blocking_gateway.dart';
 
 /// Device-local settings. Native authority rechecks disabled mode and revision.
@@ -92,64 +92,63 @@ class _UnlockSettingsState extends State<BlockingUnlockSettingsPage> {
   Widget build(BuildContext context) {
     final enabled = _snapshot.strict['enabled'] == true;
     final stay = _snapshot.strict['stayOnScreen'] == true;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+    final canEditMethod = !_snapshot.locked && !widget.focusLocked && !_saving;
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
         body: AppPage(
           title: 'Unlock settings',
-          maxWidth: 640,
+          maxWidth: 620,
           onRefresh: _reload,
           children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: AppStatusPill(
-                label: enabled ? 'Discipline on' : 'Discipline off',
-                icon: AppIcons.lockOutline,
-                tone: AppStatusTone.neutral,
+            AppSettingsGroup(enabled ? 'Discipline on' : 'Discipline off', [
+              SwitchListTile(
+                secondary: largeText
+                    ? null
+                    : const AppMenuIcon(AppIcons.lockOutline),
+                title: const Text('Stay on screen'),
+                subtitle: Text(
+                  stay
+                      ? 'Leaving resets the timer.'
+                      : 'Timer continues in background.',
+                ),
+                value: stay,
+                onChanged: enabled || widget.focusLocked || _saving
+                    ? null
+                    : _change,
               ),
-            ),
-            AppSurface(
-              radius: AppRadii.lg,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Stay on screen'),
-                    subtitle: Text(
-                      stay
-                          ? 'Leaving resets the timer.'
-                          : 'Timer continues in background.',
-                    ),
-                    value: stay,
-                    onChanged: enabled || widget.focusLocked || _saving
-                        ? null
-                        : _change,
-                  ),
-                  const Divider(height: AppSpacing.lg),
-                  Text(
-                    enabled
-                        ? 'Turn off Discipline to change.'
-                        : 'Changes apply next time.',
-                  ),
-                ],
-              ),
-            ),
-            AppSurface(
-              radius: AppRadii.lg,
-              onTap: _snapshot.locked || widget.focusLocked || _saving
-                  ? null
-                  : _method,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(AppIcons.timerOutlined),
+              ListTile(
+                leading: largeText
+                    ? null
+                    : const AppMenuIcon(AppIcons.timerOutlined),
                 title: const Text('Unlock method'),
                 subtitle: Text(widget.methodSummary(_snapshot)),
-                trailing: const Icon(AppIcons.chevronRight),
+                trailing: canEditMethod ? const AppMenuIcon.end() : null,
+                enabled: canEditMethod,
+                onTap: canEditMethod ? _method : null,
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Text(
+                enabled
+                    ? 'Turn off Discipline to change.'
+                    : 'Changes apply next time.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
             if (_saving) const LinearProgressIndicator(),
-            if (_error != null) Text(_error!, semanticsLabel: _error),
+            if (_error != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

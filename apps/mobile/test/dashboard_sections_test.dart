@@ -536,6 +536,15 @@ void main() {
       );
       expect(find.text('(Jul 30, 2026)'), findsOneWidget);
       expect(find.text('3 days'), findsOneWidget);
+      if (width < 600) {
+        // A large count may wrap. Its first line must align with the values.
+        final sleep = tester.getRect(find.text('7.5 h')).topCenter;
+        final streak = tester.getRect(find.text('3 days')).topCenter;
+        expect(streak.dy, closeTo(sleep.dy, 1));
+        expect(streak.dx, closeTo(tester.getCenter(find.text('Stress')).dx, 1));
+        expect(tester.getBottomLeft(find.text('(Jul 30, 2026)')).dy,
+            lessThan(tester.getTopLeft(find.text('Mood')).dy));
+      }
       final help = find.byTooltip('Show information about Check-in streak');
       await tester.tap(help);
       await tester.pumpAndSettle();
@@ -582,6 +591,35 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     expect(morning, 3);
+  });
+
+  testWidgets('320px progress heading clears ring at double text size', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      TodayOverviewSections(
+        snapshot: _snapshot(),
+        canExecute: true,
+        actions: TodayOverviewActions(
+          onAddMorning: () {},
+          onAddEvening: () {},
+          onOpenPreparationPlan: (_) {},
+          onStartPreparationFocus: (_) {},
+        ),
+      ),
+      theme: AppTheme.liquidGlass,
+      size: const Size(320, 1200),
+      textScaler: const TextScaler.linear(2),
+    );
+    final heading = find.byTooltip("Show information about Today's progress");
+    final ring = find.byType(CircularProgressIndicator);
+    expect(tester.getRect(heading).bottom, lessThan(tester.getRect(ring).top));
+    expect(
+      tester.getCenter(find.text('2/4 completed')).dy,
+      closeTo(tester.getCenter(ring).dy, 1),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Today summary owns capture, progress, and agenda callbacks', (
@@ -909,6 +947,68 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('320px managed tasks align both actions with ordinary tasks', (
+    tester,
+  ) async {
+    const managed = PlanItem(
+      id: 'plan',
+      title: 'Review lecture notes',
+      priority: 'high',
+      isCompleted: false,
+      status: 'todo',
+      source: 'deadline-plan-v1',
+      deadlinePlanId: 'plan',
+    );
+    const ordinary = PlanItem(
+      id: 'task',
+      title: 'Return books',
+      priority: 'low',
+      isCompleted: false,
+      status: 'todo',
+    );
+    final calls = <String>[];
+    await _pump(
+      tester,
+      TodayTaskSections(
+        snapshot: _snapshot(
+          todayTasks: const [ordinary],
+          allTasks: const [managed],
+        ),
+        commands: TodayCommandState.initial(),
+        canExecute: true,
+        visibility: const TodayTaskVisibility(
+          showAll: true,
+          showCompleted: false,
+          showCancelled: false,
+        ),
+        actions: TodayTaskActions(
+          onOpenPlanner: () {},
+          onComplete: (task) => calls.add('open ${task.id}'),
+          onRestore: (_) {},
+          onStartFocus: (task) => calls.add('focus ${task.id}'),
+          onToggleAll: () {},
+          onToggleCompleted: () {},
+          onToggleCancelled: () {},
+        ),
+      ),
+      theme: AppTheme.liquidGlass,
+      size: const Size(320, 1600),
+      textScaler: const TextScaler.linear(2),
+    );
+    final focus = find.byTooltip('Focus on ${managed.title}');
+    final open = find.byTooltip('Open preparation plan');
+    final axis = tester.getCenter(find.byTooltip('Focus on ${ordinary.title}')).dx;
+    expect(tester.getCenter(focus).dx, axis);
+    expect(tester.getCenter(open).dx, axis);
+    expect(tester.getRect(focus).bottom, lessThanOrEqualTo(tester.getRect(open).top));
+    expect(find.byTooltip('Complete task ${managed.title}'), findsNothing);
+    await tester.ensureVisible(open);
+    await tester.tap(focus);
+    await tester.tap(open);
+    expect(calls, ['focus plan', 'open plan']);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Task sections expose only their typed action boundary', (
     tester,

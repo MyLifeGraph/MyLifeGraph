@@ -108,6 +108,10 @@ class MainActivity : FlutterActivity() {
                         manager.openAccessibilitySettings()
                         result.success(null)
                     }
+                    "openBlockingTimerSettings" -> {
+                        BlockingTimerNotifications.openSettings(this)
+                        result.success(null)
+                    }
                     "openNotificationPolicySettings" -> {
                         manager.openNotificationPolicySettings()
                         result.success(null)

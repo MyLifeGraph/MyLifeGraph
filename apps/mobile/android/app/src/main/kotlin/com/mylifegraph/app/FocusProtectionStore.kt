@@ -11,6 +11,7 @@ data class LocalFocusConfiguration(
     val consentVersions: Map<String, Int>,
     val blockingSchedule: AppBlockingSchedule = AppBlockingSchedule(),
     val appRules: Map<String, AppBlockingRule> = emptyMap(),
+    val showBlockingTimersInDnd: Boolean = true,
 )
 
 class FocusProtectionStore(context: Context) {
@@ -23,6 +24,7 @@ class FocusProtectionStore(context: Context) {
         enabled = preferences.getBoolean(KEY_ENABLED, false),
         blockSelectedApps = preferences.getBoolean(KEY_BLOCK_APPS, true),
         silenceNotifications = preferences.getBoolean(KEY_SILENCE_NOTIFICATIONS, true),
+        showBlockingTimersInDnd = preferences.getBoolean(KEY_TIMERS_IN_DND, true),
         selectedPackages = preferences.getStringSet(KEY_SELECTED_PACKAGES, emptySet())
             ?.toSet()
             ?: emptySet(),
@@ -62,6 +64,7 @@ class FocusProtectionStore(context: Context) {
             .putBoolean(KEY_ENABLED, configuration.enabled)
             .putBoolean(KEY_BLOCK_APPS, configuration.blockSelectedApps)
             .putBoolean(KEY_SILENCE_NOTIFICATIONS, configuration.silenceNotifications)
+            .putBoolean(KEY_TIMERS_IN_DND, configuration.showBlockingTimersInDnd)
             .putStringSet(KEY_SELECTED_PACKAGES, configuration.selectedPackages)
             .putString("blocking_mode", configuration.blockingSchedule.mode)
             .putStringSet("blocking_weekdays", configuration.blockingSchedule.weekdays.map { it.toString() }.toSet())
@@ -199,6 +202,7 @@ class FocusProtectionStore(context: Context) {
         private const val KEY_ENABLED = "enabled"
         private const val KEY_BLOCK_APPS = "block_selected_apps"
         private const val KEY_SILENCE_NOTIFICATIONS = "silence_notifications"
+        private const val KEY_TIMERS_IN_DND = "show_blocking_timers_in_dnd"
         private const val KEY_SELECTED_PACKAGES = "selected_packages"
         private const val KEY_CONSENT_PREFIX = "consent_version_"
         private const val KEY_LEASE_SESSION_ID = "lease_session_id"

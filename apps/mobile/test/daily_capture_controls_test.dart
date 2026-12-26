@@ -8,6 +8,75 @@ import 'package:my_life_graph/core/theme/app_visual_tokens.dart';
 import 'package:my_life_graph/features/quick_action/presentation/widgets/daily_capture_controls.dart';
 
 void main() {
+  testWidgets(
+    'large-text check-in keeps ratings, notes and actions reachable',
+    (tester) async {
+      addTearDown(tester.view.resetViewInsets);
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var chosen = 0;
+      var submitted = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.liquidGlass,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: CaptureFlowScaffold(
+            eyebrow: 'EVENING · CHECK-IN',
+            title: 'How was your day?',
+            progress: 1,
+            canGoBack: true,
+            canContinue: true,
+            isLastStep: true,
+            isLoading: false,
+            isSaving: false,
+            saveLabel: 'Save check-in',
+            onClose: () {},
+            onBack: () {},
+            onNext: () => submitted++,
+            child: Column(
+              children: [
+                CaptureRatingControl(
+                  label: 'Sleep quality',
+                  value: 10,
+                  semanticPrefix: 'quality',
+                  explanation: 'How well you slept.',
+                  onChanged: (rating) => chosen = rating,
+                ),
+                const TextField(),
+              ],
+            ),
+          ),
+        ),
+      );
+      final last = find.bySemanticsLabel('quality 10 of 10');
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      await tester.tap(last);
+      expect(chosen, 10);
+      final input = find.byType(TextField);
+      await tester.ensureVisible(input);
+      await tester.enterText(input, 'Evening note');
+      final field = tester.state<EditableTextState>(find.byType(EditableText));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 312);
+      await tester.pumpAndSettle();
+      expect(field.mounted, isTrue);
+      expect(field.widget.focusNode.hasFocus, isTrue);
+      expect(field.widget.controller.text, 'Evening note');
+      final save = find.text('Save check-in');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      expect(submitted, 1);
+    },
+  );
+
   for (final (name, theme) in [
     ('dark', AppTheme.dark),
     ('light', AppTheme.light),
@@ -66,10 +135,10 @@ void main() {
       await tester.tap(find.text('Workload'));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
-      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Workload')).selected, isTrue);
+      final header = find.widgetWithText(TextButton, 'Workload');
+      expect(find.descendant(of: header, matching: find.byIcon(AppIcons.expandMore)), findsOneWidget);
       final tokens = AppTheme.dark.extension<AppVisualTokens>()!;
-      final selectedFill = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Workload'))
-        .color!.resolve({WidgetState.selected});
+      final selectedFill = tester.widget<TextButton>(header).style!.backgroundColor!.resolve({WidgetState.selected});
       expect(selectedFill, Color.alphaBlend(tokens.brand.withValues(alpha: 0.14), tokens.surface));
       expect(tester.widget<Icon>(find.byIcon(AppIcons.expandMore)).color, tokens.textPrimary);
       await tester.tap(find.text('Workload'));
@@ -80,15 +149,14 @@ void main() {
         of: find.byType(TextField), matching: find.byType(DecoratedBox)).first);
       expect((detailBox.decoration as BoxDecoration).color, tokens.surfaceSubtle);
       expect((detailBox.decoration as BoxDecoration).color, isNot(selectedFill));
-      final header = find.widgetWithText(ChoiceChip, 'Workload');
       expect(tester.getSize(card).width, tester.getSize(header).width);
       expect(tester.getSize(find.byType(TextField)).width, tester.getSize(header).width);
       expect(find.descendant(of: card, matching: find.byType(IconButton)), findsNothing);
       await tester.enterText(find.byType(TextField), 'A long day');
-      final chip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Physical recovery'));
-      expect(chip.color!.resolve({WidgetState.hovered}), Colors.transparent);
-      expect(chip.color!.resolve({WidgetState.focused}), Colors.transparent);
-      expect(WidgetStateProperty.resolveAs<BorderSide?>(chip.side, {WidgetState.focused})!.width, 2);
+      final chip = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Physical recovery')).style!;
+      expect(chip.backgroundColor!.resolve({WidgetState.hovered}), Colors.transparent);
+      expect(chip.backgroundColor!.resolve({WidgetState.focused}), Colors.transparent);
+      expect(chip.side!.resolve({WidgetState.focused})!.width, 2);
       await tester.ensureVisible(find.text('Physical recovery'));
       await tester.tap(find.text('Physical recovery'));
       await tester.pumpAndSettle();
@@ -287,17 +355,12 @@ void main() {
     expect(find.text('—'), findsOneWidget);
     expect(find.text('Not set'), findsNothing);
     expect(find.text('Choose a value to continue.'), findsNothing);
-    expect(
-      tester.getSize(
-        find
-            .ancestor(
-              of: find.text('1'),
-              matching: find.byType(SizedBox),
-            )
-            .first,
-      ),
-      const Size.square(44),
-    );
+    final first = tester.getSize(find.bySemanticsLabel('evening mood 1 of 10'));
+    expect(first.width, greaterThanOrEqualTo(44));
+    expect(first.height, 44);
+    for (var i = 2; i <= 10; i++) {
+      expect(tester.getSize(find.bySemanticsLabel('evening mood $i of 10')), first);
+    }
 
     await tester.tap(find.bySemanticsLabel('evening mood 7 of 10'));
     expect(selected, 7);

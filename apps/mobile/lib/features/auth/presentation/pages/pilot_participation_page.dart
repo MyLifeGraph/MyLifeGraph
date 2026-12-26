@@ -8,6 +8,7 @@ import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_page.dart';
 import '../../../../core/widgets/app_surface.dart';
+import '../../../../core/widgets/app_menu_icon.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
 import 'journey_feedback.dart';
 
@@ -37,37 +38,48 @@ class _PilotParticipationPageState
       canPop: !config.requiresPilotParticipation && !_submitting,
       child: Scaffold(
         body: AppPage(
-          title: 'Confirm pilot participation',
+          title: 'Pilot confirmation',
+          compactHeader: true,
           subtitle: config.requiresPilotParticipation
               ? 'Required before Setup or synced product access.'
               : 'Optional. You can use the app without this confirmation.',
           showBackForFallback: !config.requiresPilotParticipation,
-          backFallback: config.requiresPilotParticipation ? null : AppRoutes.dashboard,
-          maxWidth: 680,
+          backFallback: config.requiresPilotParticipation
+              ? null
+              : AppRoutes.dashboard,
+          maxWidth: 560,
           children: [
             AppSurface(
-              variant: AppSurfaceVariant.accent,
+              variant: AppSurfaceVariant.subtle,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     'Adult-only evaluation',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  const Text(
+                    'Your account may store real mood, sleep, stress, study, planning, calendar, reflection, and Coach data.',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
                   Text(
-                    'Your account may store real mood, sleep, stress, study, planning, calendar, reflection, and Coach data. Project and incident contact: ${config.pilotContactEmail}.',
+                    'Project and incident contact',
+                    style: Theme.of(context).textTheme.labelLarge,
                   ),
+                  SelectableText(config.pilotContactEmail),
                   const SizedBox(height: AppSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: _submitting
-                          ? null
-                          : () => context.push(AppRoutes.pilotPrivacyNotice),
-                      child: const Text('Read pilot privacy notice'),
-                    ),
+                  ListTile(
+                    enabled: !_submitting,
+                    onTap: _submitting
+                        ? null
+                        : () => context.push(AppRoutes.pilotPrivacyNotice),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const AppMenuIcon(AppIcons.shieldCheck),
+                    title: const Text('Read pilot privacy notice'),
+                    trailing: const AppMenuIcon.end(),
                   ),
+                  const Divider(height: AppSpacing.lg),
                   CheckboxListTile(
                     value: _confirmed,
                     onChanged: _submitting
@@ -108,7 +120,7 @@ class _PilotParticipationPageState
             ),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton.icon(
+              child: TextButton.icon(
                 onPressed: _submitting ? null : _signOut,
                 icon: const Icon(AppIcons.logoutOutlined),
                 label: const Text('Sign out'),

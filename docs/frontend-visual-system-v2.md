@@ -36,8 +36,20 @@ surfaces share a restrained ring, central clock/status, separate Phone / Emergen
 action and recovery, using existing native appearance themes. Android owns Focus
 notification layout; existing app artwork/status mark remain unchanged.
 
-Task planning uses an icon/switch glass row. Habit cadence uses three visible radio
-rows in one glass group and a clock in the duration field. Calendar events use small
+Use AppEditorDialog for compact forms and AppConfirmationDialog for
+two-way decisions. A single icon identifies the subject. Related inputs use
+AppEditorFields with the theme's error and focus states. The dialog's reading
+surface remains opaque over glass so the page beneath cannot bleed into a
+label. High-contrast mode retains its theme borders. AppEditorActions keeps
+both buttons together at the trailing edge at their natural widths. They
+stack at that edge when necessary. In a short viewport the footer can scroll with the
+form while field focus and selection stay mounted. Dismissing a confirmation
+does not approve it. Destructive choices use the semantic danger colors.
+
+Task planning uses a switch and opens timing details in a second step.
+Exams, assignment series and scheduled tasks share a compact progress indicator
+with an accessible step count. Habit cadence uses three segments or stacked
+radio rows when labels need space or high contrast is enabled. Calendar events use small
 day/month badges with readable date/time labels; large text prioritizes the full
 date text instead of the decorative badge. Coach consent categories have compact
 outline-icon badges and fine separators. Speech models use one shared surface and
@@ -196,7 +208,8 @@ trailing Saving indicator distinguishes pending persistence without replacing
 the new outcome icon. Existing error recovery and action locks remain.
 
 Manual Capture date selection is a compact text/icon control; the selected date
-stays visible and changing it confirms draft replacement. Focus preparation
+stays visible and tapping it opens the calendar directly. Switching dates
+retains separate in-memory drafts. Focus preparation
 uses a compact passive bullet list without per-item controls and a single
 Cancel/Ready & start action row. Long lists scroll inside the dialog.
 Plan removal keeps existing compact action styling and accessible descriptions.
@@ -601,11 +614,16 @@ Android `Updates` uses the same compact ListTile/shared subtle surface, under
 Account & app > About MyLifeGraph. Version/check controls and the one-time notice use themed
 scrollable AlertDialogs with wrapping actions; no new palette or decoration.
 
-Inbox uses three equal-width compact counters, smaller category icons and a
-shared top-right icon-action row on mobile and desktop, stacked below the title
-when narrow or text is enlarged. Allowlisted cards use the interactive surface.
-Preserve accessible touch targets,
-tooltips, scalable text, item provenance and visible lifecycle feedback.
+Inbox groups three equal-width counters on one surface. The title gets the
+full line, with time and read status near it. An action row follows the message
+alongside its provenance, wrapping when space is tight. Allowlisted cards use
+the interactive surface. Preserve accessible touch targets, tooltips, scalable
+text and visible lifecycle feedback. Weekly review aligns values with their
+labels and keeps the Habit breakdown in an expandable row. Quick actions
+reserve a second line for saved status. Planning prioritizes conflicts and
+uses a single warning icon per row. Empty days in List need no card frame.
+The timer display switch in Permissions & limits uses the same device
+settings group and puts Android handoff actions in the permissions group.
 
 Category color and status color are separate vocabularies. Data categories use
 brand/data colors; they do not borrow success, attention, or danger merely to
@@ -733,18 +751,18 @@ Evening stress-source selection first highlights the row and reveals a chevron.
 The header uses a subtle brand tint; its chevron uses primary text contrast
 (near-white in dark themes). The expanded input uses the separate subtle surface.
 A second tap toggles the optional blocker; selection and typed text are retained.
-When expanded, the optional blocker remains inside the same
-outline at the choice width, with the Info action outside to its right. A subtle
-separator joins header and borderless input; no nested card frames. The expansion
-uses state motion, or no animated wrapper under reduced motion. Capture rating
-hover is neutral rather than brand-tinted; keyboard focus retains a two-pixel
-outline. Stress chips use explicit selected fills and no green hover/focus wash.
-
-Evening pressure-source help is a separate accessible info control: hover opens
-the tooltip on web, tap opens it on touch, and neither path changes the
-selection. The three influence choices remain equal-width/equal-height in one
+Each stress source has a lightly tinted rounded card. The selected card
+shows a check and chevron. Its optional blocker spans the same card.
+Expansion respects reduced motion and retains the row's
+position. One information control beside the question opens a scrollable
+list of the source labels and their examples. Each row also has its own hover
+tooltip. Neither interaction changes selection. Capture ratings share a
+number grid per question with neutral hover and visible keyboard focus.
+The three influence choices remain equal-width/equal-height in one
 row at 320 logical pixels and 200% text. Focus reflection ratings use five equal
-columns; the low/middle/high anchors align under values 1, 3, and 5.
+columns. The low, middle and high anchors align under values 1, 3 and 5.
+Low ratings offer a collapsed obstacle list. Previously selected obstacles
+and abandoned sessions open it immediately.
 
 `AppPage` owns the top-left route back control. It pops actual pushed history
 and uses an explicit feature fallback for a direct deep link. Shell navigation,
@@ -940,7 +958,7 @@ transport error require distinct words and semantics, not merely distinct
 colors.
 
 `multi-exam-plan-v1` uses real expandable review semantics, icon-plus-text
-status, wrapping before/after metrics, and full-width batch actions with at
+status, wrapping before/after metrics, and compact trailing batch actions with at
 least 44×44 targets labelled exactly `Confirm all` and `Discard`; essential
 review text is never ellipsized. Target selection, history,
 saved-refresh-failed truth, and stale review remain usable at 320 px and 200%

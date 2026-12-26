@@ -12,6 +12,7 @@ import '../../../../core/network/api_failure.dart';
 import '../../../../core/navigation/root_tab_pager.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../domain/coach_dictation_request.dart';
 import '../../application/speech_settings.dart';
 import '../providers/coach_providers.dart';
@@ -149,25 +150,16 @@ class _CoachDictationButtonState extends ConsumerState<CoachDictationButton>
       try {
         accepted = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(widget.consentTitle),
-            content: Text(
-              source != 'server' ? 'Record up to 30 seconds. Audio stays on this device. '
-              'Recognized text is shared only when you submit it. ${widget.consentEnding}' :
-              'Record up to 30 seconds. Audio is sent to the '
-              'MyLifeGraph server for transcription and is not saved. '
-              '${widget.consentEnding}',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Record'),
-              ),
-            ],
+          builder: (_) => AppConfirmationDialog(
+            title: widget.consentTitle,
+            icon: AppIcons.microphone,
+            message: source != 'server'
+                ? 'Record up to 30 seconds. Audio stays on this device. '
+                      'Recognized text is shared only when you submit it. ${widget.consentEnding}'
+                : 'Record up to 30 seconds. Audio is sent to the '
+                      'MyLifeGraph server for transcription and is not saved. '
+                      '${widget.consentEnding}',
+            confirmLabel: 'Record',
           ),
         );
       } finally {

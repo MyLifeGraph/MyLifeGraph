@@ -2,6 +2,7 @@ part of '../pages/deadline_plans_page.dart';
 
 class _MultiExamPlanSection extends StatelessWidget {
   const _MultiExamPlanSection({
+    this.showEmptyTools = true,
     required this.state,
     required this.plans,
     required this.health,
@@ -35,6 +36,7 @@ class _MultiExamPlanSection extends StatelessWidget {
   final VoidCallback onRetryExact;
   final VoidCallback onReload;
   final VoidCallback onRefreshSaved;
+  final bool showEmptyTools;
   final VoidCallback onDismissError;
 
   @override
@@ -70,99 +72,108 @@ class _MultiExamPlanSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (showEmptyTools || candidates.isNotEmpty || state.lastOutcome != null ||
+            state.operation == MultiExamPlanOperation.proposing)
         AppCard(
           key: const ValueKey('multi-exam-balance-cta'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(AppIcons.tuneOutlined),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Redistribute study time',
-                      style: Theme.of(context).textTheme.titleLarge,
+          child: AppEditorFields(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(AppIcons.tuneOutlined),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Redistribute study time',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                  ],
+                ),
+                if (candidates.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text(
+                    'Nothing moves until you confirm. Your external calendars stay unchanged.',
+                  ),
+                ] else ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Confirm an exam plan to use this.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+                if (candidates.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('multi-exam-target-picker'),
+                  initialValue: selected,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: const InputDecoration(
+                    labelText: 'Choose an exam',
+                  ),
+                  items: [
+                    for (final plan in candidates)
+                      DropdownMenuItem(
+                        value: plan.id,
+                        child: Text(
+                          _multiExamCandidateLabel(plan, health),
+                          softWrap: true,
+                        ),
+                      ),
+                  ],
+                  onChanged: mutationsBlocked ? null : onSelectTarget,
+                ),
+                ],
+                if (hasSinglePreview) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Confirm or discard the existing single-plan preview first.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (candidates.isNotEmpty) ...[
-                const Text(
-                  'Preview a new split across exams. Nothing moves until you confirm; external calendars stay unchanged.',
+                if (candidates.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    key: const ValueKey('multi-exam-preview-button'),
+                    onPressed:
+                        selected == null ||
+                            hasSinglePreview ||
+                            mutationsBlocked ||
+                            state.requiresExactRetry ||
+                            state.metadataStatus !=
+                                MultiExamPlanMetadataStatus.current
+                        ? null
+                        : onPropose,
+                    icon: const Icon(AppIcons.visibilityOutlined),
+                    label: const Text('Preview changes'),
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              DropdownButtonFormField<String>(
-                key: const ValueKey('multi-exam-target-picker'),
-                initialValue: selected,
-                isExpanded: true,
-                itemHeight: null,
-                decoration: const InputDecoration(
-                  labelText: 'Choose an exam',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final plan in candidates)
-                    DropdownMenuItem(
-                      value: plan.id,
-                      child: Text(
-                        _multiExamCandidateLabel(plan, health),
-                        softWrap: true,
-                      ),
-                    ),
                 ],
-                onChanged: mutationsBlocked || candidates.isEmpty
-                    ? null
-                    : onSelectTarget,
-              ),
-              if (candidates.isEmpty) ...[
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Confirm an exam plan to use this.',
-                ),
+                if (state.operation == MultiExamPlanOperation.proposing) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Semantics(
+                    liveRegion: true,
+                    label: 'Calculating exam balance preview',
+                    child: LinearProgressIndicator(),
+                  ),
+                ],
+                if (state.lastOutcome != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(_multiExamOutcomeCopy(state.lastOutcome!)),
+                  ),
+                ],
               ],
-              if (hasSinglePreview) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Confirm or discard the existing single-plan preview first.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              FilledButton.icon(
-                key: const ValueKey('multi-exam-preview-button'),
-                onPressed: selected == null ||
-                        hasSinglePreview ||
-                        mutationsBlocked ||
-                        state.requiresExactRetry ||
-                        state.metadataStatus !=
-                            MultiExamPlanMetadataStatus.current
-                    ? null
-                    : onPropose,
-                icon: const Icon(AppIcons.visibilityOutlined),
-                label: const Text('Preview changes'),
-              ),
-              if (state.operation == MultiExamPlanOperation.proposing) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Semantics(
-                  liveRegion: true,
-                  label: 'Calculating exam balance preview',
-                  child: LinearProgressIndicator(),
-                ),
-              ],
-              if (state.lastOutcome != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(_multiExamOutcomeCopy(state.lastOutcome!)),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
         if (state.savedButRefreshFailed)
@@ -378,23 +389,19 @@ class _MultiExamPlanReviewCard extends StatelessWidget {
                 'Confirming applies every listed Exam revision atomically. Discarding removes only this batch preview and never cancels an active preparation plan.',
               ),
               const SizedBox(height: AppSpacing.md),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('multi-exam-confirm-all'),
-                    onPressed: canConfirm ? onConfirm : null,
-                    icon: const Icon(AppIcons.eventAvailableOutlined),
-                    label: const Text('Confirm all'),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    key: const ValueKey('multi-exam-discard'),
-                    onPressed: canCancel ? onCancel : null,
-                    icon: const Icon(AppIcons.cancelOutlined),
-                    label: const Text('Discard'),
-                  ),
-                ],
+              AppEditorActions(
+                primary: FilledButton.icon(
+                  key: const ValueKey('multi-exam-confirm-all'),
+                  onPressed: canConfirm ? onConfirm : null,
+                  icon: const Icon(AppIcons.eventAvailableOutlined),
+                  label: const Text('Confirm all'),
+                ),
+                secondary: OutlinedButton.icon(
+                  key: const ValueKey('multi-exam-discard'),
+                  onPressed: canCancel ? onCancel : null,
+                  icon: const Icon(AppIcons.cancelOutlined),
+                  label: const Text('Discard'),
+                ),
               ),
             ],
           ],
@@ -479,9 +486,13 @@ class _MultiExamPlanErrorCard extends StatelessWidget {
                       : 'No automatic plan movement occurred. Review current plans before trying again.',
             ),
             const SizedBox(height: AppSpacing.md),
-            Wrap(
+            OverflowBar(
+              alignment: !exactRetry && !stale
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              overflowAlignment: OverflowBarAlignment.end,
               spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
+              overflowSpacing: AppSpacing.sm,
               children: [
                 OutlinedButton(
                   onPressed: exactRetry ? onRetryExact : onReload,

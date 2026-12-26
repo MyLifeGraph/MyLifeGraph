@@ -132,7 +132,9 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
           if (visibility.showAll)
             Padding(
               key: const ValueKey('today-all-tasks'),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              padding: MediaQuery.sizeOf(context).width < 600
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Column(
                 children: [
                   if (canExecute)
@@ -739,20 +741,28 @@ class _TaskCard extends StatelessWidget {
           if (isUpdating)
             const _SavingIndicator()
           else if (!isUpdating) ...[
-            if (task.isDeadlinePlanManaged) ...[
-              if (onStartFocus != null)
-                IconButton(
-                  tooltip: 'Focus on ${task.title}',
-                  onPressed: onStartFocus,
-                  icon: const Icon(AppIcons.timerOutlined),
-                ),
-              if (onRestore != null || onComplete != null)
-                IconButton(
-                  tooltip: 'Open preparation plan',
-                  onPressed: onRestore ?? onComplete,
-                  icon: const Icon(AppIcons.arrowForward),
-                ),
-            ] else ...[
+            if (task.isDeadlinePlanManaged)
+              Flex(
+                direction: MediaQuery.sizeOf(context).width < 600
+                    ? Axis.vertical
+                    : Axis.horizontal,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onStartFocus != null)
+                    IconButton(
+                      tooltip: 'Focus on ${task.title}',
+                      onPressed: onStartFocus,
+                      icon: const Icon(AppIcons.timerOutlined),
+                    ),
+                  if (onRestore != null || onComplete != null)
+                    IconButton(
+                      tooltip: 'Open preparation plan',
+                      onPressed: onRestore ?? onComplete,
+                      icon: const Icon(AppIcons.arrowForward),
+                    ),
+                ],
+              )
+            else ...[
               if (onComplete != null && !compact)
                 IconButton(
                   tooltip: 'Complete task ${task.title}',

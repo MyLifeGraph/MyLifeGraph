@@ -506,7 +506,7 @@ void main() {
     expect(find.text('Evening check-in'), findsOneWidget);
     expect(find.text('Morning check-in'), findsOneWidget);
     expect(find.text('Habit completion'), findsNothing);
-    expect(find.text('Habit management'), findsNothing);
+    expect(find.text('Manage habits'), findsNothing);
   });
 
   testWidgets('phone Settings slides to Profile and returns to search', (
@@ -590,7 +590,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Synced Planner unavailable'), findsOneWidget);
     expect(find.byKey(const ValueKey('planner-locked')), findsOneWidget);
-    expect(find.text('Habit management'), findsNothing);
+    expect(find.text('Manage habits'), findsNothing);
 
     router.go(AppRoutes.weeklyReview);
     await tester.pumpAndSettle();

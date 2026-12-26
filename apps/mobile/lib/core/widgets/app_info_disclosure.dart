@@ -134,6 +134,7 @@ class AppInfoDisclosure extends StatefulWidget {
     this.layout = AppInfoDisclosureLayout.standard,
     this.keyPrefix = 'app-info',
     this.useDialog = false,
+    this.popupContent,
     super.key,
   });
 
@@ -143,6 +144,10 @@ class AppInfoDisclosure extends StatefulWidget {
   final TextStyle? descriptionStyle;
   final AppInfoDisclosureLayout layout;
   final bool useDialog;
+
+  /// Optional structured content for an anchored popover. The plain
+  /// description stays available for inline explanations.
+  final Widget? popupContent;
   final String keyPrefix;
 
   @override
@@ -328,12 +333,14 @@ class _AppInfoDisclosureState extends State<AppInfoDisclosure> {
           PopupMenuItem<void>(
             enabled: false,
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text(
-              widget.description,
-              style:
-                  widget.descriptionStyle ??
-                  Theme.of(context).textTheme.bodyMedium,
-            ),
+            child:
+                widget.popupContent ??
+                Text(
+                  widget.description,
+                  style:
+                      widget.descriptionStyle ??
+                      Theme.of(context).textTheme.bodyMedium,
+                ),
           ),
         ],
       );

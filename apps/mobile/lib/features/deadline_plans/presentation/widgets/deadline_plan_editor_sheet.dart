@@ -1,16 +1,68 @@
 part of '../pages/deadline_plans_page.dart';
 
+enum _StudySection {
+  rhythm('Study rhythm', AppIcons.schedule),
+  limits('Limits', AppIcons.stackedBarChartOutlined),
+  availability('Availability', AppIcons.calendarMonthOutlined);
+
+  const _StudySection(this.title, this.icon);
+  final String title;
+  final IconData icon;
+}
+
+String _blockSummary(int minutes) => minutes < 25 || minutes > 180
+    ? 'Set block length'
+    : '$minutes min per block';
+
+String _limitsSummary(int? daily, int bufferDays, int blockLength) =>
+    daily == null || daily < blockLength || daily > 480
+    ? 'Set daily limit'
+    : '${_duration(daily)}/day · $bufferDays ${bufferDays == 1 ? 'clear day' : 'clear days'}';
+
+class _PreparationHeader extends StatelessWidget {
+  const _PreparationHeader({
+    required this.title,
+    required this.closeLabel,
+    this.progress,
+    this.closeKey,
+  });
+
+  final Widget title;
+  final String closeLabel;
+  final Widget? progress;
+  final Key? closeKey;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: Row(
+      children: [
+        Expanded(child: title),
+        const SizedBox(width: AppSpacing.sm),
+        if (progress != null) progress!,
+        IconButton(
+          key: closeKey,
+          tooltip: closeLabel,
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(AppIcons.close),
+        ),
+      ],
+    ),
+  );
+}
+
 enum _DeadlineReplanContext { general, workload, missed }
 
 class _PreparationSessionPicker extends StatefulWidget {
   const _PreparationSessionPicker({
-    required this.minutes,
+    required this.input,
     required this.onChanged,
     this.uniformChoices = false,
   });
 
-  final int minutes;
-  final ValueChanged<int> onChanged;
+  final String input;
+  int get minutes => int.tryParse(input.trim()) ?? 0;
+  final ValueChanged<String> onChanged;
   final bool uniformChoices;
 
   @override
@@ -47,7 +99,7 @@ class _PreparationSessionPickerState extends State<_PreparationSessionPicker> {
               selected: !_custom && widget.minutes == minutes,
               onSelected: (_) {
                 setState(() => _custom = false);
-                widget.onChanged(minutes);
+                widget.onChanged(minutes.toString());
               },
             ),
           ChoiceChip(
@@ -72,7 +124,7 @@ class _PreparationSessionPickerState extends State<_PreparationSessionPicker> {
         const SizedBox(height: AppSpacing.sm),
         TextFormField(
           key: const ValueKey('preparation-session-minutes'),
-          initialValue: '${widget.minutes}',
+          initialValue: widget.input,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
             labelText: 'Focus block (minutes)',
@@ -85,8 +137,7 @@ class _PreparationSessionPickerState extends State<_PreparationSessionPicker> {
                 ? 'Enter 25–180 minutes.'
                 : null;
           },
-          onChanged: (value) =>
-              widget.onChanged(int.tryParse(value.trim()) ?? 0),
+          onChanged: widget.onChanged,
         ),
       ],
     ],
@@ -209,7 +260,10 @@ class _DeadlinePlanEditorSheet extends StatefulWidget {
 class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
   final ScrollController _wizardScrollController = ScrollController();
   final GlobalKey _compactFormKey = GlobalKey();
-  final ExpansibleController _studySettingsController = ExpansibleController();
+  _StudySection? _section;
+  final _optionKeys = {
+    for (final section in _StudySection.values) section: GlobalKey(),
+  };
   late final TextEditingController _titleController;
   late final TextEditingController _totalHoursController;
   late final TextEditingController _totalMinutesController;
@@ -219,7 +273,8 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
   DateTime? _deadline;
   DateTime? _deadlineDateHint;
   int _step = 0;
-  int _sessionMinutes = 50;
+  late String _sessionInput;
+  int get _sessionMinutes => int.tryParse(_sessionInput.trim()) ?? 0;
   int _bufferDays = 1;
   late DateTime _planningStart;
   late DeadlinePlanSourceKind _sourceKind;
@@ -279,10 +334,11 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     _deadlineDateHint = _deadline == null
         ? DateTime.tryParse(widget.initialDeadlineOn ?? '')
         : null;
-    _sessionMinutes =
-        retained?.preferredSessionMinutes ??
-        existing?.preferredSessionMinutes ??
-        50;
+    _sessionInput =
+        (retained?.preferredSessionMinutes ??
+                existing?.preferredSessionMinutes ??
+                50)
+            .toString();
     _bufferDays = retained?.bufferDays ?? existing?.bufferDays ?? 1;
     final now = _profileLocal(_now);
     final localDeadline = _deadline == null ? null : _profileLocal(_deadline!);
@@ -324,7 +380,6 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
 
   @override
   void dispose() {
-    _studySettingsController.dispose();
     _wizardScrollController.dispose();
     _titleController.dispose();
     _totalHoursController.dispose();
@@ -338,7 +393,7 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     if (_showExistingSummary) {
       return _buildExistingSummary(context);
     }
-    if (_compactExam) return _buildCompactExam(context);
+    if (_compactExam) return _buildExamSteps(context);
     final form = SingleChildScrollView(
       controller: _wizardScrollController,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -355,28 +410,15 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
                       ? 'Study rhythm'
                       : widget.existing != null
                       ? 'Edit plan'
-                      : widget.lockKind && _kind == DeadlinePlanKind.exam
-                      ? 'New exam'
                       : 'Plan study time',
                   style: Theme.of(context).textTheme.titleLarge,
                   key: const ValueKey('deadline-editor-heading'),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text('${_step + 1} / 3'),
+              AppEditorProgress(step: _step, count: _guidedCalendar ? 2 : 3),
             ],
           ),
-          if (_kind == DeadlinePlanKind.exam &&
-              _savedHealthStillMatches &&
-              widget.savedExamHealth != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'Current saved Exam values',
-              key: ValueKey('saved-exam-health-editor'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _SavedExamHealthSummary(exam: widget.savedExamHealth!),
-          ],
           const SizedBox(height: AppSpacing.md),
           if (_step == 0) _buildIdentityStep(context),
           if (_step == 1) ...[
@@ -403,14 +445,6 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
                     setState(() => _planOptionsExpanded = expanded),
                 children: [_buildPreferencesStep(context)],
               ),
-              if (!_planOptionsExpanded) ...[
-                if (_healthPreviewError != null)
-                  const Text(
-                    'The capacity check could not be loaded. Open Adjust plan to retry.',
-                  ),
-                if (_healthPreview != null)
-                  _ExamPlanHealthPreviewView(exam: _healthPreview!.exam),
-              ],
               const SizedBox(height: AppSpacing.sm),
               const Text(
                 'Next: review suggested study sessions. Confirm only when ready.',
@@ -424,132 +458,134 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     return _withPinnedNavigation(context, form);
   }
 
-  Widget _buildCompactExam(BuildContext context) {
+  void _showStep(int step, {bool settings = false}) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _planOptionsExpanded = settings;
+      _section = null;
+      _validationMessage = null;
+    });
+    if (_wizardScrollController.hasClients) _wizardScrollController.jumpTo(0);
+  }
+
+  void _previous() {
+    if (_step == 0) {
+      Navigator.of(context).pop();
+    } else {
+      _showStep(_compactExam && _planOptionsExpanded ? _step : _step - 1);
+    }
+  }
+
+  Widget _buildExamSteps(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = _step == 1 && _planOptionsExpanded;
+    final inset = MediaQuery.sizeOf(context).width < 400
+        ? AppSpacing.md
+        : AppSpacing.lg;
     final dailyCap = int.tryParse(_dailyCapController.text.trim());
-    return _withPinnedNavigation(
-      context,
-      SingleChildScrollView(
-        controller: _wizardScrollController,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          key: _compactFormKey,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Visibility(
-              visible: !_planOptionsExpanded,
-              maintainState: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildIdentityStep(context),
-                  const SizedBox(height: AppSpacing.lg),
-                  _buildEstimateStep(context, compact: true),
-                ],
-              ),
-            ),
-            if (_planOptionsExpanded)
-              Text(
-                '${_titleController.text.trim().isEmpty ? 'Untitled exam' : _titleController.text.trim()} · '
-                '${_totalMinutes == null ? 'Set study time' : _duration(_totalMinutes!)}',
-                key: const ValueKey('deadline-study-settings-summary'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            const SizedBox(height: AppSpacing.md),
-            ExpansionTile(
-              key: const ValueKey('deadline-study-settings'),
-              controller: _studySettingsController,
-              tilePadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.sm,
-                AppSpacing.md,
-                AppSpacing.md,
-              ),
-              shape: const Border(),
-              collapsedShape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-                side: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
+    final locked = widget.lockKind && widget.existing == null;
+    final title = settings
+        ? 'Study settings'
+        : widget.existing == null
+        ? 'New exam'
+        : 'Edit plan';
+    return PopScope<DeadlinePlanProposalDraft>(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _step > 0) _previous();
+      },
+      child: _withPinnedNavigation(
+        context,
+        SingleChildScrollView(
+          controller: _wizardScrollController,
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            AppSpacing.sm,
+            inset,
+            AppSpacing.md,
+          ),
+          child: Column(
+            key: _compactFormKey,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppEditorStep(
+                step: (_step, settings),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_step == 0) ...[
+                      _buildIdentityStep(context),
+                      if (_savedHealthStillMatches &&
+                          widget.savedExamHealth != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        const Text(
+                          'Current saved Exam values',
+                          key: ValueKey('saved-exam-health-editor'),
+                        ),
+                        _SavedExamHealthSummary(exam: widget.savedExamHealth!),
+                      ],
+                    ] else if (settings) ...[
+                      Text(
+                        '${_titleController.text.trim()} · '
+                        '${_totalMinutes == null ? 'Set study time' : _duration(_totalMinutes!)}',
+                        key: const ValueKey('deadline-study-settings-summary'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: context.visualTokens.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      _buildPreferencesStep(context),
+                    ] else ...[
+                      _buildEstimateStep(context, compact: true),
+                      const SizedBox(height: AppSpacing.md),
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('deadline-study-settings'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const AppMenuIcon(AppIcons.tune),
+                        title: const Text('Study settings'),
+                        subtitle: Text(
+                          '${_blockSummary(_sessionMinutes)} · '
+                          '${dailyCap == null || dailyCap < _sessionMinutes || dailyCap > 480 ? 'Set daily limit' : 'max ${_duration(dailyCap)}/day'}',
+                        ),
+                        trailing: const AppMenuIcon.end(),
+                        onTap: () => _showStep(1, settings: true),
+                      ),
+                      if (_healthPreview != null ||
+                          _healthPreviewError != null ||
+                          _healthPreviewLoading)
+                        _capacityResult(context),
+                    ],
+                  ],
                 ),
               ),
-              maintainState: true,
-              onExpansionChanged: (expanded) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                setState(() => _planOptionsExpanded = expanded);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && _wizardScrollController.hasClients) {
-                    _wizardScrollController.jumpTo(0);
-                  }
-                });
-              },
-              leading: const Icon(AppIcons.tune),
-              title: const Text('Study settings'),
-              subtitle: _planOptionsExpanded
-                  ? null
-                  : Text(
-                      '$_sessionMinutes min blocks · '
-                      '${dailyCap == null ? 'Set daily limit' : 'max ${_duration(dailyCap)}/day'}\n'
-                      '$_bufferDays ${_bufferDays == 1 ? 'clear day' : 'clear days'} · '
-                      'start ${DateFormat.MMMd().format(_planningStart)}',
-                    ),
-              children: [_buildPreferencesStep(context)],
-            ),
-            if (_planOptionsExpanded) ...[
-              const SizedBox(height: AppSpacing.sm),
-              TextButton.icon(
-                key: const ValueKey('deadline-back-to-details'),
-                onPressed: _studySettingsController.collapse,
-                icon: const Icon(AppIcons.arrowUpward),
-                label: const Text('Back to exam details'),
-              ),
             ],
-            if (_savedHealthStillMatches && widget.savedExamHealth != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Current saved Exam values',
-                key: ValueKey('saved-exam-health-editor'),
-              ),
-              _SavedExamHealthSummary(exam: widget.savedExamHealth!),
-            ],
-          ],
+          ),
         ),
-      ),
-      header: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Semantics(
-                key: widget.lockKind && widget.existing == null
-                    ? const ValueKey('deadline-locked-kind')
-                    : null,
-                label: widget.lockKind && widget.existing == null
-                    ? 'Exam, type cannot be changed'
-                    : null,
-                header: true,
-                child: Text(
-                  widget.existing == null ? 'New exam' : 'Edit plan',
-                  key: const ValueKey('deadline-editor-heading'),
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
+        header: Padding(
+          padding: EdgeInsets.only(left: inset, right: inset - AppSpacing.sm),
+          child: _PreparationHeader(
+            closeKey: const ValueKey('deadline-editor-close'),
+            closeLabel: 'Close exam editor',
+            progress: settings
+                ? null
+                : AppEditorProgress(step: _step, count: 2),
+            title: Semantics(
+              key: locked && _step == 0
+                  ? const ValueKey('deadline-locked-kind')
+                  : null,
+              label: locked && _step == 0
+                  ? 'Exam, type cannot be changed'
+                  : null,
+              header: true,
+              child: Text(
+                title,
+                key: const ValueKey('deadline-editor-heading'),
+                style: theme.textTheme.titleLarge,
               ),
             ),
-            IconButton(
-              key: const ValueKey('deadline-editor-close'),
-              tooltip: 'Close exam editor',
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(AppIcons.close),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -614,6 +650,12 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
                               child: SingleChildScrollView(
                                 child: Text(
                                   _validationMessage!,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.error,
+                                      ),
                                   key: const ValueKey(
                                     'deadline-editor-validation',
                                   ),
@@ -621,7 +663,7 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
                               ),
                             ),
                           )
-                        else
+                        else if (_step == 1)
                           Text(
                             'Preview first. Confirm to reserve time.',
                             style: Theme.of(context).textTheme.bodySmall,
@@ -805,49 +847,22 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
   }
 
   Widget _buildNavigation(BuildContext context) {
+    final last =
+        _step == 2 || (_step == 1 && (_compactExam || _guidedCalendar));
     final secondary = TextButton(
-      style: _compactExam
-          ? TextButton.styleFrom(
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
-            )
+      key: _compactExam && _planOptionsExpanded
+          ? const ValueKey('deadline-back-to-details')
           : null,
-      onPressed: _compactExam || _step == 0
-          ? () => Navigator.of(context).pop()
-          : () {
-              setState(() => _step -= 1);
-              _wizardScrollController.jumpTo(0);
-            },
-      child: Text(_compactExam || _step == 0 ? 'Cancel' : 'Back'),
+      onPressed: _previous,
+      child: Text(_step == 0 ? 'Cancel' : 'Back'),
     );
     final primary = FilledButton(
-      onPressed: _compactExam || _step == 2 ? _submit : _next,
-      child: Text(
-        _compactExam || _step == 2 || _guidedCalendar && _step == 1
-            ? 'Create preview'
-            : 'Continue',
-      ),
+      key: const ValueKey('deadline-editor-next'),
+      onPressed: last ? _submit : _next,
+      child: Text(last ? 'Create preview' : 'Continue'),
     );
 
-    if (MediaQuery.textScalerOf(context).scale(16) >= 28) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          primary,
-          const SizedBox(height: AppSpacing.sm),
-          secondary,
-        ],
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(child: secondary),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: primary),
-      ],
-    );
+    return AppEditorActions(primary: primary, secondary: secondary);
   }
 
   Widget _buildIdentityStep(BuildContext context) {
@@ -895,7 +910,8 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
           const Text('Add study sessions before this event.'),
         ],
         if (!(_compactExam && widget.lockKind && widget.existing == null)) ...[
-          const SizedBox(height: AppSpacing.md),
+          if (!_compactExam || _guidedCalendar)
+            const SizedBox(height: AppSpacing.md),
           if (widget.lockKind && _kind != null)
             AppStatusPill(
               key: const ValueKey('deadline-locked-kind'),
@@ -918,11 +934,9 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
               ],
               selected: _kind == null ? const {} : {_kind!},
               onSelectionChanged: (values) {
-                _studySettingsController.collapse();
                 setState(() {
                   _clearHealthPreview();
-                  // Assignment's optional panel and Exam's controller have
-                  // separate lifetimes; enter either kind at its details.
+                  _section = null;
                   _planOptionsExpanded = false;
                   _kind = values.isEmpty ? null : values.single;
                   if (!_dailyCapWasManuallyEdited && _kind != null) {
@@ -973,14 +987,31 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
           controller: _titleController,
           maxLength: 160,
           onChanged: (_) => setState(_clearHealthPreview),
-          decoration: const InputDecoration(
-            labelText: 'Title',
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: _compactExam ? 'Exam name' : 'Title',
             counterText: '',
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            children: [
+              Text('Finish by', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                widget.profileTimezone,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.visualTokens.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpacing.sm),
-        const Text('Finish by'),
-        const SizedBox(height: AppSpacing.xs),
         _editorPair(
           context,
           OutlinedButton.icon(
@@ -1004,10 +1035,6 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
             ),
           ),
           retainWrap: !_compactExam,
-        ),
-        Text(
-          widget.profileTimezone,
-          style: Theme.of(context).textTheme.bodySmall,
         ),
         if (widget.sourceKind == DeadlinePlanSourceKind.calendarEvent) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -1059,10 +1086,13 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
         ),
         Text(
           compact
-              ? 'Focused work only'
+              ? 'How much focus time do you need, excluding breaks?'
               : 'Focused work only · no breaks or classes.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.visualTokens.textSecondary,
+          ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         _DurationFields(
           prefix: 'deadline-total',
           hours: _totalHoursController,
@@ -1114,18 +1144,18 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _studySettingsGroup(context, 'Study rhythm', AppIcons.schedule, [
+        _studySettingsGroup(_StudySection.rhythm, [
           _PreparationSessionPicker(
-            minutes: _sessionMinutes,
+            input: _sessionInput,
             uniformChoices: _compactExam,
             onChanged: (minutes) => setState(() {
               _clearHealthPreview();
-              _sessionMinutes = minutes;
+              _sessionInput = minutes;
             }),
           ),
         ]),
-        const SizedBox(height: AppSpacing.md),
-        _studySettingsGroup(context, 'Limits', AppIcons.stackedBarChartOutlined, [
+        if (!_compactExam) const SizedBox(height: AppSpacing.sm),
+        _studySettingsGroup(_StudySection.limits, [
           _editorPair(
             context,
             Column(
@@ -1194,112 +1224,73 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
           ),
           const SizedBox(height: AppSpacing.md),
           if (_compactExam) ...[
-            InputDecorator(
-              decoration: const InputDecoration(labelText: 'Total budget'),
-              child: widget.budgetControlBuilder != null
-                  ? widget.budgetControlBuilder!(
-                      () => setState(_clearHealthPreview),
-                    )
-                  : Text(
-                      !widget.accountDailyPreparationBudgetKnown
-                          ? 'Total budget unavailable'
-                          : widget.accountDailyPreparationBudgetMinutes == null
-                          ? 'All plans · No limit'
-                          : 'All plans · ${_duration(widget.accountDailyPreparationBudgetMinutes!)} / day',
-                    ),
-            ),
-            const SizedBox(height: AppSpacing.md),
+            widget.budgetControlBuilder != null
+                ? widget.budgetControlBuilder!(
+                    () => setState(_clearHealthPreview),
+                  )
+                : Text(
+                    !widget.accountDailyPreparationBudgetKnown
+                        ? 'Total budget unavailable'
+                        : widget.accountDailyPreparationBudgetMinutes == null
+                        ? 'All plans · No limit'
+                        : 'All plans · ${_duration(widget.accountDailyPreparationBudgetMinutes!)} / day',
+                  ),
           ],
         ]),
-        const SizedBox(height: AppSpacing.md),
-        _studySettingsGroup(
-          context,
-          'Availability',
-          AppIcons.calendarMonthOutlined,
-          [
-            _editorPair(
-              context,
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: _pickPlanningStart,
-                    icon: const Icon(AppIcons.todayOutlined),
-                    label: Text(
-                      'Start · ${DateFormat.yMMMd().format(_planningStart)}',
-                    ),
+        if (!_compactExam) const SizedBox(height: AppSpacing.md),
+        _studySettingsGroup(_StudySection.availability, [
+          _editorPair(
+            context,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _pickPlanningStart,
+                  icon: const Icon(AppIcons.todayOutlined),
+                  label: Text(
+                    'Start · ${DateFormat.yMMMd().format(_planningStart)}',
                   ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: _compactExam
-                          ? Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
-                            )
-                          : null,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
-                    ),
-                    child: ListTile(
-                      contentPadding: _compactExam
-                          ? const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            )
-                          : EdgeInsets.zero,
-                      leading: const Icon(AppIcons.eventBusyOutlined),
-                      title: const Text('Busy times'),
-                      subtitle: const Text('Planner · no automatic sync'),
-                      trailing: const Icon(AppIcons.openInNewOutlined),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        widget.onOpenPlanner();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              compact: false,
+                ),
+              ],
             ),
-            if (_kind == DeadlinePlanKind.exam) ...[
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                width: _compactExam ? double.infinity : null,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('exam-plan-health-preview'),
-                  onPressed: _healthPreviewLoading
-                      ? null
-                      : _checkExamPlanHealth,
-                  icon: _healthPreviewLoading
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(AppIcons.autoGraphOutlined),
-                  label: const Text('Check capacity'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              const Text('No changes saved.'),
-              if (_healthPreviewError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'The capacity check could not be loaded. This transport error is separate from an Availability unknown result.',
-                  key: ValueKey('exam-plan-health-preview-error'),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const AppMenuIcon(AppIcons.eventBusyOutlined),
+                  title: const Text('Busy times'),
+                  subtitle: const Text('Planner · no automatic sync'),
+                  trailing: const Icon(AppIcons.openInNewOutlined),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onOpenPlanner();
+                  },
                 ),
               ],
-              if (_healthPreview != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                _ExamPlanHealthPreviewView(exam: _healthPreview!.exam),
-              ],
-            ],
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
+            ),
+            compact: false,
+          ),
+        ]),
+        if (_compactExam) ...[
+          const Divider(height: 1),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
+              key: const ValueKey('exam-plan-health-preview'),
+              onPressed: _healthPreviewLoading ? null : _checkExamPlanHealth,
+              icon: _healthPreviewLoading
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(AppIcons.autoGraphOutlined),
+              label: const Text('Check capacity'),
+            ),
+          ),
+          _capacityResult(context),
+        ],
         const ExpansionTile(
           key: ValueKey('deadline-planning-details'),
           tilePadding: EdgeInsets.zero,
@@ -1319,30 +1310,62 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     );
   }
 
-  Widget _studySettingsGroup(
-    BuildContext context,
-    String title,
-    IconData icon,
-    List<Widget> children,
-  ) {
+  Widget _capacityResult(BuildContext context) {
+    if (_healthPreviewError != null) {
+      return const Padding(
+        padding: EdgeInsets.only(top: AppSpacing.sm),
+        child: Text(
+          'The capacity check could not be loaded. This transport error is separate from an Availability unknown result.',
+          key: ValueKey('exam-plan-health-preview-error'),
+        ),
+      );
+    }
+    if (_healthPreview != null) {
+      return _ExamPlanHealthPreviewView(exam: _healthPreview!.exam);
+    }
+    if (_healthPreviewLoading && !_planOptionsExpanded) {
+      return const LinearProgressIndicator();
+    }
+    return const SizedBox.shrink();
+  }
+
+  void _revealSection(_StudySection section) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _section != section) return;
+      final target = _optionKeys[section]!.currentContext;
+      if (target != null) Scrollable.ensureVisible(target);
+    });
+  }
+
+  Widget _studySettingsGroup(_StudySection section, List<Widget> children) {
     if (!_compactExam) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,
       );
     }
-    return AppSurface(
-      variant: AppSurfaceVariant.subtle,
-      padding: EdgeInsets.zero,
-      child: ExpansionTile(
-        key: ValueKey('exam-settings-$title'),
-        initiallyExpanded: true,
-        maintainState: true,
-        shape: const Border(),
-        collapsedShape: const Border(),
-        leading: Icon(icon),
-        title: Text(title),
-        childrenPadding: const EdgeInsets.all(AppSpacing.md),
+    final summary = switch (section) {
+      _StudySection.rhythm => _blockSummary(_sessionMinutes),
+      _StudySection.limits => _limitsSummary(
+        int.tryParse(_dailyCapController.text.trim()),
+        _bufferDays,
+        _sessionMinutes,
+      ),
+      _StudySection.availability =>
+        'Start · ${DateFormat.yMMMd().format(_planningStart)}',
+    };
+    return KeyedSubtree(
+      key: _optionKeys[section],
+      child: _StudyOption(
+        key: ValueKey('exam-settings-${section.title}'),
+        section: section,
+        summary: summary,
+        expanded: _section == section,
+        onToggle: () {
+          FocusScope.of(context).unfocus();
+          setState(() => _section = _section == section ? null : section);
+          if (_section != null) _revealSection(section);
+        },
         children: children,
       ),
     );
@@ -1387,6 +1410,14 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
 
   void _next() {
     if (_step == 0) {
+      if (_compactExam && _titleController.text.trim().isEmpty) {
+        _showValidation('Enter an exam title.');
+        return;
+      }
+      if (_compactExam && _deadline == null) {
+        _showValidation('Choose the exam date and time.');
+        return;
+      }
       if (_kind == null ||
           _titleController.text.trim().isEmpty ||
           _deadline == null) {
@@ -1419,11 +1450,7 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
         return;
       }
     }
-    setState(() {
-      _step += 1;
-      _planOptionsExpanded = false;
-    });
-    _wizardScrollController.jumpTo(0);
+    _showStep(_step + 1);
   }
 
   Future<void> _pickDeadline({bool timeOnly = false}) async {
@@ -1538,16 +1565,27 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
         _totalMinutes! > 30000) {
       _showValidation(
         'Enter 30 minutes to 500 hours of total preparation.',
-        revealDetails: true,
+        revealEstimate: true,
       );
       return null;
     }
     if (_sessionMinutes < 25 || _sessionMinutes > 180) {
-      _showValidation('Enter a focus block from 25 to 180 minutes.');
+      _showValidation(
+        'Enter a focus block from 25 to 180 minutes.',
+        section: _StudySection.rhythm,
+      );
       return null;
     }
     final total = _totalMinutes;
     final dailyCap = int.tryParse(_dailyCapController.text.trim());
+    if (_compactExam &&
+        (dailyCap == null || dailyCap < _sessionMinutes || dailyCap > 480)) {
+      _showValidation(
+        'Set the daily limit between $_sessionMinutes and 480 minutes.',
+        section: _StudySection.limits,
+      );
+      return null;
+    }
     if (total == null ||
         dailyCap == null ||
         _kind == null ||
@@ -1587,6 +1625,7 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
     if (horizonDays < 0 || horizonDays > 366) {
       _showValidation(
         'Planning must start no later than the deadline date and span at most 366 days.',
+        section: _StudySection.availability,
       );
       return null;
     }
@@ -1663,10 +1702,20 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
   int? get _totalMinutes =>
       _durationInput(_totalHoursController.text, _totalMinutesController.text);
 
-  void _showValidation(String message, {bool revealDetails = false}) {
+  void _showValidation(
+    String message, {
+    bool revealDetails = false,
+    bool revealEstimate = false,
+    _StudySection? section,
+  }) {
     if (_compactExam) {
-      if (revealDetails && _planOptionsExpanded) {
-        _studySettingsController.collapse();
+      if (_showExistingSummary) setState(() => _showExistingSummary = false);
+      if (revealDetails || revealEstimate) {
+        _showStep(revealDetails ? 0 : 1);
+      } else if (section != null) {
+        if (!_planOptionsExpanded) _showStep(1, settings: true);
+        _section = section;
+        _revealSection(section);
       }
       setState(() => _validationMessage = message);
       return;
@@ -1675,4 +1724,57 @@ class _DeadlinePlanEditorSheetState extends State<_DeadlinePlanEditorSheet> {
       SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
+}
+
+/// Keep the current value visible without making every input compete for space.
+class _StudyOption extends StatelessWidget {
+  const _StudyOption({
+    super.key,
+    required this.section,
+    required this.summary,
+    required this.expanded,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final _StudySection section;
+  final String summary;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Divider(height: 1),
+      Semantics(
+        expanded: expanded,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: AppMenuIcon(section.icon),
+          title: Text(section.title),
+          subtitle: expanded ? null : Text(summary),
+          trailing: AppMenuIcon.end(
+            icon: expanded ? AppIcons.expandLess : AppIcons.expandMore,
+          ),
+          onTap: onToggle,
+        ),
+      ),
+      Visibility(
+        visible: expanded,
+        maintainState: true,
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.sm,
+            bottom: AppSpacing.md,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        ),
+      ),
+    ],
+  );
 }
