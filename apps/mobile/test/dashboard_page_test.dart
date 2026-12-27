@@ -4,6 +4,8 @@ import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:my_life_graph/core/navigation/app_routes.dart';
 import 'package:my_life_graph/core/widgets/app_card.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
 import 'package:my_life_graph/core/navigation/tab_preview.dart';
@@ -40,15 +42,21 @@ class _ObservedTasks extends UnmodifiableListView<PlanItem> {
 
 void main() {
   if (captureUiCatalog) setUpAll(loadCatalogFonts);
-  testWidgets('returning Today is read-only until its new snapshot arrives', (tester) async {
+  testWidgets('returning Today is read-only until its new snapshot arrives', (
+    tester,
+  ) async {
     final old = _todaySnapshot();
     final preview = TabPreview<DashboardSnapshot>(() => old.localDate!)
       ..remember(old, old.localDate);
     final next = Completer<DashboardSnapshot>();
     await _pumpDashboard(tester, snapshotFuture: next.future, preview: preview);
-    TodayOverviewSections section() => tester.widget(find.byType(TodayOverviewSections));
+    TodayOverviewSections section() =>
+        tester.widget(find.byType(TodayOverviewSections));
     expect(section().snapshot, same(old));
     expect(section().canExecute, isFalse);
+    expect(find.byTooltip('Complete task Due task'), findsNothing);
+    expect(find.byTooltip('Focus on Due task'), findsNothing);
+    expect(find.text('Skip'), findsNothing);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is CircularProgressIndicator && widget.value == null,
@@ -60,10 +68,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(section().snapshot, same(fresh));
     expect(section().canExecute, isTrue);
+    expect(find.byTooltip('Complete task Due task'), findsOneWidget);
+    expect(find.byTooltip('Focus on Due task'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
     expect(preview.current, same(fresh));
   });
 
-  testWidgets('failed return drops the Today preview and shows Retry', (tester) async {
+  testWidgets('failed return drops the Today preview and shows Retry', (
+    tester,
+  ) async {
     final old = _todaySnapshot();
     final preview = TabPreview<DashboardSnapshot>(() => old.localDate!)
       ..remember(old, old.localDate);
@@ -75,32 +88,35 @@ void main() {
     expect(preview.current, isNull);
   });
 
-  testWidgets('Today reads full task history once on expansion and never while closed', (
+  testWidgets(
+    'Today reads full task history once on expansion and never while closed',
+    (tester) async {
+      final tasks = _ObservedTasks([
+        for (var i = 0; i < 250; i++)
+          PlanItem(
+            id: 'history-$i',
+            title: 'Archived $i',
+            priority: 'low',
+            isCompleted: i.isEven,
+            status: i.isEven ? 'done' : 'cancelled',
+          ),
+      ]);
+      await _pumpDashboard(tester, snapshot: _todaySnapshot(allTasks: tasks));
+      final initial = tasks.reads;
+      await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+      final expanded = tasks.reads;
+      await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+      expect(
+        [initial, expanded - initial, tasks.reads - expanded],
+        [0, tasks.length, 0],
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('secondary Today reads leave the task list intact', (
     tester,
   ) async {
-    final tasks = _ObservedTasks([
-      for (var i = 0; i < 250; i++)
-        PlanItem(
-          id: 'history-$i',
-          title: 'Archived $i',
-          priority: 'low',
-          isCompleted: i.isEven,
-          status: i.isEven ? 'done' : 'cancelled',
-        ),
-    ]);
-    await _pumpDashboard(tester, snapshot: _todaySnapshot(allTasks: tasks));
-    final initial = tasks.reads;
-    await _tapExpansion(tester, const ValueKey('today-all-tasks'));
-    final expanded = tasks.reads;
-    await _tapExpansion(tester, const ValueKey('today-all-tasks'));
-    expect(
-      [initial, expanded - initial, tasks.reads - expanded],
-      [0, tasks.length, 0],
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('secondary Today reads leave the task list intact', (tester) async {
     var healthReads = 0;
     await _pumpDashboard(
       tester,
@@ -138,7 +154,9 @@ void main() {
       ),
     );
     await _expandSchedule(tester);
-    final button = find.byKey(const ValueKey('dashboard-expansion-control-All tasks'));
+    final button = find.byKey(
+      const ValueKey('dashboard-expansion-control-All tasks'),
+    );
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
     final overview = find.byType(TodayOverviewSections);
@@ -148,28 +166,49 @@ void main() {
     expect(tester.widget(overview), same(original));
   });
 
-  testWidgets('Today pull refreshes account reads without opening lazy week or mutating', (tester) async {
-    final repository = _CountingDashboardRepository(_todaySnapshot());
-    var weekReads = 0;
-    final refresh = _RecordingProjectionRefresh();
-    await _pumpDashboard(tester, size: const Size(390, 844),
-      dashboardRepository: repository, projectionRefresh: refresh,
-      onFullWeekLoad: () => weekReads++);
-    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 320));
-    await tester.pumpAndSettle();
-    expect(repository.calls, 1);
-    expect(weekReads, 0);
-    expect(refresh.targetDates, isEmpty);
-    expect(find.text('Saved; Today could not reload.'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Today pull refreshes account reads without opening lazy week or mutating',
+    (tester) async {
+      final repository = _CountingDashboardRepository(_todaySnapshot());
+      var weekReads = 0;
+      final refresh = _RecordingProjectionRefresh();
+      await _pumpDashboard(
+        tester,
+        size: const Size(390, 844),
+        dashboardRepository: repository,
+        projectionRefresh: refresh,
+        onFullWeekLoad: () => weekReads++,
+      );
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, 320),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.calls, 1);
+      expect(weekReads, 0);
+      expect(refresh.targetDates, isEmpty);
+      expect(find.text('Saved; Today could not reload.'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('demo Today pull avoids account command repository', (tester) async {
+  testWidgets('demo Today pull avoids account command repository', (
+    tester,
+  ) async {
     final repository = _CountingDashboardRepository(_todaySnapshot());
-    await _pumpDashboard(tester, size: const Size(390, 844),
+    await _pumpDashboard(
+      tester,
+      size: const Size(390, 844),
       dashboardRepository: repository,
-      capabilities: const AppSurfaceCapabilities(isLocalDemo: true, canUseSyncedHabits: false));
-    await tester.drag(find.byType(CustomScrollView).first, const Offset(0, 320));
+      capabilities: const AppSurfaceCapabilities(
+        isLocalDemo: true,
+        canUseSyncedHabits: false,
+      ),
+    );
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 320),
+    );
     await tester.pumpAndSettle();
     expect(repository.calls, 0);
     expect(find.text('Saved; Today could not reload.'), findsNothing);
@@ -215,59 +254,79 @@ void main() {
     },
   );
   for (final width in [1200.0, 1600.0]) {
-    testWidgets('desktop glass aligns empty cards at $width', (tester) async {
+    testWidgets('desktop glass aligns day plan and empty lists at $width', (
+      tester,
+    ) async {
       await _pumpDashboard(
         tester,
         size: Size(width, 1200),
         theme: AppTheme.liquidGlass,
         snapshot: _todaySnapshot(
-          timeline: const [], todayTasks: const [], todayHabits: const [],
+          timeline: const [],
+          todayTasks: const [],
+          todayHabits: const [],
           progress: const TodayProgress(completed: 0, total: 2),
           savedCheckIns: false,
         ),
       );
-      Rect card(String label) => tester.getRect(find.ancestor(
-        of: find.text(label), matching: find.byType(AppCard),
-      ).first);
-      if (captureUiCatalog) await captureCatalog(tester, 'today-empty-${width.toInt()}');
-      final agenda = card("Today's schedule");
-      final activities = card('Today & overdue');
+      if (captureUiCatalog) {
+        await captureCatalog(tester, 'today-empty-${width.toInt()}');
+      }
+      final agenda = tester.getRect(find.text('Day plan'));
+      final activities = tester.getRect(find.text('Tasks & habits'));
       expect(agenda.top, activities.top);
-      expect(agenda.bottom, activities.bottom);
-      expect(card('Streak').left, agenda.left);
-      expect(card("Today's progress").left, activities.left);
-      expect(find.text('0%'), findsOneWidget);
+      expect(agenda.right, lessThan(activities.left));
+      expect(
+        tester.getTopLeft(find.byType(CircularProgressIndicator)).dx,
+        agenda.left,
+      );
+      expect(find.byType(AppCard), findsNothing);
+      expect(find.text('0 days'), findsOneWidget);
       expect(find.text('0/2 completed'), findsOneWidget);
+      expect(find.text('No events today'), findsOneWidget);
+      expect(find.text('No tasks or habits due today.'), findsOneWidget);
+      expect(find.text('Add'), findsNWidgets(2));
       expect(find.text('Add event'), findsOneWidget);
-      await tester.tap(find.text("Today's schedule"));
-      await tester.pumpAndSettle();
+      await _tapInfo(tester, 'Day plan');
       expect(find.textContaining('scheduled time blocks'), findsOneWidget);
-      await tester.tap(find.text('All tasks'));
-      await tester.pumpAndSettle();
+      await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+      expect(find.text('Future task'), findsOneWidget);
       expect(find.text('Add event'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('desktop glass keeps a full day readable with saved metrics', (tester) async {
+  testWidgets('desktop glass keeps a full day readable with saved metrics', (
+    tester,
+  ) async {
     await _pumpDashboard(
-      tester, size: const Size(1200, 1600), theme: AppTheme.liquidGlass,
+      tester,
+      size: const Size(1200, 1600),
+      theme: AppTheme.liquidGlass,
       latestCheckIn: DashboardCheckIn(
-        entryDate: DateTime(2026, 7, 21), mood: 8, energy: 7, stress: 4,
-        sleepHours: 7.5, sleepQuality: 9,
+        entryDate: DateTime(2026, 7, 21),
+        mood: 8,
+        energy: 7,
+        stress: 4,
+        sleepHours: 7.5,
+        sleepQuality: 9,
       ),
     );
-    expect(find.text('Sleep duration'), findsOneWidget);
+    expect(find.text('Sleep'), findsOneWidget);
+    expect(find.text('7.5 h'), findsOneWidget);
     expect(find.text('6 days'), findsOneWidget);
     if (captureUiCatalog) await captureCatalog(tester, 'today-filled');
-    expect(find.text('57%'), findsOneWidget);
+    final meter = tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator),
+    );
+    expect(meter.value, closeTo(4 / 7, 0.0001));
     expect(find.text('4/7 completed'), findsOneWidget);
     expect(find.text('Add event'), findsNothing);
     expect(find.text('Lecture'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop Today supporting cards share the main content width', (
+  testWidgets('desktop Today aligns the week links under both columns', (
     tester,
   ) async {
     await _pumpDashboard(
@@ -280,27 +339,28 @@ void main() {
         canUseWeeklyReview: true,
       ),
     );
-    final streak = find
-        .ancestor(
-          of: find.text('Check-in streak'),
-          matching: find.byType(AppCard),
-        )
-        .first;
-    final progress = find.ancestor(
-      of: find.text("Today's progress"),
-      matching: find.byType(AppCard),
-    ).first;
-    final left = tester.getRect(streak);
-    final right = tester.getRect(progress);
-    expect(left.top, right.top);
-    expect(left.right, lessThan(right.left));
-    final expected = left.expandToInclude(right);
-    expect(expected.width, 1080);
-    for (final key in ['dashboard-weekly-review', 'dashboard-full-week']) {
-      final rect = tester.getRect(find.byKey(ValueKey(key)));
-      expect(rect.width, expected.width);
-      expect(rect.left, expected.left);
-    }
+    final overview = tester.getRect(find.byType(TodayOverviewSections));
+    final activities = tester.getRect(
+      find.byKey(const ValueKey('today-activities')),
+    );
+    final week = tester.getRect(
+      find.byKey(const ValueKey('dashboard-full-week')),
+    );
+    final expand = tester.getRect(
+      find.byKey(const ValueKey('dashboard-expansion-control-Full week')),
+    );
+    final review = tester.getRect(
+      find.byKey(const ValueKey('dashboard-weekly-review')),
+    );
+    expect(overview.width, 1080);
+    expect(week.width, overview.width);
+    expect(week.left, overview.left);
+    expect(week.top, greaterThan(overview.bottom));
+    expect(activities.right, overview.right);
+    expect(expand.left, greaterThan(activities.left));
+    expect(expand.right, lessThan(review.left));
+    expect(expand.center.dy, review.center.dy);
+    expect(review.right, week.right);
   });
 
   testWidgets('guest Today makes zero Exam Plan Health reads', (tester) async {
@@ -323,65 +383,82 @@ void main() {
     expect(find.byKey(const ValueKey('today-exam-plan-health')), findsNothing);
   });
 
-  testWidgets('Today uses streak, progress, agenda, tasks, and habits order', (
-    tester,
-  ) async {
-    await _pumpDashboard(
-      tester,
-      snapshot: _todaySnapshot(),
-      capabilities: const AppSurfaceCapabilities(
-        isLocalDemo: false,
-        canUseSyncedHabits: true,
-        canUseSyncedExecution: true,
-        canUseWeeklyReview: true,
-      ),
-    );
+  testWidgets(
+    'Today opens with progress, the day plan, activity lists and week links',
+    (tester) async {
+      await _pumpDashboard(
+        tester,
+        snapshot: _todaySnapshot(),
+        capabilities: const AppSurfaceCapabilities(
+          isLocalDemo: false,
+          canUseSyncedHabits: true,
+          canUseSyncedExecution: true,
+          canUseWeeklyReview: true,
+        ),
+      );
 
-    await _expandSchedule(tester);
-    await tester.ensureVisible(find.text('Completed (1)'));
-    await tester.tap(find.text('Completed (1)'));
-    await tester.pumpAndSettle();
-    expect(find.text("Today's decision"), findsNothing);
-    expect(find.text('Check-in streak'), findsOneWidget);
-    expect(find.text('6 days', findRichText: true), findsOneWidget);
-    expect(find.text("Today's progress"), findsOneWidget);
-    expect(find.text('4/7 completed'), findsOneWidget);
-    expect(find.text("Today's schedule"), findsOneWidget);
-    expect(find.text('Setup commitment'), findsOneWidget);
-    expect(find.text('Preparation'), findsOneWidget);
-    expect(find.text('Calendar'), findsNWidgets(2));
-    expect(find.text('Focus'), findsOneWidget);
-    expect(find.text('Today & overdue'), findsOneWidget);
-    expect(find.text('Habits for today'), findsOneWidget);
-    expect(find.text('More'), findsNothing);
-    expect(find.text('Weekly review'), findsOneWidget);
-    expect(find.text('Recommendations'), findsNothing);
-    expect(find.text('Decision feedback history'), findsNothing);
-    await _ensureExpansionVisible(
-      tester,
-      const ValueKey('dashboard-full-week'),
-    );
-    expect(find.text('Full week'), findsOneWidget);
-    expect(find.text('7-day preparation load'), findsNothing);
-    expect(find.text('Last check-in'), findsOneWidget);
+      await _expandSchedule(tester);
+      await tester.ensureVisible(find.text('Completed (1)'));
+      await tester.tap(find.text('Completed (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's decision"), findsNothing);
+      expect(find.text('6 days'), findsOneWidget);
+      expect(find.text('4/7 completed'), findsOneWidget);
+      expect(find.text('Day plan'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Edit Morning check-in. Saved today.'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Edit Evening check-in. Saved today.'),
+        findsOneWidget,
+      );
+      expect(find.text('Setup commitment'), findsOneWidget);
+      expect(find.text('Preparation'), findsOneWidget);
+      expect(find.text('20/50 min'), findsOneWidget);
+      expect(find.text('Calendar'), findsNWidgets(2));
+      expect(find.text('Completed · 30 min'), findsOneWidget);
+      expect(
+        find.byTooltip('Review Focus session').hitTestable(),
+        findsNothing,
+      );
+      expect(find.text('Tasks'), findsOneWidget);
+      expect(find.text('Habits'), findsOneWidget);
+      expect(find.text('1/2 done'), findsOneWidget);
+      expect(find.text('More'), findsNothing);
+      expect(find.text('Weekly review'), findsOneWidget);
+      expect(find.text('Recommendations'), findsNothing);
+      expect(find.text('Decision feedback history'), findsNothing);
+      await _ensureExpansionVisible(
+        tester,
+        const ValueKey('dashboard-full-week'),
+      );
+      expect(find.text('Full week'), findsOneWidget);
+      expect(find.text('7-day preparation load'), findsNothing);
+      expect(find.text('No saved check-in yet.'), findsOneWidget);
 
-    final streakY = tester.getTopLeft(find.text('Check-in streak')).dy;
-    final progressY = tester.getTopLeft(find.text("Today's progress")).dy;
-    final agendaY = tester.getTopLeft(find.text("Today's schedule")).dy;
-    final tasksY = tester.getTopLeft(find.text('Today & overdue')).dy;
-    final habitsY = tester.getTopLeft(find.text('Habits for today')).dy;
-    final weeklyReviewY = tester.getTopLeft(find.text('Weekly review')).dy;
-    final fullWeekY = tester.getTopLeft(find.text('Full week')).dy;
-    expect(streakY, lessThan(agendaY));
-    expect(agendaY, lessThan(progressY));
-    expect(progressY, lessThan(tasksY));
-    expect(tasksY, lessThan(habitsY));
-    expect(habitsY, lessThan(weeklyReviewY));
-    expect(weeklyReviewY, lessThan(fullWeekY));
-  });
+      Offset center(String label) => tester.getCenter(find.text(label));
+      expect(center('6 days').dy, center('4/7 completed').dy);
+      expect(center('4/7 completed').dx, lessThan(center('6 days').dx));
+      final positions = [
+        '4/7 completed',
+        'Day plan',
+        'Morning check-in',
+        'Lecture',
+        'Essay focus',
+        'Evening check-in',
+        'Tasks',
+        'Habits',
+        'Full week',
+      ].map((label) => center(label).dy).toList();
+      expect(positions, orderedEquals([...positions]..sort()));
+      expect(center('Full week').dy, center('Weekly review').dy);
+      expect(center('Full week').dx, lessThan(center('Weekly review').dx));
+    },
+  );
 
   testWidgets(
-    'accordion descriptions start hidden and each disclosure opens and closes independently',
+    'heading explanations start hidden and open and close independently',
     (tester) async {
       await _pumpDashboard(
         tester,
@@ -399,16 +476,16 @@ void main() {
             'Both check-ins count as one day. Catch up within 48 hours after the day ends to keep your streak.',
         'Today\'s progress':
             'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
-        'Today\'s schedule': 'Today\'s scheduled time blocks, in order.',
-        'Today & overdue': 'Due, overdue, in progress or completed today.',
-        'Habits for today': 'Repeating activities for today.',
-        'Full week': 'Your Monday–Sunday schedule in your account timezone.',
+        'Day plan': 'Today\'s scheduled time blocks, in order.',
+        'Tasks': 'Due, overdue, in progress or completed today.',
+        'Habits': 'Repeating activities for today.',
       };
 
       for (final description in disclosures.values) {
         expect(find.text(description), findsNothing);
       }
-      expect(find.text('Look back at last week.'), findsOneWidget);
+      expect(find.text('Look back at last week.'), findsNothing);
+      expect(find.byTooltip('Look back at last week.'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('today-info-control-Weekly review')),
         findsNothing,
@@ -424,8 +501,8 @@ void main() {
       expect(find.text('Future task'), findsNothing);
       await _tapExpansion(tester, const ValueKey('today-all-tasks'));
       expect(find.text('All tasks'), findsOneWidget);
-      expect(find.text('Tasks'), findsNothing);
-      for (final topic in ['Today', 'All tasks', 'Tasks']) {
+      expect(find.text('Tasks'), findsOneWidget);
+      for (final topic in ['Today', 'All tasks', 'Full week']) {
         expect(find.byKey(ValueKey('today-info-control-$topic')), findsNothing);
       }
 
@@ -440,7 +517,7 @@ void main() {
   );
 
   testWidgets(
-    'supporting info clicks neither open accordions nor start lazy reads',
+    'holding either week link shows its explanation without opening or reading',
     (tester) async {
       var fullWeekLoads = 0;
       await _pumpDashboard(
@@ -459,10 +536,20 @@ void main() {
         tester,
         const ValueKey('dashboard-full-week'),
       );
-      await _tapInfo(tester, 'Full week');
-
-      expect(find.text('Weekly review'), findsOneWidget);
-      expect(fullWeekLoads, 0);
+      for (final (label, explanation) in [
+        ('Weekly review', 'Look back at last week.'),
+        ('Full week', 'Your Monday–Sunday schedule in your account timezone.'),
+      ]) {
+        final tip = find.text(explanation, findRichText: true);
+        expect(tip, findsNothing);
+        await tester.longPress(find.text(label));
+        await tester.pumpAndSettle();
+        expect(tip, findsOneWidget);
+        expect(fullWeekLoads, 0);
+        expect(tester.takeException(), isNull);
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+      }
 
       await _tapExpansion(tester, const ValueKey('dashboard-full-week'));
 
@@ -581,8 +668,10 @@ void main() {
     expect(find.text('Imported seminar'), findsNothing);
     await _expandSchedule(tester);
     expect(find.text('Imported seminar'), findsOneWidget);
-    expect(find.text('Edit Morning check-in'), findsOneWidget);
-    expect(find.text('Edit Evening check-in'), findsOneWidget);
+    expect(find.bySemanticsLabel('Open Morning check-in'), findsOneWidget);
+    expect(find.bySemanticsLabel('Open Evening check-in'), findsOneWidget);
+    expect(find.text('Saved'), findsNothing);
+    expect(find.text('No tasks or habits due today.'), findsNothing);
     expect(find.text('4/7 completed'), findsNothing);
     expect(
       find.text(
@@ -632,8 +721,12 @@ void main() {
 
     expect(find.text('Weekly review'), findsOneWidget);
     expect(find.text('Full-week lecture'), findsNothing);
-    expect(find.text('Last check-in'), findsOneWidget);
-    expect(find.textContaining('Sleep duration'), findsOneWidget);
+    expect(
+      find.byTooltip('Show information about Last check-in (Jul 21, 2026)'),
+      findsOneWidget,
+    );
+    expect(find.text('Sleep'), findsOneWidget);
+    expect(find.text('7.5 h'), findsOneWidget);
     expect(find.text('7-day preparation load'), findsNothing);
 
     await _tapExpansion(tester, const ValueKey('dashboard-full-week'));
@@ -645,20 +738,107 @@ void main() {
     expect(find.text('Full-week lecture'), findsOneWidget);
   });
 
-  testWidgets('All tasks reveals future and planner-managed tasks', (
-    tester,
-  ) async {
-    await _pumpDashboard(tester, snapshot: _todaySnapshot());
+  testWidgets(
+    'All tasks opens managed task details and routes to its plan or Focus',
+    (tester) async {
+      final snapshot = _todaySnapshot();
+      final managed = snapshot.allTasks.singleWhere(
+        (task) => task.isDeadlinePlanManaged,
+      );
+      final commands = _RecordingTaskCommands();
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: DashboardPage()),
+          ),
+          for (final path in [AppRoutes.preparationPlans, AppRoutes.deepWork])
+            GoRoute(
+              path: path,
+              builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+            ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await _pumpDashboard(
+        tester,
+        snapshot: snapshot,
+        taskCommands: commands,
+        router: router,
+        size: const Size(390, 844),
+      );
 
-    expect(find.text('Future task'), findsNothing);
-    expect(find.text('Managed preparation task'), findsNothing);
+      expect(find.text('Future task'), findsNothing);
+      expect(find.text('Managed preparation task'), findsNothing);
 
-    await _tapExpansion(tester, const ValueKey('today-all-tasks'));
+      await _tapExpansion(tester, const ValueKey('today-all-tasks'));
 
-    expect(find.text('Future task'), findsOneWidget);
-    expect(find.text('Managed preparation task'), findsOneWidget);
-    expect(find.text('Managed by a preparation plan'), findsOneWidget);
-  });
+      expect(find.text('Future task'), findsOneWidget);
+      expect(find.text('Managed preparation task'), findsOneWidget);
+      expect(find.text('Managed by a preparation plan'), findsOneWidget);
+      expect(find.byTooltip('Complete task ${managed.title}'), findsNothing);
+      await tester.ensureVisible(find.text(managed.title));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(managed.title));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      Finder inSheet(String label) =>
+          find.descendant(of: sheet, matching: find.text(label));
+      expect(inSheet('Complete'), findsNothing);
+      expect(inSheet('Focus'), findsOneWidget);
+      await tester.tap(inSheet('Plan'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('${AppRoutes.preparationPlans}?plan_id=${managed.id}'),
+        findsOneWidget,
+      );
+      router.pop();
+      await tester.pumpAndSettle();
+      final focus = find.byTooltip('Focus on ${managed.title}');
+      await tester.ensureVisible(focus);
+      await tester.pumpAndSettle();
+      await tester.tap(focus);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '${AppRoutes.deepWork}?target_kind=task&target_id=${managed.id}',
+        ),
+        findsOneWidget,
+      );
+      expect(commands.completeCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'desktop task details delegate one completion for the selected task',
+    (tester) async {
+      final snapshot = _todaySnapshot();
+      final commands = _RecordingTaskCommands();
+      await _pumpDashboard(
+        tester,
+        size: const Size(1280, 960),
+        snapshot: snapshot,
+        taskCommands: commands,
+      );
+      await tester.tap(find.text('Due task'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(Dialog);
+      expect(
+        find.descendant(of: dialog, matching: find.text('Focus')),
+        findsOneWidget,
+      );
+      expect(commands.completeCalls, 0);
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text('Complete')),
+      );
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(commands.completedTaskIds, [snapshot.todayTasks.first.id]);
+      expect(find.text('Task completed.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Planner blocks stay agenda-only and keep unique target progress',
@@ -730,13 +910,15 @@ void main() {
       textScaler: const TextScaler.linear(2),
     );
 
-    await _tapInfo(tester, 'Today & overdue');
+    await _tapInfo(tester, 'Tasks');
     await _tapExpansion(tester, const ValueKey('today-all-tasks'));
 
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.ensureVisible(find.text('Habits'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Habits for today'), findsOneWidget);
+    expect(find.text('Habits').hitTestable(), findsOneWidget);
+    await _tapInfo(tester, 'Habits');
+    expect(find.text('Repeating activities for today.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -820,7 +1002,8 @@ void main() {
     );
 
     expect(find.text('Dashboard unavailable'), findsOneWidget);
-    expect(find.text('Check-in streak'), findsNothing);
+    expect(find.byType(TodayOverviewSections), findsNothing);
+    expect(find.text('Day plan'), findsNothing);
   });
 }
 
@@ -872,6 +1055,7 @@ Future<void> _tapInfo(WidgetTester tester, String topic) async {
 
 Future<void> _pumpDashboard(
   WidgetTester tester, {
+  GoRouter? router,
   TabPreview<DashboardSnapshot>? preview,
   DashboardSnapshot? snapshot,
   Future<DashboardSnapshot>? snapshotFuture,
@@ -937,15 +1121,17 @@ Future<void> _pumpDashboard(
           ),
         ),
       ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
-          child: child!,
-        ),
-        home: Scaffold(body: DashboardPage(preview: preview)),
-      ),
+      child: router != null
+          ? MaterialApp.router(routerConfig: router)
+          : MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: child!,
+              ),
+              home: Scaffold(body: DashboardPage(preview: preview)),
+            ),
     ),
   );
   if (preview == null) {
@@ -1146,11 +1332,12 @@ TodaySourceStates _sourceStates({
 }
 
 class _RecordingTaskCommands implements TodayTaskCommandPort {
-  int completeCalls = 0;
+  final completedTaskIds = <String>[];
+  int get completeCalls => completedTaskIds.length;
 
   @override
   Future<TaskUndoToken> completeTask(String taskId) async {
-    completeCalls += 1;
+    completedTaskIds.add(taskId);
     return TaskUndoToken(
       taskId: taskId,
       status: ExecutableTaskStatus.todo,
@@ -1232,7 +1419,10 @@ class _CountingDashboardRepository implements DashboardRepository {
   final DashboardSnapshot snapshot;
   int calls = 0;
   @override
-  Future<DashboardSnapshot> getSnapshot() async { calls++; return snapshot; }
+  Future<DashboardSnapshot> getSnapshot() async {
+    calls++;
+    return snapshot;
+  }
 }
 
 class _FailOnceDashboardRepository implements DashboardRepository {

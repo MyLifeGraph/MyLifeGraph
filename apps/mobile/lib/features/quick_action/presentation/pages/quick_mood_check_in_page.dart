@@ -25,7 +25,14 @@ import '../widgets/optional_skillset_controls.dart';
 import '../../../../composition/widgets/capture_note_field.dart';
 
 class QuickMoodCheckInPage extends ConsumerStatefulWidget {
-  const QuickMoodCheckInPage({super.key, this.proposal});
+  const QuickMoodCheckInPage({
+    super.key,
+    this.proposal,
+    this.openToday = false,
+  });
+
+  /// The Day plan targets today even when yesterday is still open before noon.
+  final bool openToday;
 
   final CaptureDraftProposal? proposal;
 
@@ -538,7 +545,9 @@ class _QuickMoodCheckInPageState extends ConsumerState<QuickMoodCheckInPage> {
     }
     try {
       final store = ref.read(quickCheckInStoreProvider);
-      if (!_automaticDateResolved && widget.proposal == null) {
+      if (!_automaticDateResolved &&
+          widget.proposal == null &&
+          !widget.openToday) {
         final dates = ref.read(profileLocalDateSourceProvider);
         final instant = ref.read(currentInstantProvider)();
         final clock = dates.timezoneName == null

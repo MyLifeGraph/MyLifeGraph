@@ -184,50 +184,43 @@ Weitere Screens sind Unterseiten und keine eigenständigen Hauptbereiche:
 ## Welche Dashboards gibt es tatsächlich?
 
 ### 1. Today: Tagesüberblick und Ausführung
+Alle fünf Designs verwenden dieselbe Reihenfolge. Auf dem Desktop stehen
+Fortschritt und Serie über dem Tagesplan. Rechts stehen die Check-in-Werte
+über den Aufgaben und Gewohnheiten. Auf dem Handy folgen die Listen
+unter dem Zeitstrahl.
 
-`Today` ist das zentrale Dashboard. Es behauptet nicht mehr, eine Entscheidung
-für den Nutzer getroffen zu haben. Die sichtbare Reihenfolge ist:
-
-1. **Check-in streak**
-   - ein Tag zählt nur mit gültigem Morning und Evening Check-in;
-   - beide dürfen jederzeit und in beliebiger Reihenfolge gespeichert werden;
-   - ein noch unvollständiger heutiger Tag beendet die bis gestern vollständige
-     Serie nicht;
-   - `Latest check-in` zeigt kompakt das Datum und nur vorhandene Mood-, Energy-,
-     Sleep-duration-, Sleep-quality- und Stress-Werte des letzten gespeicherten
-     Check-ins, ohne Delta oder Bewertung.
-2. **Today's schedule**
-   - vertikale, chronologische Tagesagenda;
-   - verschieden bezeichnete und gefärbte `Setup commitment`, `Preparation`,
-     `Calendar` und `Focus`-Einträge;
-   - ganztägige Events zuerst, überlappende Einträge separat;
-   - Preparation kann den Plan öffnen oder Focus auf dem Managed Task starten.
-3. **Today's progress**
-   - dynamisches `x/y completed` statt einer festen Schrittzahl;
-   - zählt die zwei Check-ins, heutige Tasks, heutige Habits und bestätigte
-     Preparation Blocks dieses Tages;
-   - Calendar, Setup Commitments und tatsächliche Focus Sessions sind Kontext,
-     keine automatisch zu erledigenden Schritte;
-   - wenn eine gezählte Quelle ausfällt, steht dort ehrlich `Progress
-     unavailable`.
-4. **Today & overdue**
-   - überfällige/heute fällige, alle laufenden und heute erledigte manuelle
-     Tasks;
-   - inline erledigen, wiederherstellen, bearbeiten und Focus starten;
-   - `Show all tasks` enthält zusätzlich zukünftige, undatierte, erledigte,
-     abgebrochene und planner-managed Tasks.
-5. **Habits for today**
-   - tägliche, am Wochentag geplante und noch offene Weekly-Target Habits;
-   - explizit `Complete`, `Skip` oder `Undo outcome` über Habit V1.
-6. **Weekly Review direkt, Full week zunächst geschlossen**
-   - `Weekly review` öffnet mit seiner bestehenden Berechtigungsgrenze
-     direkt den Weekly Review;
-   - `Full week` zeigt Montag bis Sonntag der aktuellen profil-lokalen
-     Kalenderwoche mit Setup, Preparation, Calendar, tatsächlichem Focus,
-     Planner Tasks, Habit Slots und festen Commitments, einschließlich leerer
-     Tage und je Quelle ehrlichem Teilfehler;
-   - der generische Recommendation-Feed und Decision Feedback sind vollständig
-     aus der Produktoberfläche entfernt.
+1. **Fortschritt und Serie**
+   - `x/y completed` zählt beide Check-ins, heutige Aufgaben, Gewohnheiten
+     und bestätigte Vorbereitungsblöcke. Kalendertermine, feste Zeiten und
+     tatsächliche Fokuszeiten liefern Kontext. Fehlen Daten für die Summe,
+     erscheint `Progress unavailable`.
+   - Für einen Tag der Serie zählen beide Check-ins in beliebiger Reihenfolge.
+     Fehlende Einträge können bis 48 Stunden nach Tagesende nachgeholt werden.
+   - Der letzte Check-in zeigt nur gespeicherte Werte für Stimmung, Energie,
+     Stress, Schlafdauer und Schlafqualität. Bei älteren Werten ist das Datum
+     direkt sichtbar. Bei heutigen Werten genügt ein Tipp auf die Gruppe.
+2. **Day plan**
+   - Der Zeitstrahl beginnt und endet mit dem heutigen Check-in. Dazwischen
+     stehen ganztägige und dann zeitlich sortierte Einträge. Überschneidungen
+     bleiben getrennt.
+   - Maus oder Tastaturfokus zeigen die Aktionen einer Zeile. Auf dem Handy
+     blendet der erste Tipp die Aktionen ein. Der nächste Tipp öffnet das Ziel.
+     Ein Tipp daneben schließt die Auswahl.
+   - `Focus` öffnet den gewählten Block. Der zugehörige Vorbereitungsplan
+     bleibt separat erreichbar. Der Abend-Check-in öffnet hier auch vormittags
+     den heutigen Tag. Über Quick actions bleibt das Nachholen möglich.
+3. **Tasks und Habits**
+   - `Tasks` oder `Tasks & overdue` enthält heutige, überfällige, laufende
+     und heute erledigte Aufgaben. `All tasks` ergänzt weitere Aufgaben
+     und den Verlauf. Ein Tipp auf den Namen zeigt die Details.
+   - Aufgaben lassen sich direkt erledigen, wiederherstellen und mit Focus
+     öffnen. Bei Gewohnheiten lassen sich Erledigung und Überspringen
+     rückgängig machen. Überspringen erhöht den Fortschritt nicht.
+4. **Full week und Weekly review**
+   - `Full week` lädt erst beim Öffnen die Woche von Montag bis Sonntag.
+     Tage ohne Einträge und Teilausfälle einzelner Quellen bleiben erkennbar.
+   - `Weekly review` öffnet bei vorhandener Berechtigung direkt den Rückblick.
+   - Today zeigt weder den generischen Recommendation-Feed noch Decision Feedback.
 
 Eine eigenständige `7-day preparation load`-Karte gibt es weder im Planner noch
 auf Today. Preparation-Editoren lesen die Workload-Zusammenfassung für das
@@ -955,13 +948,13 @@ deaktiviert; die bereits gespeicherte Coach-History des Student-Accounts bleibt
 dabei lediglich lesbar.
 
 1. Auf `Today` den bis gestern reichenden Both-capture-Streak, die genaue
-   `x/y`-Arithmetik, alle vier Agenda-Kategorien sowie Today/All Tasks und Today
-   Habits prüfen. Danach den bewusst offenen heutigen Evening-Check-in
+   `x/y`-Arithmetik, die Agenda-Kategorien sowie Tasks, All tasks und Habits
+   prüfen. Danach den bewusst offenen heutigen Evening-Check-in
    ausfüllen und kontrollieren, dass Morning erhalten bleibt.
-2. In der Streak-Karte `Latest check-in` mit Datum und ausschließlich vorhandenen
-   fünf Kernwerten prüfen. Danach `Review your week` direkt öffnen und Full week
-   aufklappen; dort alle sieben Tage, sieben Kategorien,
-   Teilquellenstatus, Day-Snap und datumssichere Aktionen prüfen.
+2. Die letzten Messwerte und ihr Datum prüfen. Danach `Weekly review`
+   direkt öffnen und `Full week` aufklappen. Dort alle sieben Tage, sieben
+   Kategorien, Teilquellenstatus, Tageswechsel und datumssichere Aktionen
+   prüfen.
 3. Unter `Quick actions` die aktive Focus Session fortsetzen oder beenden und
    Habit outcomes ausführen; bei konfiguriertem Study Setup auch Checkliste und
    lokalen Recovery-Countdown prüfen.

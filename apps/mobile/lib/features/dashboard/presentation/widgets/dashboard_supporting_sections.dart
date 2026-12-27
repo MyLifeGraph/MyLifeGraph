@@ -6,7 +6,6 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_category_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_schedule_day_card.dart';
 import '../../domain/entities/dashboard_full_week.dart';
 import 'dashboard_section_widgets.dart';
@@ -47,87 +46,97 @@ class DashboardSupportingSections extends StatelessWidget {
   final DashboardSupportingState state;
   final DashboardSupportingActions actions;
 
-  bool get hasCompactContent => state.canUseWeeklyReview;
-
-  Widget get compact => state.canUseWeeklyReview
-      ? _WeeklyReviewEntry(
-          key: const ValueKey('dashboard-weekly-review'),
-          onOpen: actions.onOpenWeeklyReview,
-        )
-      : const SizedBox.shrink();
-
-  Widget get fullWeek => DashboardFullWeekSection(
-        expanded: fullWeekExpanded,
-        value: state.fullWeek,
-        actions: actions,
-      );
-
   @override
   Widget build(BuildContext context) {
+    final wide = useWideTodayLayout(context);
+    final tokens = context.visualTokens;
+    final style =
+        TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: const Size(44, 44),
+          iconSize: 17,
+          textStyle: Theme.of(context).textTheme.labelLarge,
+        ).copyWith(
+          backgroundBuilder: (_, _, child) => child ?? const SizedBox.shrink(),
+          side: WidgetStateProperty.resolveWith(
+            (states) => BorderSide(
+              color: states.contains(WidgetState.focused)
+                  ? tokens.focus
+                  : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        );
+    final fullWeek = Semantics(
+      container: true,
+      expanded: fullWeekExpanded,
+      child: Tooltip(
+        message: 'Your Monday–Sunday schedule in your account timezone.',
+        child: TextButton.icon(
+          key: const ValueKey('dashboard-expansion-control-Full week'),
+          style: style,
+          onPressed: actions.onToggleFullWeek,
+          icon: Icon(
+            fullWeekExpanded
+                ? AppIcons.expandLess
+                : AppIcons.calendarTodayOutlined,
+          ),
+          label: const Text('Full week'),
+        ),
+      ),
+    );
+    final review = Tooltip(
+      message: 'Look back at last week.',
+      child: TextButton.icon(
+        key: const ValueKey('dashboard-weekly-review'),
+        style: style,
+        onPressed: actions.onOpenWeeklyReview,
+        icon: const Icon(AppIcons.bookOpen),
+        label: const Text('Weekly review'),
+      ),
+    );
     return Column(
+      key: const ValueKey('dashboard-full-week'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hasCompactContent) ...[
-          compact,
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        fullWeek,
+        Divider(height: 1, color: tokens.outlineSoft),
+        SizedBox(height: wide ? 6 : 2),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (!wide &&
+                state.canUseWeeklyReview &&
+                constraints.maxWidth >=
+                    MediaQuery.textScalerOf(context).scale(304)) {
+              return Row(
+                children: [
+                  Expanded(child: fullWeek),
+                  SizedBox(
+                    height: 18,
+                    child: VerticalDivider(width: 1, color: tokens.outlineSoft),
+                  ),
+                  Expanded(child: review),
+                ],
+              );
+            }
+            return OverflowBar(
+              alignment: wide
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.center,
+              spacing: wide ? 26 : 8,
+              children: [fullWeek, if (state.canUseWeeklyReview) review],
+            );
+          },
+        ),
+        if (fullWeekExpanded)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: _FullWeekContent(
+              value: state.fullWeek,
+              onRetry: actions.onRetryFullWeek,
+              onAction: actions.onFullWeekAction,
+            ),
+          ),
       ],
-    );
-  }
-}
-
-class DashboardFullWeekSection extends StatelessWidget {
-  const DashboardFullWeekSection({
-    super.key,
-    required this.expanded,
-    required this.value,
-    required this.actions,
-  });
-
-  final bool expanded;
-  final AsyncValue<DashboardFullWeekProjection>? value;
-  final DashboardSupportingActions actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return DashboardInlineExpansionCard(
-      key: const ValueKey('dashboard-full-week'),
-      title: 'Full week',
-      subtitle:
-          'Your Monday–Sunday schedule in your account timezone.',
-      expanded: expanded,
-      onToggle: actions.onToggleFullWeek,
-      child: _FullWeekContent(
-        value: value,
-        onRetry: actions.onRetryFullWeek,
-        onAction: actions.onFullWeekAction,
-      ),
-    );
-  }
-}
-
-class _WeeklyReviewEntry extends StatelessWidget {
-  const _WeeklyReviewEntry({super.key, required this.onOpen});
-
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        leading: Icon(
-          AppIcons.eventNoteOutlined,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        title: const Text('Weekly review'),
-        subtitle: const Text(
-          'Look back at last week.',
-        ),
-        trailing: const Icon(AppIcons.chevronRight),
-        onTap: onOpen,
-      ),
     );
   }
 }
@@ -182,10 +191,7 @@ class _FullWeekContent extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            DashboardFullWeekAgenda(
-              projection: projection,
-              onAction: onAction,
-            ),
+            DashboardFullWeekAgenda(projection: projection, onAction: onAction),
           ],
         );
       },
@@ -233,15 +239,18 @@ class _DashboardFullWeekAgendaState extends State<DashboardFullWeekAgenda> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final webGridMinimum = dashboardFullWeekMinimumWebCardWidth * 7 +
+        final webGridMinimum =
+            dashboardFullWeekMinimumWebCardWidth * 7 +
             dashboardFullWeekDayGap * 6;
         if (constraints.maxWidth >= webGridMinimum) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var index = 0;
-                  index < widget.projection.days.length;
-                  index++) ...[
+              for (
+                var index = 0;
+                index < widget.projection.days.length;
+                index++
+              ) ...[
                 Expanded(child: _dayCard(widget.projection.days[index])),
                 if (index < widget.projection.days.length - 1)
                   const SizedBox(width: dashboardFullWeekDayGap),
@@ -282,8 +291,9 @@ class _DashboardFullWeekAgendaState extends State<DashboardFullWeekAgenda> {
             IconButton(
               key: const ValueKey('dashboard-full-week-next'),
               tooltip: 'Next day',
-              onPressed:
-                  _page < days.length - 1 ? () => _goTo(_page + 1) : null,
+              onPressed: _page < days.length - 1
+                  ? () => _goTo(_page + 1)
+                  : null,
               icon: const Icon(AppIcons.chevronRight),
             ),
           ],
@@ -300,13 +310,13 @@ class _DashboardFullWeekAgendaState extends State<DashboardFullWeekAgenda> {
                       DateFormat('E').format(days[index].localDate),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: index == _page
-                                ? tokens.brand
-                                : tokens.textSecondary,
-                            fontWeight: index == _page
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
+                        color: index == _page
+                            ? tokens.brand
+                            : tokens.textSecondary,
+                        fontWeight: index == _page
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
@@ -361,7 +371,8 @@ bool _sameDate(DateTime left, DateTime right) =>
     left.month == right.month &&
     left.day == right.day;
 
-String _dateKey(DateTime value) => '${value.year.toString().padLeft(4, '0')}-'
+String _dateKey(DateTime value) =>
+    '${value.year.toString().padLeft(4, '0')}-'
     '${value.month.toString().padLeft(2, '0')}-'
     '${value.day.toString().padLeft(2, '0')}';
 
@@ -385,7 +396,8 @@ AppScheduleDayItem _fullWeekItemView(DashboardFullWeekItem item) {
       DashboardFullWeekCategory.fixedCommitment => AppCategory.fixedCommitment,
     },
     actionable: item.action != null,
-    status: item.category == DashboardFullWeekCategory.setup ||
+    status:
+        item.category == DashboardFullWeekCategory.setup ||
             item.category == DashboardFullWeekCategory.calendar ||
             item.category == DashboardFullWeekCategory.fixedCommitment
         ? AppScheduleItemStatus.notApplicable
@@ -393,8 +405,8 @@ AppScheduleDayItem _fullWeekItemView(DashboardFullWeekItem item) {
             DashboardFullWeekItemStatus.completed,
             DashboardFullWeekItemStatus.done,
           }.contains(item.status)
-            ? AppScheduleItemStatus.completed
-            : AppScheduleItemStatus.open,
+        ? AppScheduleItemStatus.completed
+        : AppScheduleItemStatus.open,
     payload: item,
   );
 }
@@ -402,11 +414,9 @@ AppScheduleDayItem _fullWeekItemView(DashboardFullWeekItem item) {
 String _fullWeekStatusLabel(DashboardFullWeekItemStatus status) =>
     switch (status) {
       DashboardFullWeekItemStatus.active ||
-      DashboardFullWeekItemStatus.inProgress =>
-        'In progress',
+      DashboardFullWeekItemStatus.inProgress => 'In progress',
       DashboardFullWeekItemStatus.completed ||
-      DashboardFullWeekItemStatus.done =>
-        'Completed',
+      DashboardFullWeekItemStatus.done => 'Completed',
       DashboardFullWeekItemStatus.abandoned => 'Ended',
       DashboardFullWeekItemStatus.missed => 'Missed',
       DashboardFullWeekItemStatus.skipped => 'Skipped',

@@ -446,19 +446,19 @@ Shared information icons retain their 44px targets without a resting frame.
 Headings provide long-press help in addition to the visible information button.
 Long-press help uses a small anchored popover without a Close button; tap outside,
 Back or Escape to dismiss. Long explanations scroll; there is no reading timer.
-Today's streak combines heading and count in days; large text can wrap safely.
-Last check-in values are directly visible with their saved date in parentheses,
-above the Morning/Evening buttons.
+Today puts the progress count, streak in days and available check-in values
+above the day plan. A previous check-in carries an explicit date. For today's
+values the date is available via tap, tooltip and accessibility label.
 Today Task/Habit outcomes respond immediately with a small Saving indicator;
 unconfirmed failure restores the prior display, but a saved write survives a
 failed reload. Conflicting actions remain locked until reconciliation finishes.
-The compact Liquid Glass layout groups the streak count with the last saved metrics. In all themes, header
-actions share a floating capsule with the theme's own colors. In Liquid Glass, timeline category colors are confined
-to their side accents so translucent cards remain readable over the backdrop.
-The header reserves space for whole 44px action targets. Narrow layouts
-scroll the capsule horizontally. Large text puts actions above the title.
-On phones, Today aligns saved readings by value and groups preparation controls
-vertically. Planner keeps Add, Days and List together below the heading if needed.
+Light, Dark, Space, Liquid Glass and Liquid Glass Legacy use the same structure.
+Header actions share a floating capsule with the theme's own colors. It reserves
+whole 44px action targets and scrolls horizontally on narrow screens.
+Large text puts actions above the title. Today's timeline uses a shared spine
+with a category dot and a text label for each appointment. Preparation's
+shortcuts can wrap below long labels. Planner keeps Add, Days and List together
+below the heading if needed.
 Island icons have no individual resting tiles; circular interaction feedback
 and a visible keyboard focus ring retain their accessible targets.
 Both string-title pages and loaded Today/Insights headings reserve title space
@@ -535,8 +535,11 @@ draft review, retries and persistence remain unchanged.
 Manual check-in headers keep their eyebrow/question without an introductory
 subtitle. Voice-review and saved-answer update guidance remain visible.
 
-Today check-in buttons use muted attention colors when pending and success
-colors when saved, with unchanged labels and add/edit behavior on all widths.
+Day plan shows Morning and Evening with quiet status dots. Hover or keyboard
+focus reveals the current row's actions. A first touch reveals them and a
+second tap on the row or its action goes straight to the matching flow.
+An outside tap dismisses the reveal. An explicit Evening entry here opens
+today even before noon. Quick actions retains the missing-yesterday shortcut.
 
 Coach and Ultra Quick each have a compact English/German flag toggle, saved
 separately on this device, with English as default. Coach uses `coach-language-v1`
@@ -556,12 +559,11 @@ The updated API and additive 3.7 allowlist migration are required before using
 3.7; older apps cannot parse its history. Ultra Quick extraction is unchanged.
 
 Mobile/tablet Planner separates `This week` and `Planning` without changing scheduling.
-Desktop shows the calendar and summaries together. Liquid Glass places
-`Add` above the summaries on the right. Mobile Planning and desktop Liquid Glass
-show calendar preferences below the summaries unless availability needs setup.
-List gives an empty day one dated row. Other themes
-keep creation and preferences below the calendar. The
-existing 1280px and enlarged-text fallback thresholds remain unchanged.
+At 1280px and wider with text scale below 150%, all themes show the calendar
+beside a Planning column with one `Add` button. Mobile Planning and the desktop
+column show calendar preferences after the summaries unless availability needs
+setup. List gives an empty day one dated row. Tablet and large-text layouts
+retain the two-view flow.
 On phones below 600px the Planning Add button fills the content width.
 Calendar import sits in the loaded page header, beside Refresh when visible.
 The view toggle stays on its own row. This week has an outlined `+ Add` in the calendar
@@ -913,14 +915,14 @@ strict read-only `today-overview-v2` projection: both-capture streak, dynamic
 progress, the Setup/Preparation/Calendar/Focus plus Planner
 Task/Habit/fixed-commitment agenda, Tasks, and Habits. The V1 route remains
 available for older clients.
-The latest saved check-in is loaded separately into the compact
-`Last check-in` inset with its date and recorded values directly visible.
-Capture actions and the agenda precede supporting progress.
-`Today & overdue` retains the existing Task selection. `Review your week` is a direct
-capability-gated navigation entry. The current profile-local
-Monday-through-Sunday week is an independent, initially closed supporting
-accordion and loads only while that accordion is open. The retired generic
-Recommendation and Decision Feedback surfaces have no compatibility UI.
+The independent latest check-in read only renders recorded values. Missing,
+loading and unavailable states stay distinct. The chronological `Day plan`
+runs from the morning check-in to the evening check-in. Entry points for a scheduled block or a
+running session preserve the exact source identity. `Tasks` becomes
+`Tasks & overdue` when needed. Both lists share an empty message only when
+both sources are available and empty. The `Weekly review` link is capability
+gated. `Full week` loads only while expanded. Recommendations and Decision
+Feedback have no compatibility UI.
 `Full week` uses the strict bearer-authenticated
 `today-week-agenda-v1` FastAPI projection. Its exact seven days and wall-clock
 labels come from the profile timezone on the server, and its Setup,
@@ -938,20 +940,13 @@ but it is no longer presented as a decision made for the user. Capture itself
 does not create or change a plan. Morning Calibration
 therefore describes only what that save does.
 
-Today omits its redundant account/source information control. `All tasks`
-expands directly into compact task rows, with a Planner icon in the header and
-no duplicate Tasks heading or explanation. Ordinary heading explanations remain
-behind independent circled information buttons. The shared core
-disclosure is used for streak, progress, agenda, due Tasks, Habits, and
-the Full-week accordion. The direct `Review your week` entry instead keeps
-its summary visible and has no information toggle. Opening information never
-opens the surrounding accordion or starts its lazy provider; errors,
-loading/results, actions, counts, and empty states remain immediately visible.
-The local state resets with a new Today route. Every information button uses a
-real 44×44 hit/focus/semantics target around a visible 24×24 frame and unchanged
-20×20 icon, with dynamic Show/Hide labels, and changes immediately under
-Reduced Motion. Accordion expansion is a separate sibling button, so neither
-control triggers the other.
+Tap a summary value group, streak, progress or section heading for independent
+inline help. Keyboard activation and long press are supported. Reduced motion
+disables the transitions. The two week links offer hover and long-press hints
+without starting a read. `All tasks` exposes the full list and its date filters,
+with Planner available for current accounts. Task and Habit titles open a
+detail sheet on phones or a dialog in the wide layout. Check off, Focus,
+Skip and Undo remain direct actions where available.
 
 Daily Capture adapts that same core behavior for its five sleep explanations
 with standard 44×44 controls. Calendar import, Reminder settings, Personal
@@ -1427,19 +1422,15 @@ the exact current profile-date Habit is actionable. Setup, Calendar, fixed
 commitments, and non-current Habit dates are static facts. The client displays
 wire-local dates/times without `.toLocal()` conversion.
 
-At normal mobile size the strip shows two full cards plus half of the next; at
-the named narrow/large-text breakpoint it shows exactly two. Saturday/Sunday
-initial positions clamp so two real days remain, scrolling snaps one day at a
-time and cannot pass week bounds. A seven-column layout activates only when
-every card retains at least 208 logical pixels. Dense cards grow without fixed
-height. Full week and Weekly review share Today's 1080-pixel maximum content
-width; the existing day pager is used when seven full-size columns cannot fit.
-Wide Today places progress beside check-ins and activities beside the schedule.
-The desktop ring shows the whole percentage rounded down alongside the count.
-On an empty, current synced day, `Add event` opens Planner's fixed commitment
-dialog without saving. Narrow screens retain the existing order and actions.
-Check-in buttons share their outlined state colors across mobile and desktop;
-only their responsive content arrangement differs.
+Full week and Weekly review share Today's 1080-pixel maximum width. The
+week pager opens on today and offers weekday selection and one-day navigation
+within the seven-day range. The reusable agenda can show seven columns when
+all cards have at least 208 logical pixels each. Dense agendas grow vertically.
+At 1200px and above with text scale below 150%, Today places a progress ring,
+the exact count and streak above Day plan. A separate readings panel sits
+above Tasks and Habits. Smaller layouts group readings below the count and
+place activities after the day plan. On an empty, current synced day,
+`Add event` opens Planner's fixed commitment dialog without saving.
 
 Deadline confirm/complete/cancel success, including exact retry, emits one
 controller-owned projection impact; proposal previews emit none, and only a
@@ -1729,15 +1720,16 @@ source is not positive signing or installed-device evidence.
 
 ## Visual presentation
 
-Liquid Glass uses a compact mobile dock with the raised centre button fully
-tappable. A tap opens Quick actions. An upward touch swipe on the Planner dock
-opens Add new. Desktop keeps Quick actions and Settings in the sidebar.
+Every theme uses the same compact mobile dock and raised centre button.
+Narrow screens keep labels aligned to icons and support enlarged text.
+A tap opens Quick actions. An upward touch swipe on the Planner dock opens
+Add new. Desktop keeps Quick actions and Settings in the sidebar.
 Today groups recent check-in values, agenda items and progress. Insights
 pairs compatible observations while retaining details and Watch Patterns.
 Settings adapts its groups to the available width. The Coach composer keeps
 the provider, remaining allowance, language controls and dictation where
-available. Conversation deletion still requires confirmation. Tap the compact streak tile
-or an activity heading in Liquid Glass for help. Planner remembers Days/List
+available. Conversation deletion still requires confirmation. Coach keeps
+uncertainty and Details together in all themes. Planner remembers Days/List
 on the device per profile. Its initial view is Days. Optional watch observations
 are shown separately only when supplied in the personal pattern response.
 

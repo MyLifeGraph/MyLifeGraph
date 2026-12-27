@@ -12,6 +12,7 @@ import 'package:my_life_graph/core/navigation/app_routes.dart';
 import 'package:my_life_graph/core/theme/app_liquid_glass.dart';
 import 'package:my_life_graph/features/auth/domain/intake_response.dart';
 import 'package:my_life_graph/features/quick_action/domain/quick_check_in.dart';
+import 'package:my_life_graph/features/quick_action/presentation/pages/quick_mood_check_in_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/header_actions.dart';
@@ -74,7 +75,7 @@ void main() {
     await _startGuestAndCompleteSetup(tester);
 
     expect(find.byKey(const ValueKey('liquid-glass-backdrop')), findsOneWidget);
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     final rawIntake = prefs.getString('auth_guest_intake_response');
     expect(rawIntake, isNotNull);
@@ -369,7 +370,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Quick actions'), findsOneWidget);
 
-    await tester.tap(find.text('Evening check-in'));
+    await tester.tap(find.text('Evening check-in').last);
     await tester.pumpAndSettle();
 
     for (final label in [
@@ -414,10 +415,10 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
     await tester.tap(find.byIcon(AppIcons.add).last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Morning check-in'));
+    await tester.tap(find.text('Morning check-in').last);
     await tester.pumpAndSettle();
     for (final clock in [
       ('estimated sleep start', const TimeOfDay(hour: 0, minute: 0)),
@@ -447,7 +448,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     final raw =
         jsonDecode(prefs.getString('guest_quick_checkins')!) as List<dynamic>;
@@ -492,6 +493,39 @@ void main() {
     expect(find.text('Completed today'), findsNWidgets(2));
   });
 
+  testWidgets(
+    'Day plan opens each capture directly without the action picker',
+    (tester) async {
+      await _pumpTestApp(tester);
+      await _startGuestAndCompleteSetup(tester);
+      final router = GoRouter.of(tester.element(find.text('Day plan')));
+      for (final (key, destination) in [
+        ('today-evening', AppRoutes.quickMoodCheckIn),
+        ('today-morning', AppRoutes.morningCalibration),
+      ]) {
+        final row = find.byKey(ValueKey(key));
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(find.text('Day plan'), findsOneWidget);
+        await tester.tap(find.descendant(of: row, matching: find.text('Add')));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path, destination);
+        if (key == 'today-evening') {
+          expect(
+            tester
+                .widget<QuickMoodCheckInPage>(find.byType(QuickMoodCheckInPage))
+                .openToday,
+            isTrue,
+          );
+        }
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Day plan'), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('guest only sees quick actions that work locally', (
     tester,
   ) async {
@@ -503,8 +537,8 @@ void main() {
     await tester.tap(find.byIcon(AppIcons.add).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Evening check-in'), findsOneWidget);
-    expect(find.text('Morning check-in'), findsOneWidget);
+    expect(find.text('Evening check-in').last, findsOneWidget);
+    expect(find.text('Morning check-in').last, findsOneWidget);
     expect(find.text('Habit completion'), findsNothing);
     expect(find.text('Manage habits'), findsNothing);
   });
@@ -514,7 +548,7 @@ void main() {
   ) async {
     await _pumpTestApp(tester);
     await _startGuestAndCompleteSetup(tester);
-    final router = GoRouter.of(tester.element(find.text("Today's schedule")));
+    final router = GoRouter.of(tester.element(find.text('Day plan')));
     tester.view.physicalSize = const Size(390, 844);
     router.push(AppRoutes.settings);
     await tester.pumpAndSettle();
@@ -543,7 +577,7 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'theme');
     await tester.tap(find.byKey(const ValueKey('app-page-back')));
     await tester.pumpAndSettle();
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
   });
 
   testWidgets('guest shell gates previews and keeps settings honest', (
@@ -558,7 +592,7 @@ void main() {
     expect(find.byTooltip('Settings'), findsOneWidget);
     await closeHeaderActions(tester);
 
-    final router = GoRouter.of(tester.element(find.text("Today's schedule")));
+    final router = GoRouter.of(tester.element(find.text('Day plan')));
     router.go(AppRoutes.coach);
     await tester.pumpAndSettle();
     expect(find.text('Ask your coach anything'), findsOneWidget);
@@ -594,7 +628,7 @@ void main() {
 
     router.go(AppRoutes.weeklyReview);
     await tester.pumpAndSettle();
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
     expect(find.text('Weekly review'), findsNothing);
     await openHeaderActions(tester);
     expect(find.byTooltip('Inbox'), findsOneWidget);

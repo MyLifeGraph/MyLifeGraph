@@ -10,7 +10,6 @@ import '../../../../core/capabilities/app_surface_capabilities.dart';
 import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_icons.dart';
-import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
@@ -157,7 +156,10 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           commands.projectionStatus == TodayProjectionStatus.staleAfterMutation,
       onReloadToday: _refreshToday,
       overviewActions: TodayOverviewActions(
-        onAddEvening: () => context.push(AppRoutes.dailyCheckIn),
+        onAddEvening: () => context.push(
+          AppRoutes.quickMoodCheckIn,
+          extra: AppRoutes.todayEvening,
+        ),
         onAddMorning: () => context.push(AppRoutes.morningCalibration),
         onOpenPreparationPlan: (planId) => context.push(
           Uri(
@@ -566,39 +568,31 @@ class _DashboardHome extends StatelessWidget {
                                       StackTrace.current,
                                     )
                                   : null,
-                              activities: _TodayActivities(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    ValueListenableBuilder<TodayTaskVisibility>(
-                                      valueListenable: taskVisibility,
-                                      builder: (_, visibility, _) =>
-                                          TodayTaskSections(
-                                            snapshot: snapshot,
-                                            commands: commands,
-                                            canExecute: canExecute,
-                                            visibility: visibility,
-                                            actions: taskActions,
-                                          ),
-                                    ),
-                                    if (AppLiquidGlass.violetOf(context))
-                                      const Divider(
-                                        height: 17,
-                                        indent: AppSpacing.md,
-                                        endIndent: AppSpacing.md,
-                                      )
-                                    else
-                                      const SizedBox(height: AppSpacing.xl),
-                                    TodayHabitSection(
-                                      snapshot: snapshot,
-                                      commands: commands,
-                                      canExecute: canExecute,
-                                      actions: habitActions,
-                                    ),
-                                  ],
-                                ),
+                              activities: Column(
+                                key: const ValueKey('today-activities'),
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ValueListenableBuilder<TodayTaskVisibility>(
+                                    valueListenable: taskVisibility,
+                                    builder: (_, visibility, _) =>
+                                        TodayTaskSections(
+                                          snapshot: snapshot,
+                                          commands: commands,
+                                          canExecute: canExecute,
+                                          visibility: visibility,
+                                          actions: taskActions,
+                                        ),
+                                  ),
+                                  SizedBox(
+                                    height: useWideTodayLayout(context) ? 9 : 6,
+                                  ),
+                                  TodayHabitSection(
+                                    snapshot: snapshot,
+                                    commands: commands,
+                                    canExecute: canExecute,
+                                    actions: habitActions,
+                                  ),
+                                ],
                               ),
                             ),
                             if (showExamHealth)
@@ -610,10 +604,6 @@ class _DashboardHome extends StatelessWidget {
                                       onOpenPlan: onOpenExamPlan,
                                     ),
                               ),
-                            if (supportingSections.hasCompactContent) ...[
-                              const SizedBox(height: AppSpacing.xl),
-                              supportingSections.compact,
-                            ],
                           ],
                         ),
                       ),
@@ -633,7 +623,7 @@ class _DashboardHome extends StatelessWidget {
                         constraints: const BoxConstraints(
                           maxWidth: dashboardFullWeekMaximumWidth,
                         ),
-                        child: supportingSections.fullWeek,
+                        child: supportingSections,
                       ),
                     ),
                   ),
@@ -710,22 +700,4 @@ class _DashboardLoadError extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TodayActivities extends StatelessWidget {
-  const _TodayActivities({required this.child});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => AppLiquidGlass.violetOf(context)
-      ? AppCard(
-          key: const ValueKey('today-activities'),
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: useWideTodayLayout(context)
-              ? ConstrainedBox(
-                  constraints: todayPanelConstraints,
-                  child: child,
-                )
-              : child,
-        )
-      : child;
 }

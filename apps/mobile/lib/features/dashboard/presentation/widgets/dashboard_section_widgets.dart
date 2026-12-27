@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_icons.dart';
-import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_info_disclosure.dart';
@@ -350,52 +349,85 @@ class DashboardSectionErrorCard extends StatelessWidget {
   }
 }
 
-// Shared resting height only. Expanded hints and longer lists size naturally.
-const todayPanelConstraints = BoxConstraints(minHeight: 216);
-
 bool useWideTodayLayout(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= 1200 &&
     MediaQuery.textScalerOf(context).scale(16) < 24;
 
-class DashboardEmptySectionCard extends StatelessWidget {
-  const DashboardEmptySectionCard({
+class TodaySectionHeading extends StatelessWidget {
+  const TodaySectionHeading({
     super.key,
-    required this.icon,
-    required this.message,
+    required this.title,
+    required this.explanation,
+    this.trailing,
   });
 
-  final IconData icon;
-  final String message;
+  final String title;
+  final String explanation;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final inline =
-        useWideTodayLayout(context) && AppLiquidGlass.violetOf(context);
-    final secondary = inline ? context.visualTokens.textSecondary : null;
-    final row = Row(
-      children: [
-        Icon(icon, size: inline ? 18 : null, color: secondary),
-        SizedBox(width: inline ? 10 : AppSpacing.md),
-        Expanded(
-          child: Text(
-            message,
-            style: inline
-                ? Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: secondary)
-                : null,
-          ),
+    final wide = useWideTodayLayout(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: wide ? 5 : 0),
+      child: TodayInfoDisclosure(
+        topic: title,
+        description: explanation,
+        headerBuilder: (context, _) => OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.end,
+          spacing: AppSpacing.sm,
+          children: [
+            AppInfoHeading(
+              key: ValueKey('today-info-control-$title'),
+              interactive: true,
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: wide ? 20 : 18,
+                  letterSpacing: -0.6,
+                  height: 1.23,
+                ),
+              ),
+            ),
+            if (trailing != null) trailing!,
+          ],
         ),
-      ],
+      ),
     );
-    if (inline) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-        child: row,
-      );
-    }
-    return AppCard(child: row);
   }
+}
+
+class TodayActionLink extends StatelessWidget {
+  const TodayActionLink({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.subtle = false,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final bool subtle;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style:
+        TextButton.styleFrom(
+          minimumSize: const Size.square(44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          alignment: AlignmentDirectional.centerEnd,
+          foregroundColor: subtle ? context.visualTokens.textSecondary : null,
+          textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+            fontWeight: subtle ? FontWeight.w500 : FontWeight.w600,
+          ),
+        ).copyWith(
+          backgroundBuilder: (_, _, child) => child ?? const SizedBox.shrink(),
+        ),
+    child: Text(label),
+  );
 }
 
 class DashboardInlineExpansionCard extends StatefulWidget {

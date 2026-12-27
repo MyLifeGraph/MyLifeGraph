@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:my_life_graph/core/theme/app_theme.dart';
+import 'package:my_life_graph/core/widgets/app_card.dart';
 import 'package:my_life_graph/core/widgets/app_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -454,6 +455,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final id in AppThemeId.values) {
+    testWidgets('Coach keeps the composer and analysis layout in $id', (
+      tester,
+    ) async {
+      await _pumpPage(
+        tester,
+        _FakeCoachRepository(),
+        theme: AppTheme.resolve(id),
+      );
+      final composer = tester.getRect(
+        find.ancestor(
+          of: find.byKey(const Key('coach-message-field')),
+          matching: find.byType(AppCard),
+        ),
+      );
+      final frame = tester.getRect(
+        find.byKey(const Key('app-page-body-outline')),
+      );
+      expect(composer.left, frame.left);
+      expect(composer.right, frame.right);
+      expect(composer.bottom, frame.bottom);
+      final details = find.text('Details');
+      expect(
+        tester.widget<Text>(details).semanticsLabel,
+        'Data and analysis details',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Low uncertainty'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('This describes recorded sessions only.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Coach groups only explicit timed rows and keeps delete confirmation',
       (tester) async {
     await _pumpPage(tester, _FakeCoachRepository(historyTurns: [
@@ -613,7 +655,7 @@ void main() {
       expect(find.text('This describes recorded sessions only.'), findsOneWidget);
       expect(find.textContaining('suggestion'), findsNothing);
 
-      final details = find.text('Data and analysis details').last;
+      final details = find.text('Details').last;
       await _scrollTo(tester, details);
       await tester.tap(details);
       await tester.pumpAndSettle();
@@ -658,7 +700,7 @@ void main() {
       );
       await _pumpPage(tester, repository);
 
-      final details = find.text('Data and analysis details');
+      final details = find.text('Details');
       await _scrollTo(tester, details);
       await tester.tap(details);
       await tester.pumpAndSettle();

@@ -198,6 +198,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.quickMoodCheckIn,
         builder: (context, state) => QuickMoodCheckInPage(
+          openToday: state.extra == AppRoutes.todayEvening,
           proposal: state.extra is CaptureDraftProposal
               ? state.extra as CaptureDraftProposal
               : null,

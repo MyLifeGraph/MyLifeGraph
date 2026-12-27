@@ -1,8 +1,8 @@
 # UI Language And Copy Contract
 
-In the compact Today check-in group, Morning and Evening can stand alone
-when the complete labels would wrap. Accessible labels retain the action,
-check-in type and saved state.
+Today uses `Morning check-in` and `Evening check-in` on the timeline.
+Accessible labels retain the action, check-in type and known saved state
+even when the visual shortcut is hidden.
 
 ## No limit Focus copy
 
@@ -435,31 +435,28 @@ must not infer completion while the current-day read is loading or unavailable.
 
 ## Today Copy
 
-Streak uses `Check-in streak` (or `Streak` at narrow widths) and `N day(s)`,
-without redundant `consecutive` copy or conversion to months. Its explanation
-retains the both-captures rule and grace for the unfinished current day.
-Optional information icons are quiet, not removed when they explain a rule.
+The Today summary shows `x/y completed` and `N day(s)`. The headings
+`Today's progress` and `Check-in streak` are accessible names. Help retains
+the both-captures rule, the 48-hour catch-up window and exact count rules.
 Settings names the local preference `Haptic feedback` under `This device`.
 
-The primary Today surface uses these exact concepts:
-
-- `Check-in streak` for consecutive dates with both saved check-ins;
-- `Today's progress` and `x/y completed` for the transparent dynamic count;
-- `Today's schedule` for the vertical timed agenda. Wide empty days use `No events today` and, when creation is available, `Add event`;
-- `Setup commitment`, `Preparation`, `Calendar`, and `Focus` for agenda source
-  categories;
-- `Today & overdue`, `All tasks`, and `Habits for today` for execution;
-- `Last check-in` for the compact latest-saved-check-in inset; and
-- `Weekly review` for the direct Weekly Review navigation entry; and
-- `Full week` for the independently lazy supporting accordion.
+- `Day plan` labels the chronological agenda. Its check-ins reveal `Add`,
+  `Saved` or `Open` (unknown state) on hover, focus or first tap. Scheduled
+  actions include `Focus`, `Plan`, `Resume`, `Review` and `Log habit` as applicable.
+  Empty available schedules show `No events today` and, when allowed, `Add event`.
+- `Setup commitment`, `Preparation`, `Calendar` and `Focus` identify sources.
+- `Tasks` becomes `Tasks & overdue` if an open task is overdue. `All tasks`
+  reveals the full list and filters. `Habits` includes the completed count.
+  Two available empty lists share `Tasks & habits` and `No tasks or habits due today.`
+- `Full week` opens the lazy week agenda. `Weekly review` opens the review directly.
 
 The former generic `Recommendations` and `Decision feedback history` labels are
 retired from Today. This does not rename the independent `Sleep Recommendation`
 surface in Insights or ordinary Coach advice.
 
-`Last check-in` names the directly visible dated values, without implying yesterday,
-a delta or improvement. It labels only available Mood, Energy, Sleep duration, Sleep
-quality, and Stress values and includes the saved date. Under
+`Last check-in` shows only recorded Mood, Energy, Stress, Sleep (duration
+in hours) and Sleep quality. Earlier dates are always visible. For today's
+entry, tap or focus the readings for the date. Under
 `today-week-agenda-v1`, `Full week` is the profile-local `Monday–Sunday` agenda
 across `Setup`, `Preparation`, `Calendar`,
 `Focus`, `Planner Tasks`, `Habits`, and `Fixed commitments`. Empty days say
@@ -475,21 +472,13 @@ use `In progress`, `Completed`, `Ended`, `Missed`, `Skipped`, `Open`,
 two-source `fullyRated`/rating-status Full-week language is retired and does not
 alter Today at a glance.
 
-The redundant Today source/update line and All tasks explanation are omitted.
-All tasks expands directly to task rows without a second Tasks heading.
-Ordinary explanations for streak, progress, agenda, due tasks, Habits, and
-the Full-week accordion start hidden. In Liquid Glass the compact streak
-metric and progress, schedule, task and habit headings are tappable and
-keyboard accessible. Long press opens the same details in a dialog.
-Other layouts keep their adjacent icons. All use the tooltip labels
+The summary and the Day plan, Task and Habit headings expose independent
+help in every appearance. Their keyboard and tooltip labels use
 `Show information about <heading>` and `Hide information about <heading>`.
-Opening information reveals the existing English copy; it does not replace or
-delay an error, loading, unavailable, result, action, count, or empty-state
-message and does not open the surrounding Task/supporting accordion. The
-direct `Weekly review` entry always shows its existing summary and has no
-information control or collapsed wrapper. Every visible information icon is a
-20-pixel glyph inside a 24-pixel frame and a real 44×44 button/semantics target;
-the accordion header is an independent sibling control.
+Long press opens details. Explanations never trigger an action or delay
+loading and error states. The weekly links use the respective tooltips
+`Your Monday–Sunday schedule in your account timezone.` and
+`Look back at last week.` without opening either destination.
 
 `today-overview-v2` may additionally label agenda rows `Task`, `Habit`, and
 `Fixed commitment`. A scheduled Task or Habit still appears once in progress;
@@ -554,8 +543,8 @@ in the calendar heading; Planning retains a compact Add button. This week shows 
 calendar; Planning retains `Needs attention`, `Ongoing preparation`, optional
 `Pending previews`, collapsed `Habits`, `Unscheduled tasks`, and collapsed history
 under `planner-overview-v2`. Desktop shows the calendar and summaries together.
-In Liquid Glass, `Add` in the `Planning` heading opens the same five choices.
-Other themes keep creation controls below the calendar.
+Every appearance puts `Add` in the desktop `Planning` heading. The button
+opens the same five creation choices.
 `Days` and `List` remain labelled toggle actions at all widths. No sample
 appointment is added to fill the Days frame. Its empty label remains
 `No planned or fixed items.`. List uses `No events` on empty dated rows.

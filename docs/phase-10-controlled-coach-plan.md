@@ -1012,18 +1012,18 @@ navigating:
 - failure:
   `Coach could not finish the answer. Open Coach to review or retry.`.
 
-The shared action group starts collapsed behind `Page actions`, with an unread
-dot on that circle. Expanding exposes the same Coach notice action and semantics.
-Opening, closing or dismissing the menu does not acknowledge the answer, reload
-data, or invoke a provider; covered-route/tab changes close the menu safely.
+The shared action group stays visible in every appearance. Its icons scroll
+horizontally when space is limited. Scrolling the group does not acknowledge
+the answer, reload data or invoke a provider.
 
 Closing that message leaves the unread icon intact. Opening Coach also does not
-read it. For the latest successful response, an invisible marker follows Reply
-and Uncertainty and precedes the optional `Data and analysis details`.
+read it. For the latest successful response, an invisible marker follows the
+reply and the full uncertainty reason. The reason remains visible when the
+analysis details are collapsed.
 Scroll/layout notifications acknowledge the exact notice only when that marker
 is fully within the current scroll viewport; a short fully visible response is
 therefore read after its first layout. Historical turns, the start of a long
-answer, and expansion of later analysis details do not acknowledge it. The
+answer, and expanding analysis details alone do not acknowledge it. The
 failure marker follows the visible error and retry copy; reaching it or
 starting a subsequent retry acknowledges the failure. Explicit Cancel creates no
 notice.
@@ -1043,10 +1043,10 @@ cloud-off icon when unavailable; a generic information icon is not used as an
 error state. Ordinary unavailable/failure copy is outcome-first and does not
 expose provider configuration, transport dumps, or raw contract exceptions.
 
-The remaining-question count appears compactly beside the Coach title, with
-its complete daily/UTC meaning in a tooltip. Ready status needs no separate
-card; errors, unavailable states and test-provider disclosures remain visible.
-The composer is one compact surface with an unframed full-width input above its
+The remaining-question count appears beneath the selected model, with its
+complete daily/UTC meaning in a tooltip. Errors, unavailable states and
+test-provider disclosures remain visible. In every appearance, the fixed
+composer spans the chat frame. Its unframed full-width input sits above the
 model-selection, microphone and Send toolbar. The input grows upward from one
 to five lines, then scrolls internally. The existing selection dialog, draft, recording,
 retry and cancel actions are unchanged.
@@ -1062,8 +1062,8 @@ Inside Coach, the current surface contains:
 - a Coach reply placeholder after the pending user message, with a spinner and
   short safe activity text; Cancel stays in the composer;
 - `Delete conversation` beside the first turn's timestamp with the existing confirmation
-- an expandable `Details` control alongside uncertainty in Liquid Glass. It retains
-  the data and analysis section and the full uncertainty reason.
+- an expandable `Details` control alongside uncertainty in every appearance,
+  wrapping when needed. Its accessible label is `Data and analysis details`.
 
 A reply with a run of at least two consecutive lines starting with an
 explicit bold duration such as `**25 min**` can show them as paired duration

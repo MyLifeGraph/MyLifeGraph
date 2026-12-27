@@ -6,6 +6,11 @@ import 'package:flutter/widgets.dart';
 /// used only for compact status marks.
 class AppIcons {
   const AppIcons._();
+  static const bookOpen = IconData(
+      0xe0e6,
+      fontFamily: 'PhosphorRegular',
+      fontPackage: 'phosphor_flutter',
+    );
   static const sunHorizon = IconData(
       0xe5b6,
       fontFamily: 'PhosphorRegular',

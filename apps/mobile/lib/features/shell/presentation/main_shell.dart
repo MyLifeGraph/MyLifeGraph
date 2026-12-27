@@ -117,10 +117,6 @@ class _MainShellState extends ConsumerState<MainShell> {
     final visibleDestinations = visibleShellDestinations(
       canShowCoach: capabilities.canShowCoachSurface,
     ).toList(growable: false);
-    final quickActionDestination = shellDestinations.firstWhere(
-      (destination) => destination.emphasized,
-    );
-
     final swipeDestinations = visibleDestinations
         .where((destination) => !destination.emphasized)
         .toList();
@@ -176,7 +172,6 @@ class _MainShellState extends ConsumerState<MainShell> {
             return Scaffold(resizeToAvoidBottomInset: false, body: content);
           }
           final desktop = constraints.maxWidth >= 1100;
-          final inlineAdd = AppLiquidGlass.violetOf(context);
           if (desktop) {
             return Scaffold(
               body: Row(
@@ -197,19 +192,6 @@ class _MainShellState extends ConsumerState<MainShell> {
           return Scaffold(
             extendBody: true,
             body: content,
-            floatingActionButton: inlineAdd
-                ? null
-                : ShellSwipeRegion(
-                    key: const ValueKey('shell-plus-swipe'),
-                    onSwipeUp: requestPlannerAdd,
-                    child: _QuickActionButton(
-                      destination: quickActionDestination,
-                      isSelected: selectedDestination == quickActionDestination,
-                      onTap: () => context.go(quickActionDestination.path),
-                    ),
-                  ),
-            floatingActionButtonLocation:
-                FloatingActionButtonLocation.centerDocked,
             bottomNavigationBar: ShellSwipeRegion(
               key: const ValueKey('shell-bottom-swipe'),
               onSwipeUp: requestPlannerAdd,
@@ -427,20 +409,19 @@ class _NavigationMaterial extends StatelessWidget {
             ),
             child: RepaintBoundary(child: child),
           );
-    if (surfaceMaterial.navigationBlurSigma <= 0) {
-      return KeyedSubtree(key: materialKey, child: foreground);
-    }
     return ClipRRect(
       key: materialKey,
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        key: const ValueKey('space-navigation-backdrop-filter'),
-        filter: ui.ImageFilter.blur(
-          sigmaX: surfaceMaterial.navigationBlurSigma,
-          sigmaY: surfaceMaterial.navigationBlurSigma,
-        ),
-        child: foreground,
-      ),
+      child: surfaceMaterial.navigationBlurSigma <= 0
+          ? foreground
+          : BackdropFilter(
+              key: const ValueKey('space-navigation-backdrop-filter'),
+              filter: ui.ImageFilter.blur(
+                sigmaX: surfaceMaterial.navigationBlurSigma,
+                sigmaY: surfaceMaterial.navigationBlurSigma,
+              ),
+              child: foreground,
+            ),
     );
   }
 }
@@ -461,13 +442,10 @@ class _DesktopNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final violet = AppLiquidGlass.violetOf(context);
-    final items = violet
-        ? [
-            ...destinations.where((d) => !d.emphasized),
-            ...destinations.where((d) => d.emphasized),
-          ]
-        : destinations;
+    final items = [
+      ...destinations.where((d) => !d.emphasized),
+      ...destinations.where((d) => d.emphasized),
+    ];
     double spacingBefore(int index) {
       final destination = items[index];
       final previous = items[index - 1];
@@ -515,21 +493,20 @@ class _DesktopNavigation extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (violet)
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 14,
-                      ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
                     ),
-                    onPressed: isSettings
-                        ? null
-                        : () => context.push(AppRoutes.settings),
-                    icon: const Icon(AppIcons.settingsOutlined),
-                    label: const Text('Settings'),
                   ),
+                  onPressed: isSettings
+                      ? null
+                      : () => context.push(AppRoutes.settings),
+                  icon: const Icon(AppIcons.settingsOutlined),
+                  label: const Text('Settings'),
+                ),
               ],
             ),
           ),
@@ -855,30 +832,36 @@ class _FloatingBottomNav extends StatelessWidget {
         builder: (context, constraints) {
           final scaledLabelSize = MediaQuery.textScalerOf(context).scale(12);
           final compact = constraints.maxWidth < 360 || scaledLabelSize > 16;
+          final wrapLabels = constraints.maxWidth < 320 || scaledLabelSize > 12;
           final itemHeight = compact ? 52.0 : 56.0;
-          final inlineAdd = AppLiquidGlass.violetOf(context);
-          // Keep the gap centred even when compact labels move to a second row.
-          int itemFlex(bool selected) => compact && !inlineAdd
-              ? selected
-                    ? 4
-                    : 3
-              : 1;
           final selectedColor = colors.onPrimaryContainer;
           final idleColor = colors.onSurfaceVariant;
-          final dockRadius = BorderRadius.circular(
-            inlineAdd && !compact ? 32 : AppRadii.xl,
-          );
-          // Reserve the entire raised button inside the hit-test region. The glass
-          // clips its own ink and blur, while the button overlaps its top edge.
-          final inset = !inlineAdd
-              ? (compact ? 8.0 : 12.0)
-              : compact
+          final dockRadius = BorderRadius.circular(compact ? AppRadii.xl : 32);
+          // Keep the entire raised button inside the dock's swipe and tap area.
+          final inset = compact
               ? 12.0
               : ((constraints.maxWidth - 320) * .16 + 18).clamp(18.0, 36.0);
           const lift = 20.0;
-          const plusSize = _QuickActionButton.glassSize;
+          // Both rows reserve the same space for Plus and any hidden Coach tab.
+          Widget slots(Widget Function(ShellDestinationDescriptor) item) => Row(
+            children: [
+              for (final destination in leadingDestinations) item(destination),
+              const SizedBox(width: _QuickActionButton.size + 8),
+              if (trailingDestinations.length == 1) const Spacer(),
+              for (final destination in trailingDestinations) item(destination),
+            ],
+          );
+          Widget label(ShellDestinationDescriptor destination) =>
+              _CompactNavLabel(
+                destination: destination,
+                isSelected: selectedDestination == destination,
+                selectedColor: selectedColor,
+                idleColor: idleColor,
+                onTap: () => onDestinationSelected(destination),
+              );
+
           final bar = Padding(
-            padding: EdgeInsets.fromLTRB(inset, inlineAdd ? lift : 0, inset, 8),
+            padding: EdgeInsets.fromLTRB(inset, lift, inset, 8),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: dockRadius,
@@ -899,74 +882,39 @@ class _FloatingBottomNav extends StatelessWidget {
                 borderRadius: dockRadius,
                 child: Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: compact
-                        ? 0
-                        : inlineAdd
-                        ? 5
-                        : 10,
+                    horizontal: compact ? 0 : 5,
                     vertical: 7,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          for (final destination in leadingDestinations)
-                            _FloatingNavItem(
-                              destination: destination,
-                              isSelected: selectedDestination == destination,
-                              showLabel: !compact,
-                              flex: itemFlex(
-                                selectedDestination == destination,
-                              ),
-                              height: itemHeight,
-                              onTap: () => onDestinationSelected(destination),
-                            ),
-                          if (inlineAdd)
-                            SizedBox(width: plusSize + 8, height: itemHeight)
-                          else
-                            Expanded(
-                              flex: compact ? 6 : 1,
-                              child: SizedBox(height: itemHeight),
-                            ),
-                          if (trailingDestinations.length == 1)
-                            Expanded(
-                              flex: itemFlex(false),
-                              child: SizedBox(height: itemHeight),
-                            ),
-                          for (final destination in trailingDestinations)
-                            _FloatingNavItem(
-                              destination: destination,
-                              isSelected: selectedDestination == destination,
-                              showLabel: !compact,
-                              flex: itemFlex(
-                                selectedDestination == destination,
-                              ),
-                              height: itemHeight,
-                              onTap: () => onDestinationSelected(destination),
-                            ),
-                        ],
+                      slots(
+                        (destination) => _FloatingNavItem(
+                          destination: destination,
+                          isSelected: selectedDestination == destination,
+                          showLabel: !compact,
+                          height: itemHeight,
+                          onTap: () => onDestinationSelected(destination),
+                        ),
                       ),
                       if (compact) ...[
                         const SizedBox(height: 4),
-                        Wrap(
-                          alignment: WrapAlignment.spaceEvenly,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            for (final destination in destinations.where(
-                              (item) => !item.emphasized,
-                            ))
-                              _CompactNavLabel(
-                                destination: destination,
-                                isSelected: selectedDestination == destination,
-                                selectedColor: selectedColor,
-                                idleColor: idleColor,
-                                onTap: () => onDestinationSelected(destination),
-                              ),
-                          ],
-                        ),
+                        if (!wrapLabels)
+                          slots(
+                            (destination) =>
+                                Expanded(child: label(destination)),
+                          )
+                        else
+                          Wrap(
+                            alignment: WrapAlignment.spaceEvenly,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              for (final destination in destinations)
+                                if (!destination.emphasized) label(destination),
+                            ],
+                          ),
                       ],
                     ],
                   ),
@@ -974,7 +922,6 @@ class _FloatingBottomNav extends StatelessWidget {
               ),
             ),
           );
-          if (!inlineAdd) return bar;
           return Center(
             heightFactor: 1,
             child: ConstrainedBox(
@@ -1061,7 +1008,7 @@ class _CompactNavLabelState extends State<_CompactNavLabel> {
             onHighlightChanged: (value) => setState(() => _pressed = value),
             borderRadius: BorderRadius.circular(AppRadii.sm),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.all(2),
               child: Text(
                 label,
                 key: ValueKey('main-nav-label-$normalizedLabel'),
@@ -1125,7 +1072,6 @@ class _FloatingNavItem extends StatefulWidget {
     required this.destination,
     required this.isSelected,
     required this.showLabel,
-    required this.flex,
     required this.height,
     required this.onTap,
   });
@@ -1133,7 +1079,6 @@ class _FloatingNavItem extends StatefulWidget {
   final ShellDestinationDescriptor destination;
   final bool isSelected;
   final bool showLabel;
-  final int flex;
   final double height;
   final VoidCallback onTap;
 
@@ -1159,7 +1104,6 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
     final normalizedLabel = label.toLowerCase().replaceAll(' ', '-');
 
     return Expanded(
-      flex: widget.flex,
       child: Semantics(
         key: ValueKey('main-nav-${label.toLowerCase()}'),
         container: true,
@@ -1272,7 +1216,7 @@ class _FloatingNavItemState extends State<_FloatingNavItem> {
 }
 
 class _QuickActionButton extends StatefulWidget {
-  static const glassSize = 52.0;
+  static const size = 52.0;
   const _QuickActionButton({
     required this.destination,
     required this.isSelected,
@@ -1327,12 +1271,12 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                 }
               },
               customBorder: const CircleBorder(),
-              containedInkWell: violet,
-              radius: violet ? _QuickActionButton.glassSize / 2 : 38,
+              containedInkWell: true,
+              radius: _QuickActionButton.size / 2,
               child: Container(
                 key: const ValueKey('main-shell-add-signal-glow'),
-                width: violet ? _QuickActionButton.glassSize : 76,
-                height: violet ? _QuickActionButton.glassSize : 76,
+                width: _QuickActionButton.size,
+                height: _QuickActionButton.size,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -1366,8 +1310,8 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                   child: AnimatedContainer(
                     duration: motion.selectionFor(context),
                     curve: motion.curve,
-                    width: violet ? _QuickActionButton.glassSize : 56,
-                    height: violet ? _QuickActionButton.glassSize : 56,
+                    width: _QuickActionButton.size,
+                    height: _QuickActionButton.size,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: violet ? AppLiquidGlass.selection : null,
@@ -1387,7 +1331,7 @@ class _QuickActionButtonState extends State<_QuickActionButton> {
                       color: violet
                           ? AppLiquidGlass.controlInk
                           : colors.onPrimary,
-                      size: violet ? 24 : 30,
+                      size: 24,
                     ),
                   ),
                 ),
