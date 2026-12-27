@@ -171,6 +171,54 @@ void main() {
     );
   });
 
+  testWidgets('interactive surfaces keep their size across themes and focus', (
+    tester,
+  ) async {
+    final surface = find.byType(AppSurface);
+    final label = find.text('Appearance');
+    List<Rect> bounds() => [tester.getRect(surface), tester.getRect(label)];
+    List<Rect>? reference;
+    for (final id in AppThemeId.values) {
+      for (final selected in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.resolve(id),
+            themeAnimationDuration: Duration.zero,
+            home: Scaffold(
+              body: Center(
+                child: AppSurface(
+                  key: ValueKey(id),
+                  variant: AppSurfaceVariant.interactive,
+                  selected: selected,
+                  onTap: _noop,
+                  child: const Text('Appearance'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        reference ??= bounds();
+        expect(bounds(), reference, reason: '$id selected=$selected');
+      }
+      final detector = tester.widget<FocusableActionDetector>(
+        find.descendant(
+          of: surface,
+          matching: find.byType(FocusableActionDetector),
+        ),
+      );
+      detector.onShowFocusHighlight!(true);
+      await tester.pumpAndSettle();
+      expect(bounds(), reference, reason: '$id focused');
+      final visual = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('app-surface-visual')),
+      );
+      final outline = visual.foregroundDecoration! as BoxDecoration;
+      expect((outline.border! as Border).top.width, 2);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Space surfaces glow while Dark and Light feedback stays flat',
       (tester) async {
     Future<BoxBorder?> idleBorder(ThemeData theme) async {
@@ -192,7 +240,7 @@ void main() {
       final visual = tester.widget<AnimatedContainer>(
         find.byKey(const ValueKey('app-surface-visual')),
       );
-      return (visual.decoration! as BoxDecoration).border;
+      return (visual.foregroundDecoration as BoxDecoration?)?.border;
     }
 
     Future<List<BoxShadow>?> pressedShadows(ThemeData theme) async {

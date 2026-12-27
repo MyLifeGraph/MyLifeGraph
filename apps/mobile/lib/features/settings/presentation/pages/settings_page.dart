@@ -457,9 +457,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _ => null,
       };
       final stacked =
+          item == _Item.appearance ||
           MediaQuery.textScalerOf(context).scale(16) > 18 ||
-          MediaQuery.sizeOf(context).width < 360 ||
-          value == 'Liquid Glass Legacy';
+          MediaQuery.sizeOf(context).width < 360;
       final subtitle = title != null
           ? item.label
           : item == _Item.calendar && query.isNotEmpty
@@ -1126,7 +1126,12 @@ class _AppearanceOption extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              if (selected) const Icon(AppIcons.checkCircle, size: 18),
+              SizedBox.square(
+                dimension: 18,
+                child: selected
+                    ? const Icon(AppIcons.checkCircle, size: 18)
+                    : null,
+              ),
             ],
           ),
           ConstrainedBox(

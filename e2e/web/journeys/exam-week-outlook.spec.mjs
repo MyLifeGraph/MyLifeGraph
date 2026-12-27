@@ -146,7 +146,7 @@ test('@exam-week-outlook renders a read-only Planner outlook and replan entry', 
   ]);
 
   await e2e.signInUi();
-  await expectFlutterText(page, "Today's schedule");
+  await expectFlutterText(page, 'Day plan');
   await expect(page.getByText('Exam week', { exact: true })).toHaveCount(0);
 
   await openFlutterRoute(page, e2e.appUrl, '/planner');

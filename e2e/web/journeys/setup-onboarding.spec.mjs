@@ -16,7 +16,7 @@ test('@setup-onboarding completes required Setup through Flutter', async ({
   }
 
   await page.waitForURL('**/#/dashboard', { timeout: 45000 });
-  await expectFlutterText(page, "Today's schedule");
+  await expectFlutterText(page, 'Day plan');
   const stored = await e2e.db.select(
     `intake_responses?select=version,base_revision,revision,state,responses,metadata&user_id=eq.${e2e.identity.user.id}`,
   );

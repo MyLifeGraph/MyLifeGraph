@@ -118,6 +118,10 @@ class _AppSurfaceState extends State<AppSurface> {
         : interactive && _hovered
         ? effects.surfaceHoverOutlineColor
         : effects.surfaceOutlineColor;
+    final border = hasSemanticBorder || (hasAmbientOutline && glass == null)
+        ? Border.all(color: borderColor, width: _focused ? 2 : 1)
+        : null;
+    final borderRadius = BorderRadius.circular(radius);
 
     final shadows = <BoxShadow>[
       if (!violet && widget.variant == AppSurfaceVariant.raised)
@@ -169,12 +173,15 @@ class _AppSurfaceState extends State<AppSurface> {
         gradient: quietInset
             ? null
             : glass?.surfaceGradient(background, navigation: capsule),
-        borderRadius: BorderRadius.circular(radius),
-        border: hasSemanticBorder || (hasAmbientOutline && glass == null)
-            ? Border.all(color: borderColor, width: _focused ? 2 : 1)
-            : null,
+        borderRadius: borderRadius,
+        border: interactive ? null : border,
         boxShadow: shadows.isEmpty ? null : shadows,
       ),
+      // A background border adds implicit padding. Paint interactive outlines
+      // over the surface so focus and selection never move neighbouring cards.
+      foregroundDecoration: interactive && border != null
+          ? BoxDecoration(border: border, borderRadius: borderRadius)
+          : null,
       child: Stack(
         children: [
           Padding(
@@ -215,7 +222,7 @@ class _AppSurfaceState extends State<AppSurface> {
                     shape: LiquidGlassBorder(
                       glass: glass,
                       controlEdge: capsule,
-                      borderRadius: BorderRadius.circular(radius),
+                      borderRadius: borderRadius,
                     ),
                   ),
                 ),
@@ -243,7 +250,7 @@ class _AppSurfaceState extends State<AppSurface> {
             onHighlightChanged: (value) {
               if (_pressed != value) setState(() => _pressed = value);
             },
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: borderRadius,
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {
                 return effects.surfacePressedOverlay;

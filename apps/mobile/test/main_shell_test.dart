@@ -99,7 +99,90 @@ void main() {
     expect(container.read(plannerAddRequestProvider), 2);
   });
 
-  testWidgets('raised glass Plus stays reachable without overlapping tab controls',
+  for (final showCoach in [true, false]) {
+    testWidgets(
+      'appearance changes keep dock and sidebar positions with Coach=$showCoach',
+      (tester) async {
+        final router = _router(initialLocation: AppRoutes.insights);
+        addTearDown(router.dispose);
+        final capabilities = AppSurfaceCapabilities(
+          isLocalDemo: false,
+          canUseSyncedHabits: true,
+          canUseSyncedExecution: true,
+          canShowCoachSurface: showCoach,
+        );
+        final tabs = ['today', 'insights', 'planner', if (showCoach) 'coach'];
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await (FontLoader('InstrumentSans')
+              ..addFont(
+                rootBundle.load('assets/fonts/InstrumentSans-SemiBold.ttf'),
+              )
+              ..addFont(
+                rootBundle.load('assets/fonts/InstrumentSans-Bold.ttf'),
+              ))
+            .load();
+        for (final width in [320.0, 359.0, 390.0, 1280.0]) {
+          tester.view.physicalSize = Size(width, 960);
+          List<Rect>? reference;
+          for (final id in AppThemeId.values) {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [
+                  appSurfaceCapabilitiesProvider.overrideWithValue(
+                    capabilities,
+                  ),
+                ],
+                child: MaterialApp.router(
+                  theme: AppTheme.resolve(id),
+                  themeAnimationDuration: Duration.zero,
+                  routerConfig: router,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final positions = [
+              for (final tab in tabs)
+                tester.getRect(find.byKey(ValueKey('main-nav-$tab-control'))),
+              tester.getRect(
+                find.byKey(const ValueKey('main-shell-add-signal-control')),
+              ),
+              if (width >= 1100) tester.getRect(find.text('Settings')),
+            ];
+            reference ??= positions;
+            expect(positions, reference, reason: '$id at $width');
+            if (width < 360) {
+              expect(positions.last.center.dx, closeTo(width / 2, .01));
+              for (final (index, tab) in tabs.indexed) {
+                final label = find.byKey(ValueKey('main-nav-label-$tab'));
+                _expectFullyRenderedLabel(tester, label);
+                final bounds = tester.getRect(label);
+                expect(
+                  bounds.center.dx,
+                  closeTo(positions[index].center.dx, .01),
+                  reason: '$tab in $id at $width with Coach=$showCoach',
+                );
+                expect(bounds.top, greaterThan(positions[index].bottom));
+                expect(
+                  bounds.height,
+                  lessThanOrEqualTo(17),
+                  reason:
+                      '$tab in $id at $width with Coach=$showCoach: $bounds',
+                );
+              }
+            }
+            expect(tester.takeException(), isNull);
+          }
+        }
+        await tester.tap(find.text('Settings'));
+        await tester.pumpAndSettle();
+        expect(find.text('Settings destination'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('raised Plus stays reachable without overlapping tab controls',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);

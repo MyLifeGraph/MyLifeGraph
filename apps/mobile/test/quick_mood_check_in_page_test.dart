@@ -145,6 +145,25 @@ void main() {
       );
     });
   }
+  testWidgets(
+    'Day plan opens today before noon even when yesterday is missing',
+    (tester) async {
+      final store = _RecordingCaptureStore();
+      await _pumpEveningPage(
+        tester,
+        store,
+        currentInstant: DateTime(2026, 10, 10, 8),
+        openToday: true,
+      );
+      final picker = tester.widget<CaptureDatePicker>(
+        find.byType(CaptureDatePicker),
+      );
+      expect(picker.date, DateTime(2026, 10, 10));
+      expect(find.text('Yesterday'), findsNothing);
+      expect(store.eveningAttempts, isEmpty);
+    },
+  );
+
   testWidgets('saved yesterday Evening keeps today selected before noon', (
     tester,
   ) async {
@@ -908,6 +927,7 @@ Future<void> _pumpEveningPage(
   double textScale = 1,
   bool disableAnimations = false,
   bool skillsetEnabled = false,
+  bool openToday = false,
   ThemeData? theme,
 }) async {
   final instant = currentInstant ?? _eveningNow;
@@ -916,7 +936,7 @@ Future<void> _pumpEveningPage(
     routes: [
       GoRoute(
         path: '/quick-mood-check-in',
-        builder: (_, __) => const QuickMoodCheckInPage(),
+        builder: (_, __) => QuickMoodCheckInPage(openToday: openToday),
       ),
       GoRoute(
         path: '/dashboard',

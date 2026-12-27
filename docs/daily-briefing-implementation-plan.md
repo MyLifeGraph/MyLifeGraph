@@ -2034,8 +2034,10 @@ and unchanged.
 
 ## Evening entry default before noon
 
-On the initial manual Evening entry, before profile-local 12:00, load yesterday and
-select it only if its Evening branch is still missing. Show a compact Yesterday label.
-Otherwise open today. Explicit date changes and reviewed voice draft dates are untouched;
-recent-date editing, branch CAS and source attribution retain their existing contracts.
+The generic manual Evening entry checks yesterday before profile-local 12:00.
+It starts on yesterday only when that Evening branch is missing and shows a
+compact Yesterday label. The explicit Evening action in Today's Day plan
+always targets the current profile date, including before noon. Manual date
+changes and reviewed voice draft dates are untouched.
+Recent-date editing, branch CAS and source attribution retain their existing contracts.
 A failed prior-day read is an error, not evidence that yesterday is empty.

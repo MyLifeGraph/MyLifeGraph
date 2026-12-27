@@ -148,9 +148,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         MediaQuery.textScalerOf(context).scale(16) < 24;
     final availabilityIncomplete =
         overview != null && _availabilityIsIncomplete(overview);
-    final glassDesktop = desktop && AppLiquidGlass.violetOf(context);
     final addSection = PlannerAddNewSection(
-      showCreationActions: desktop && !glassDesktop,
       busy: !state.canMutate,
       calendarPreference: desktop || _showPlanning
           ? overview?.preferences
@@ -190,7 +188,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       }
     });
     final children = <Widget>[
-      if (desktop || availabilityIncomplete) addSection,
+      if (!desktop && availabilityIncomplete) addSection,
       if (overview != null &&
           state.loadError != null &&
           state.projectionStatus != PlannerProjectionStatus.staleAfterMutation)
@@ -486,37 +484,30 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
                       child: stack([
                         agenda,
                         ...children.where(
-                          (child) =>
-                              !isSummary(child) &&
-                              child != agenda &&
-                              !(glassDesktop && child == addSection),
+                          (child) => !isSummary(child) && child != agenda,
                         ),
                       ]),
                     ),
                     const SizedBox(width: AppSpacing.lg),
                     SizedBox(
-                      width: glassDesktop
-                          ? (constraints.maxWidth * .40).clamp(345.0, 480.0)
-                          : (constraints.maxWidth * .29).clamp(280.0, 360.0),
+                      width: (constraints.maxWidth * .40).clamp(345.0, 480.0),
                       child: stack([
-                        if (glassDesktop) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Planning',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.headlineSmall,
-                                ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Planning',
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall,
                               ),
-                              addSection.buildCreationButton(context),
-                            ],
-                          ),
-                          if (availabilityIncomplete) addSection,
-                        ],
+                            ),
+                            addSection.buildCreationButton(context),
+                          ],
+                        ),
+                        if (availabilityIncomplete) addSection,
                         ...children.where(isSummary),
-                        if (glassDesktop && !availabilityIncomplete) addSection,
+                        if (!availabilityIncomplete) addSection,
                       ]),
                     ),
                   ],

@@ -182,10 +182,20 @@ void main() {
         expect(find.byKey(const ValueKey('planner-desktop-columns')), findsOneWidget);
         expect(find.byKey(const ValueKey('planner-calendar-consent')), findsOneWidget);
         final calendar = find.byKey(const ValueKey('planner-seven-days'));
-        final add = find.byKey(const ValueKey('planner-add-new'));
+        final add = find.byKey(const ValueKey('planner-add-new-button'));
         final attention = find.byKey(const ValueKey('planner-needs-attention'));
-        expect(tester.getTopLeft(add).dy, greaterThan(tester.getBottomLeft(calendar).dy));
-        expect(tester.getTopLeft(attention).dx, greaterThan(tester.getTopRight(calendar).dx));
+        expect(
+          tester.getTopLeft(add).dx,
+          greaterThan(tester.getTopRight(calendar).dx),
+        );
+        expect(
+          tester.getBottomLeft(add).dy,
+          lessThan(tester.getTopLeft(attention).dy),
+        );
+        expect(
+          tester.getTopLeft(attention).dx,
+          greaterThan(tester.getTopRight(calendar).dx),
+        );
       } else {
       final viewToggle = tester.widget<SegmentedButton<bool>>(
         find.descendant(
@@ -502,37 +512,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('glass desktop keeps both calendars and the five guarded creation paths',
-      (tester) async {
-    tester.view.physicalSize = const Size(1360, 868);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final backend = _PlannerBackend();
-    await _pumpPlanner(tester, backend: backend, theme: AppTheme.liquidGlass);
-    final add = find.byKey(const ValueKey('planner-add-new-button'));
-    expect(add.hitTestable(), findsOneWidget);
-    expect(find.byKey(const ValueKey('planner-calendar-consent')), findsOneWidget);
-    expect(find.byKey(const ValueKey('planner-day-viewport')), findsOneWidget);
-    await tester.tap(find.byTooltip('Next day'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('List'));
-    await tester.pumpAndSettle();
-    expect(find.text('Monday, Jul 27'), findsOneWidget);
-    await tester.tap(find.byTooltip('Days'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Wednesday, Jul'), findsOneWidget);
-    await tester.tap(add);
-    await tester.pumpAndSettle();
-    for (final action in ['task', 'habit', 'exam', 'assignment', 'commitment']) {
-      expect(find.byKey(ValueKey('planner-add-$action')).hitTestable(), findsOneWidget);
-    }
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add new'), findsNothing);
-    expect(backend.requests.where((r) => r.method != 'GET'), isEmpty);
-    expect(tester.takeException(), isNull);
-  });
+  for (final id in AppThemeId.values) {
+    testWidgets('desktop $id keeps the calendar and one guarded Add menu', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1360, 868);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final backend = _PlannerBackend();
+      await _pumpPlanner(tester, backend: backend, theme: AppTheme.resolve(id));
+      final add = find.byKey(const ValueKey('planner-add-new-button'));
+      expect(add.hitTestable(), findsOneWidget);
+      final columns = tester.getRect(
+        find.byKey(const ValueKey('planner-desktop-columns')),
+      );
+      final summary = tester.getRect(
+        find.byKey(const ValueKey('planner-needs-attention')),
+      );
+      expect(summary.width, (columns.width * .40).clamp(345.0, 480.0));
+      expect(summary.right, columns.right);
+      expect(tester.getBottomRight(add).dx, summary.right);
+      expect(tester.getBottomRight(add).dy, lessThan(summary.top));
+      expect(
+        find.byKey(const ValueKey('planner-calendar-consent')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('planner-day-viewport')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('List'));
+      await tester.pumpAndSettle();
+      expect(find.text('Monday, Jul 27'), findsOneWidget);
+      await tester.tap(find.byTooltip('Days'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Wednesday, Jul'), findsOneWidget);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      for (final action in [
+        'task',
+        'habit',
+        'exam',
+        'assignment',
+        'commitment',
+      ]) {
+        expect(
+          find.byKey(ValueKey('planner-add-$action')).hitTestable(),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add new'), findsNothing);
+      expect(backend.requests.where((r) => r.method != 'GET'), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Planner renders the agreed sections and all five create flows',
       (tester) async {
@@ -556,8 +594,16 @@ void main() {
         tester.getTopLeft(find.byKey(ValueKey(key))).dy,
     ];
     expect(sectionTops, orderedEquals(sectionTops.toList()..sort()));
-    expect(tester.getTopLeft(find.byKey(const ValueKey('planner-add-new'))).dx,
-      lessThan(tester.getTopLeft(find.byKey(const ValueKey('planner-needs-attention'))).dx));
+    final preferences = tester.getRect(
+      find.byKey(const ValueKey('planner-add-new')),
+    );
+    final history = tester.getRect(
+      find.byKey(const ValueKey('planner-history')),
+    );
+    expect(preferences.left, history.left);
+    expect(preferences.top, greaterThan(history.bottom));
+    await tester.tap(find.byKey(const ValueKey('planner-add-new-button')));
+    await tester.pumpAndSettle();
     for (final key in const [
       'planner-add-task',
       'planner-add-habit',
@@ -567,6 +613,8 @@ void main() {
     ]) {
       expect(find.byKey(ValueKey(key)), findsOneWidget);
     }
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
     expect(find.byType(SegmentedButton<bool>), findsNothing);
     await tester.tap(find.byTooltip('List'));
     await tester.pumpAndSettle();
@@ -3692,7 +3740,10 @@ Future<PlannerController> _pumpPlanner(
   }
   // Existing command/outlook cases exercise the Planning view; the reference
   // cases above separately check the default calendar view and its retention.
-  if (!openCommitment && !preview && tabPreview == null && find.text('Planning').evaluate().isNotEmpty) {
+  if (!openCommitment &&
+      !preview &&
+      tabPreview == null &&
+      find.byType(SegmentedButton<bool>).evaluate().isNotEmpty) {
     await tester.tap(find.text('Planning'));
     if (settle) { await tester.pumpAndSettle(); } else { await tester.pump(); }
   }

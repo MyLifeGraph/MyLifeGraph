@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,26 +20,49 @@ import 'package:my_life_graph/features/dashboard/presentation/widgets/today_over
 
 import 'support/dashboard_full_week_fixture.dart';
 
+Finder _shortcut(Finder child) =>
+    find.ancestor(of: child, matching: find.byType(AnimatedOpacity)).first;
+
+double _opacity(WidgetTester tester, Finder child) =>
+    tester.widget<AnimatedOpacity>(_shortcut(child)).opacity;
+
+Future<void> _reveal(WidgetTester tester, String title) async {
+  final label = find.text(title);
+  await tester.ensureVisible(label);
+  await tester.pumpAndSettle();
+  await tester.tap(label);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   for (final width in [390.0, 1200.0]) {
     for (final enabled in [false, true]) {
-      testWidgets('Today empty layout at $width, can execute $enabled', (tester) async {
-        await _pump(tester, TodayOverviewSections(
-          snapshot: _snapshot(),
-          canExecute: enabled,
-          actions: TodayOverviewActions(
-            onAddMorning: () {}, onAddEvening: () {},
-            onOpenPreparationPlan: (_) {}, onStartPreparationFocus: (_) {},
+      testWidgets('Today empty layout at $width, can execute $enabled', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          TodayOverviewSections(
+            snapshot: _snapshot(),
+            canExecute: enabled,
+            actions: TodayOverviewActions(
+              onAddMorning: () {},
+              onAddEvening: () {},
+              onOpenPreparationPlan: (_) {},
+              onStartPreparationFocus: (_) {},
+            ),
+            activities: const Text('Activities'),
           ),
-          activities: const Text('Activities'),
-        ), size: Size(width, 1200), theme: AppTheme.dark);
+          size: Size(width, 1200),
+          theme: AppTheme.dark,
+        );
         final wide = width >= 1200;
-        expect(find.text('Add event'), wide && enabled ? findsOneWidget : findsNothing);
-        expect(find.text(wide ? 'No events today' : 'Nothing timed on the calendar today.'), findsOneWidget);
-        final schedule = tester.getTopLeft(find.text("Today's schedule"));
+        expect(find.text('Add event'), enabled ? findsOneWidget : findsNothing);
+        expect(find.text('No events today'), findsOneWidget);
+        final schedule = tester.getTopLeft(find.text('Day plan'));
         final progress = tester.getTopLeft(find.text('2/4 completed'));
         final activities = tester.getTopLeft(find.text('Activities'));
-        expect(progress.dy, wide ? lessThan(schedule.dy) : greaterThan(schedule.dy));
+        expect(progress.dy, lessThan(schedule.dy));
         expect(activities.dy, greaterThan(progress.dy));
         if (wide) expect(activities.dx, greaterThan(schedule.dx));
         expect(tester.takeException(), isNull);
@@ -46,7 +70,7 @@ void main() {
     }
   }
 
-  for (final width in [390.0, 900.0]) {
+  for (final width in [320.0, 390.0, 900.0, 1360.0]) {
     testWidgets('check-in button styling matches at width $width', (
       tester,
     ) async {
@@ -65,54 +89,48 @@ void main() {
         size: Size(width, 1400),
         theme: AppTheme.dark,
       );
-      final morning = find.ancestor(
-        of: find.text(
-          width < 600 ? 'Morning Check-in' : 'Edit Morning check-in',
-        ),
-        matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
-      );
-      final evening = find.ancestor(
-        of: find.text(
-          width < 600 ? 'Evening Check-in' : 'Add Evening check-in',
-        ),
-        matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
-      );
+
+      final morning = find.byKey(const ValueKey('today-morning'));
+      final evening = find.byKey(const ValueKey('today-evening'));
       expect(
-        tester
-            .widget<OutlinedButton>(morning)
-            .style!
-            .backgroundColor!
-            .resolve({}),
-        tester.element(morning).visualTokens.successSurface,
+        tester.getSemantics(morning).label,
+        'Edit Morning check-in. Saved today.',
       );
+      expect(tester.getSemantics(evening).label, 'Add Evening check-in');
+      for (final control in [morning, evening]) {
+        expect(tester.getSize(control).height, greaterThanOrEqualTo(44));
+      }
+      final saved = find.descendant(of: morning, matching: find.text('Saved'));
+      final add = find.descendant(of: evening, matching: find.text('Add'));
       expect(
-        tester
-            .widget<OutlinedButton>(evening)
-            .style!
-            .backgroundColor!
-            .resolve({}),
-        tester.element(evening).visualTokens.attentionSurface,
-      );
-      expect(
-        tester
-            .widget<OutlinedButton>(morning)
-            .style!
-            .foregroundColor!
-            .resolve({}),
+        tester.widget<Text>(saved).style!.color,
         tester.element(morning).visualTokens.success,
       );
       expect(
-        tester
-            .widget<OutlinedButton>(evening)
-            .style!
-            .foregroundColor!
-            .resolve({}),
-        tester.element(evening).visualTokens.attention,
+        tester.widget<Text>(add).style!.color,
+        Theme.of(tester.element(evening)).colorScheme.primary,
       );
-      if (width < 600) {
-        expect(find.text('Done'), findsOneWidget);
-        expect(find.text('To do'), findsOneWidget);
+      expect(_opacity(tester, saved), 0);
+      expect(_opacity(tester, add), 0);
+      final before = tester.getRect(evening);
+      await _reveal(tester, 'Morning check-in');
+      expect(_opacity(tester, saved), 1);
+      expect(tester.getRect(evening), before);
+      final title = tester.getRect(find.text('Morning check-in'));
+      if (width >= 1200) {
+        expect(
+          tester.getRect(saved).left - title.right,
+          inInclusiveRange(8.0, 20.0),
+        );
+      } else {
+        expect(tester.getRect(saved).right, tester.getRect(morning).right);
       }
+      await _reveal(tester, 'Evening check-in');
+      expect(_opacity(tester, saved), 0);
+      expect(_opacity(tester, add), 1);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      expect(_opacity(tester, add), 0);
       expect(tester.takeException(), isNull);
     });
   }
@@ -449,9 +467,17 @@ void main() {
       expect(find.text('Preparation 0'), findsNothing);
       expect(find.text('Preparation 3'), findsOneWidget);
       expect(find.text('Preparation 4'), findsNothing);
+      expect(find.byTooltip('Start focus').hitTestable(), findsNothing);
+      await _reveal(tester, 'Preparation 1');
       final planIcon = find.byTooltip('Open plan').first;
       final focusIcon = find.byTooltip('Start focus').first;
       expect(tester.getCenter(planIcon).dy, tester.getCenter(focusIcon).dy);
+      await tester.tap(planIcon);
+      await tester.pumpAndSettle();
+      expect(openedPlan, 'plan-1');
+      expect(focusIcon.hitTestable(), findsNothing);
+      await _reveal(tester, 'Preparation 1');
+      expect(startedBlock, isNull);
       await tester.tap(focusIcon);
       expect(startedBlock, 'block-1');
       await tester.ensureVisible(find.text('Show all (7)'));
@@ -464,6 +490,7 @@ void main() {
       await tester.tap(find.text('Completed (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Preparation 0'), findsOneWidget);
+      await _reveal(tester, 'Preparation 0');
       await tester.ensureVisible(find.byTooltip('Open plan').last);
       await tester.tap(find.byTooltip('Open plan').last);
       expect(openedPlan, 'plan-0');
@@ -492,18 +519,21 @@ void main() {
           textScaler: TextScaler.linear(scale),
           theme: AppTheme.dark,
         );
-        final count = find.text('$days ${days == 1 ? 'day' : 'days'}');
+        final value = '$days ${days == 1 ? 'day' : 'days'}';
+        final count = find.text(value);
         expect(count, findsOneWidget);
-        expect(find.text('Streak'), findsOneWidget);
         expect(find.textContaining('consecutive'), findsNothing);
+        final info = find.byTooltip('Show information about Check-in streak');
+        final target = tester.getRect(info);
+        expect(target.height, greaterThanOrEqualTo(44));
+        expect(target.width, greaterThanOrEqualTo(44));
+        expect(target.contains(tester.getCenter(count)), isTrue);
+        expect(tester.getSemantics(info).label, 'Check-in streak, $value');
         if (scale == 1) {
-          final info = find.byTooltip('Show information about Check-in streak');
-          expect(tester.getRect(info).left - tester.getRect(count).right, 8);
+          final flame = find.byIcon(AppIcons.localFireDepartmentOutlined);
           expect(
-            (tester.getCenter(find.text('Streak')).dy -
-                    tester.getCenter(count).dy)
-                .abs(),
-            lessThan(1),
+            tester.getCenter(flame).dy,
+            closeTo(tester.getCenter(count).dy, 1),
           );
         }
         expect(tester.takeException(), isNull);
@@ -511,118 +541,148 @@ void main() {
     }
   }
 
-  testWidgets('glass check-in keeps saved day, streak help and actions on narrow displays',
-      (tester) async {
-    var morning = 0;
-    for (final width in [320.0, 390.0, 1360.0]) {
+  testWidgets(
+    'check-in keeps its saved day, streak help and Day plan actions',
+    (tester) async {
+      var morning = 0;
+      for (final width in [320.0, 390.0, 1360.0]) {
+        await _pump(
+          tester,
+          TodayOverviewSections(
+            snapshot: _snapshot(),
+            canExecute: true,
+            latestCheckIn: AsyncData(
+              DashboardCheckIn(
+                entryDate: DateTime(2026, 7, 30),
+                mood: 7,
+                energy: 6,
+                sleepHours: 7.5,
+                sleepQuality: 8,
+                stress: 3,
+              ),
+            ),
+            actions: TodayOverviewActions(
+              onAddEvening: () {},
+              onAddMorning: () => morning++,
+              onOpenPreparationPlan: (_) {},
+              onStartPreparationFocus: (_) {},
+            ),
+          ),
+          size: Size(width, 1200),
+          theme: AppTheme.liquidGlass,
+        );
+        expect(find.text('(Jul 30, 2026)'), findsOneWidget);
+        expect(find.text('3 days'), findsOneWidget);
+        final date = tester.getRect(find.text('(Jul 30, 2026)'));
+        final streak = tester.getRect(find.text('3 days'));
+        expect(date.bottom, lessThan(tester.getTopLeft(find.text('Mood')).dy));
+        if (width < 1200) {
+          expect(streak.bottom, lessThan(date.top));
+        } else {
+          expect(streak.right, lessThan(date.left));
+        }
+        final help = find.byTooltip('Show information about Check-in streak');
+        await tester.tap(help);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('48 hours'), findsOneWidget);
+        expect(
+          tester.getSize(find.textContaining('48 hours')).width,
+          greaterThan(200),
+        );
+        await tester.tap(
+          find.byTooltip('Hide information about Check-in streak'),
+        );
+        await tester.pumpAndSettle();
+        final schedule = find.text('Day plan');
+        await tester.ensureVisible(schedule);
+        await tester.pumpAndSettle();
+        final toggle = find.byTooltip('Show information about Day plan');
+        final bounds = tester.getRect(toggle);
+        expect(bounds.width, greaterThan(44));
+        expect(bounds.height, greaterThanOrEqualTo(44));
+        expect(
+          tester.getSemantics(schedule),
+          isSemantics(
+            isFocusable: true,
+            hasLongPressAction: true,
+            label: 'Day plan',
+            hint: 'Show information about Day plan',
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: false,
+          ),
+        );
+        await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
+        await tester.pumpAndSettle();
+        expect(
+          find.text("Today's scheduled time blocks, in order."),
+          findsOneWidget,
+        );
+        final openHeading = tester.getSemantics(schedule);
+        expect(openHeading.label, 'Day plan');
+        expect(openHeading.hint, 'Hide information about Day plan');
+        expect(openHeading.rect.size, bounds.size);
+        expect(
+          tester
+              .getSemantics(
+                find.byTooltip("Show information about Today's progress"),
+              )
+              .label,
+          "Today's progress, 2/4 completed",
+        );
+        await tester.tap(find.byTooltip('Hide information about Day plan'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text("Today's scheduled time blocks, in order."),
+          findsNothing,
+        );
+        await _reveal(tester, 'Morning check-in');
+        await tester.tap(find.text('Saved'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      expect(morning, 3);
+    },
+  );
+
+  testWidgets(
+    '320px progress and streak controls stay distinct at double text size',
+    (tester) async {
       await _pump(
         tester,
         TodayOverviewSections(
           snapshot: _snapshot(),
           canExecute: true,
-          latestCheckIn: AsyncData(DashboardCheckIn(
-            entryDate: DateTime(2026, 7, 30),
-            mood: 7, energy: 6, sleepHours: 7.5, sleepQuality: 8, stress: 3,
-          )),
           actions: TodayOverviewActions(
+            onAddMorning: () {},
             onAddEvening: () {},
-            onAddMorning: () => morning++,
             onOpenPreparationPlan: (_) {},
             onStartPreparationFocus: (_) {},
           ),
         ),
-        size: Size(width, 1200),
         theme: AppTheme.liquidGlass,
+        size: const Size(320, 1200),
+        textScaler: const TextScaler.linear(2),
       );
-      expect(find.text('(Jul 30, 2026)'), findsOneWidget);
-      expect(find.text('3 days'), findsOneWidget);
-      if (width < 600) {
-        // A large count may wrap. Its first line must align with the values.
-        final sleep = tester.getRect(find.text('7.5 h')).topCenter;
-        final streak = tester.getRect(find.text('3 days')).topCenter;
-        expect(streak.dy, closeTo(sleep.dy, 1));
-        expect(streak.dx, closeTo(tester.getCenter(find.text('Stress')).dx, 1));
-        expect(tester.getBottomLeft(find.text('(Jul 30, 2026)')).dy,
-            lessThan(tester.getTopLeft(find.text('Mood')).dy));
-      }
-      final help = find.byTooltip('Show information about Check-in streak');
-      await tester.tap(help);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('48 hours'), findsOneWidget);
-      expect(tester.getSize(find.textContaining('48 hours')).width, greaterThan(200));
-      await tester.tap(find.byTooltip('Hide information about Check-in streak'));
-      await tester.pumpAndSettle();
-      final schedule = find.text("Today's schedule");
-      await tester.ensureVisible(schedule);
-      await tester.pumpAndSettle();
-      final toggle = find.byTooltip("Show information about Today's schedule");
-      final bounds = tester.getRect(toggle);
-      expect(bounds.width, greaterThan(44));
-      expect(bounds.height, greaterThanOrEqualTo(44));
+      final heading = find.byTooltip("Show information about Today's progress");
+      final streak = find.byTooltip('Show information about Check-in streak');
+      final target = tester.getRect(heading);
       expect(
-        tester.getSemantics(schedule),
-        isSemantics(
-          isFocusable: true,
-          hasLongPressAction: true,
-          label: "Today's schedule",
-          hint: "Show information about Today's schedule",
-          isButton: true,
-          hasTapAction: true,
-          hasExpandedState: true,
-          isExpanded: false,
-        ),
+        target.contains(tester.getCenter(find.text('2/4 completed'))),
+        isTrue,
       );
-      await tester.tapAt(bounds.centerLeft + const Offset(2, 0));
+      expect(target.overlaps(tester.getRect(streak)), isFalse);
+      await tester.tap(heading);
       await tester.pumpAndSettle();
-      expect(find.text("Today's scheduled time blocks, in order."), findsOneWidget);
-      final openHeading = tester.getSemantics(schedule);
-      expect(openHeading.label, "Today's schedule");
-      expect(openHeading.hint, "Hide information about Today's schedule");
-      expect(openHeading.rect.size, bounds.size);
-      expect(
-        tester.getSemantics(find.text("Today's progress")).label,
-        "Today's progress",
-      );
-      await tester.tap(find.byTooltip("Hide information about Today's schedule"));
-      await tester.pumpAndSettle();
-      expect(find.text("Today's scheduled time blocks, in order."), findsNothing);
-      await tester.tap(find.textContaining('Morning'));
-      await tester.pumpAndSettle();
+      expect(find.textContaining('Skipped habits'), findsOneWidget);
+      expect(find.textContaining('48 hours'), findsNothing);
+      expect(streak, findsOneWidget);
       expect(tester.takeException(), isNull);
-    }
-    expect(morning, 3);
-  });
+    },
+  );
 
-  testWidgets('320px progress heading clears ring at double text size', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      TodayOverviewSections(
-        snapshot: _snapshot(),
-        canExecute: true,
-        actions: TodayOverviewActions(
-          onAddMorning: () {},
-          onAddEvening: () {},
-          onOpenPreparationPlan: (_) {},
-          onStartPreparationFocus: (_) {},
-        ),
-      ),
-      theme: AppTheme.liquidGlass,
-      size: const Size(320, 1200),
-      textScaler: const TextScaler.linear(2),
-    );
-    final heading = find.byTooltip("Show information about Today's progress");
-    final ring = find.byType(CircularProgressIndicator);
-    expect(tester.getRect(heading).bottom, lessThan(tester.getRect(ring).top));
-    expect(
-      tester.getCenter(find.text('2/4 completed')).dy,
-      closeTo(tester.getCenter(ring).dy, 1),
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Today summary owns capture, progress, and agenda callbacks', (
+  testWidgets('Today summary precedes capture and agenda actions', (
     tester,
   ) async {
     var morningCalls = 0;
@@ -665,9 +725,9 @@ void main() {
       ),
     );
 
-    expect(find.text('Check-in streak'), findsOneWidget);
-    expect(find.text("Today's progress"), findsOneWidget);
-    expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('3 days'), findsOneWidget);
+    expect(find.text('2/4 completed'), findsOneWidget);
+    expect(find.text('Day plan'), findsOneWidget);
     expect(find.text('Last check-in'), findsOneWidget);
     expect(find.text('(Jul 30, 2026)'), findsOneWidget);
     expect(
@@ -679,16 +739,18 @@ void main() {
     );
     expect(find.textContaining('Mood'), findsOneWidget);
     expect(find.textContaining('Energy'), findsOneWidget);
-    expect(find.textContaining('Sleep duration'), findsOneWidget);
+    expect(find.text('Sleep'), findsOneWidget);
     expect(find.textContaining('Sleep quality'), findsOneWidget);
     expect(find.textContaining('Stress'), findsOneWidget);
 
     expect(
       tester.getBottomLeft(find.byKey(const ValueKey('beat-yesterday'))).dy,
-      lessThan(tester.getTopLeft(find.text('Edit Morning check-in')).dy),
+      lessThan(tester.getTopLeft(find.text('Morning check-in')).dy),
     );
 
-    await tester.tap(find.text('Edit Morning check-in'));
+    await _reveal(tester, 'Morning check-in');
+    await tester.tap(find.text('Saved'));
+    await _reveal(tester, 'Mathematics');
     await tester.tap(find.byTooltip('Open plan'));
 
     expect(morningCalls, 1);
@@ -737,14 +799,10 @@ void main() {
       );
       expect(find.text('Loading latest check-in…'), findsOneWidget);
       expect(find.text('Progress unavailable'), findsOneWidget);
-      expect(find.text('Edit Morning check-in'), findsOneWidget);
-      expect(find.text('Add Evening check-in'), findsOneWidget);
-      expect(
-        find.text(
-          'Both check-ins count as one day. Complete them anytime today; your streak stays until the day ends.',
-        ),
-        findsNothing,
-      );
+      expect(find.text('Morning check-in'), findsOneWidget);
+      expect(find.text('Evening check-in'), findsOneWidget);
+      expect(find.textContaining('48 hours'), findsNothing);
+      expect(find.textContaining('Skipped habits'), findsNothing);
     },
   );
 
@@ -781,10 +839,141 @@ void main() {
       ),
     );
 
+    await _reveal(tester, 'Missed mathematics block');
+    expect(startedBlock, isNull);
+    expect(find.byTooltip('Start focus').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Missed mathematics block'));
     expect(startedBlock, 'block-1');
-    expect(find.byTooltip('Start focus'), findsOneWidget);
   });
+
+  testWidgets(
+    'mouse and keyboard show only the current Day plan actions and activate directly',
+    (tester) async {
+      var morning = 0;
+      var evening = 0;
+      String? started;
+      await _pump(
+        tester,
+        TodayOverviewSections(
+          snapshot: _snapshot(
+            timeline: [
+              TodayTimelineItem(
+                kind: TodayTimelineKind.preparation,
+                id: 'b1',
+                title: 'Systems',
+                blockId: 'systems-block',
+                planId: 'plan',
+                allDay: false,
+                plannedMinutes: 45,
+                state: 'upcoming',
+                startsAt: DateTime(2026, 7, 31, 9),
+                endsAt: DateTime(2026, 7, 31, 9, 45),
+              ),
+            ],
+          ),
+          canExecute: true,
+          actions: TodayOverviewActions(
+            onAddMorning: () => morning++,
+            onAddEvening: () => evening++,
+            onOpenPreparationPlan: (_) {},
+            onStartPreparationFocus: (id) => started = id,
+          ),
+        ),
+        size: const Size(1360, 960),
+        theme: AppTheme.liquidGlass,
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      final saved = find.text('Saved');
+      final title = find.text('Systems');
+      final focus = find.byTooltip('Start focus');
+      final bounds = tester.getRect(title);
+      expect(_opacity(tester, saved), 0);
+      expect(focus.hitTestable(), findsNothing);
+      await mouse.moveTo(tester.getCenter(find.text('Morning check-in')));
+      await tester.pumpAndSettle();
+      expect(_opacity(tester, saved), 1);
+      expect(morning, 0);
+      await tester.tap(find.text('Morning check-in'));
+      await tester.pumpAndSettle();
+      expect(morning, 0);
+      await mouse.moveTo(bounds.center);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(title), bounds);
+      expect(_opacity(tester, saved), 0);
+      expect(focus.hitTestable(), findsOneWidget);
+      await mouse.moveTo(tester.getCenter(focus));
+      await tester.pumpAndSettle();
+      await mouse.down(tester.getCenter(focus));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(started, 'systems-block');
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(focus.hitTestable(), findsNothing);
+      await mouse.moveTo(bounds.center);
+      await tester.pumpAndSettle();
+      expect(focus.hitTestable(), findsOneWidget);
+      for (var i = 0; i < 10 && _opacity(tester, saved) == 0; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+      }
+      expect(_opacity(tester, saved), 1);
+      expect(focus.hitTestable(), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(morning, 1);
+      expect(evening, 0);
+    },
+  );
+
+  testWidgets(
+    '320px reduced motion reveals the plan without changing the target',
+    (tester) async {
+      String? opened;
+      await _pump(
+        tester,
+        TodayOverviewSections(
+          snapshot: _snapshot(
+            timeline: [
+              TodayTimelineItem(
+                id: 'm',
+                blockId: 'schedule',
+                planId: 'plan',
+                title: 'Maths',
+                kind: TodayTimelineKind.preparation,
+                state: 'upcoming',
+                allDay: false,
+                startsAt: DateTime(2026, 8, 1, 8),
+                endsAt: DateTime(2026, 8, 1, 9),
+              ),
+            ],
+          ),
+          canExecute: true,
+          actions: TodayOverviewActions(
+            onAddMorning: () {},
+            onAddEvening: () {},
+            onOpenPreparationPlan: (id) => opened = id,
+            onStartPreparationFocus: (id) => opened = id,
+          ),
+        ),
+        size: const Size(320, 1300),
+        disableAnimations: true,
+        textScaler: const TextScaler.linear(2),
+      );
+      await _reveal(tester, 'Maths');
+      expect(opened, isNull);
+      await tester.tap(find.byTooltip('Open plan'));
+      await tester.pumpAndSettle();
+      expect(opened, 'plan');
+      await _reveal(tester, 'Maths');
+      await tester.tap(find.byTooltip('Start focus'));
+      await tester.pumpAndSettle();
+      expect(opened, 'schedule');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('whole Focus and Task rows navigate with exact identities', (
     tester,
@@ -843,7 +1032,8 @@ void main() {
 
     await tester.ensureVisible(find.text('Running focus'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Running focus'));
+    await _reveal(tester, 'Running focus');
+    await tester.tap(find.text('Resume'));
     await tester.pumpAndSettle();
     expect(find.textContaining('session_id: focus-session-42'), findsOneWidget);
 
@@ -851,7 +1041,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Planned reading'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Planned reading'));
+    await _reveal(tester, 'Planned reading');
+    await tester.tap(find.byTooltip('Start focus'));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('source_kind: planner_task_block'),
@@ -910,7 +1101,7 @@ void main() {
       );
       final group = find.byKey(const ValueKey('today-all-tasks'));
       expect(
-        find.descendant(of: group, matching: find.text('All tasks')),
+        find.byKey(const ValueKey('dashboard-expansion-control-All tasks')),
         findsOneWidget,
       );
       expect(
@@ -998,10 +1189,15 @@ void main() {
     );
     final focus = find.byTooltip('Focus on ${managed.title}');
     final open = find.byTooltip('Open preparation plan');
-    final axis = tester.getCenter(find.byTooltip('Focus on ${ordinary.title}')).dx;
+    final axis = tester
+        .getCenter(find.byTooltip('Focus on ${ordinary.title}'))
+        .dx;
     expect(tester.getCenter(focus).dx, axis);
     expect(tester.getCenter(open).dx, axis);
-    expect(tester.getRect(focus).bottom, lessThanOrEqualTo(tester.getRect(open).top));
+    expect(
+      tester.getRect(focus).bottom,
+      lessThanOrEqualTo(tester.getRect(open).top),
+    );
     expect(find.byTooltip('Complete task ${managed.title}'), findsNothing);
     await tester.ensureVisible(open);
     await tester.tap(focus);
@@ -1046,10 +1242,12 @@ void main() {
       ),
     );
 
-    final openPlanner = find.byTooltip('Open Planner').first;
+    final allTasks = find.byKey(
+      const ValueKey('dashboard-expansion-control-All tasks'),
+    );
     expect(
-      tester.getCenter(openPlanner).dx,
-      greaterThan(tester.getTopRight(find.text('Today & overdue')).dx),
+      tester.getCenter(allTasks).dx,
+      greaterThan(tester.getTopRight(find.text('Tasks')).dx),
     );
     final complete = find.byTooltip('Complete task Write summary');
     expect(
@@ -1135,7 +1333,7 @@ void main() {
       );
 
       expect(find.text('Weekly review'), findsOneWidget);
-      expect(find.text('Look back at last week.'), findsOneWidget);
+      expect(find.byTooltip('Look back at last week.'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('today-info-control-Weekly review')),
         findsNothing,

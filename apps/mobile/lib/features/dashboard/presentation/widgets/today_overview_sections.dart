@@ -1,4 +1,7 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -6,16 +9,14 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/navigation/app_routes.dart';
-import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/widgets/app_schedule_day_card.dart';
 import '../../../../core/theme/app_category_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_motion_tokens.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/app_info_disclosure.dart';
 import '../../domain/entities/dashboard_snapshot.dart';
 import 'dashboard_section_widgets.dart';
+import 'today_summary.dart';
 
 class TodayOverviewActions {
   const TodayOverviewActions({
@@ -31,7 +32,7 @@ class TodayOverviewActions {
   final ValueChanged<String> onStartPreparationFocus;
 }
 
-/// Keep the phone reading order and pair related desktop cards.
+/// Both layouts share the same controls and timeline ordering.
 class TodayOverviewSections extends StatelessWidget {
   const TodayOverviewSections({
     super.key,
@@ -52,782 +53,28 @@ class TodayOverviewSections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wide = useWideTodayLayout(context);
     final agenda = _TodayAgenda(
       snapshot: snapshot,
       canExecute: canExecute,
-      onOpenPreparationPlan: actions.onOpenPreparationPlan,
-      onStartPreparationFocus: actions.onStartPreparationFocus,
+      actions: actions,
     );
-    final progress = _TodayProgressCard(snapshot: snapshot);
-    final checkIn = _CheckInStreakCard(
-      snapshot: snapshot,
-      latest: (streak) => switch (latestCheckInSource) {
-        final source? => Consumer(
-          builder: (_, ref, _) =>
-              _LatestCheckInInset(streak: streak, value: ref.watch(source)),
-        ),
-        null => _LatestCheckInInset(
-          streak: streak,
-          value: latestCheckIn ?? AsyncData(snapshot.latestCheckIn),
-        ),
-      },
-      onAddMorning: actions.onAddMorning,
-      onAddEvening: actions.onAddEvening,
-    );
-    if (useWideTodayLayout(context)) {
-      return Table(
-        columnWidths: const {
-          0: FlexColumnWidth(13),
-          1: FixedColumnWidth(AppSpacing.md),
-          2: FlexColumnWidth(10),
-        },
-        children: [
-          TableRow(
-            children: [
-              checkIn,
-              const SizedBox.shrink(),
-              TableCell(
-                verticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
-                child: progress,
-              ),
-            ],
-          ),
-          const TableRow(
-            children: [
-              SizedBox(height: AppSpacing.md),
-              SizedBox.shrink(),
-              SizedBox.shrink(),
-            ],
-          ),
-          TableRow(
-            children: [
-              agenda,
-              const SizedBox.shrink(),
-              activities ?? const SizedBox.shrink(),
-            ],
-          ),
-        ],
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        checkIn,
-        const SizedBox(height: AppSpacing.md),
-        agenda,
-        const SizedBox(height: AppSpacing.md),
-        progress,
-        if (activities != null) ...[
-          const SizedBox(height: AppSpacing.lg),
-          activities!,
-        ],
-      ],
-    );
-  }
-}
-
-class _CheckInStreakCard extends StatelessWidget {
-  const _CheckInStreakCard({
-    required this.snapshot,
-    required this.latest,
-    required this.onAddMorning,
-    required this.onAddEvening,
-  });
-
-  final DashboardSnapshot snapshot;
-  final Widget Function(Widget? streak) latest;
-  final VoidCallback onAddMorning;
-  final VoidCallback onAddEvening;
-
-  @override
-  Widget build(BuildContext context) {
-    final checkIns = snapshot.checkIns;
-    final unavailable =
-        snapshot.sourceStates?.checkIns.status == TodaySourceStatus.unavailable;
-    final violet = AppLiquidGlass.violetOf(context);
-    final compact =
-        violet &&
-        (MediaQuery.sizeOf(context).width < 600 ||
-            MediaQuery.sizeOf(context).width >= 1200) &&
-        MediaQuery.textScalerOf(context).scale(16) <= 20;
-    final desktop = useWideTodayLayout(context);
-    final days = checkIns?.completedDaysStreak ?? 0;
-    final streak = TodayInfoDisclosure(
-      topic: 'Check-in streak',
-      description:
-          'Both check-ins count as one day. Catch up within 48 hours after the day ends to keep your streak.',
-      headerBuilder: (context, infoButton) => compact && !unavailable
-          ? latest(
-              AppInfoHeading(
-                interactive: true,
-                child: desktop
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            AppIcons.localFireDepartmentOutlined,
-                            size: 24,
-                            color: context.visualTokens.attention,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Streak',
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                '$days ${days == 1 ? "day" : "days"}',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ],
-                          ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            AppIcons.localFireDepartmentOutlined,
-                            color: context.visualTokens.attention,
-                            size: 20,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$days ${days == 1 ? "day" : "days"}',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          Text(
-                            'Streak',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(color: context.visualTokens.textSecondary),
-                          ),
-                        ],
-                      ),
-              ),
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  AppIcons.localFireDepartmentOutlined,
-                  color: context.visualTokens.attention,
-                  size: 20,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: AppInfoHeading(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final theme = Theme.of(context).textTheme;
-                        final label = Text(
-                          constraints.maxWidth < 340
-                              ? 'Streak'
-                              : 'Check-in streak',
-                          style: theme.titleMedium,
-                        );
-                        final count = unavailable
-                            ? Text('Unavailable', style: theme.bodySmall)
-                            : Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: '$days',
-                                      style: theme.headlineSmall,
-                                    ),
-                                    TextSpan(
-                                      text: days == 1 ? ' day' : ' days',
-                                      style: theme.bodyMedium,
-                                    ),
-                                  ],
-                                ),
-                              );
-                        // Normal phone sizes stay on one line. Enlarged type
-                        // wraps rather than shrinking or clipping information.
-                        if (MediaQuery.textScalerOf(context).scale(16) > 20 ||
-                            constraints.maxWidth < 180) {
-                          return Wrap(
-                            spacing: AppSpacing.md,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [label, count],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(child: label),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(
-                                  right: AppSpacing.sm,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: count,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                infoButton,
-              ],
-            ),
-    );
-    return AppCard(
-      padding: desktop && compact
-          ? const EdgeInsets.fromLTRB(20, 18, 20, 8)
-          : EdgeInsets.all(compact ? 12 : AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          streak,
-
-          if (unavailable) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              snapshot.sourceStates?.checkIns.message ??
-                  'Check-ins could not be loaded.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
-          if (!compact || unavailable) const SizedBox(height: AppSpacing.sm),
-          if (!compact || unavailable) latest(null),
-          if (violet)
-            Divider(height: desktop ? 24 : 20)
-          else
-            const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 600;
-              final compactActions = compact && violet &&
-                  constraints.maxWidth < 310 * MediaQuery.textScalerOf(context).scale(14) / 14;
-              final morning = _CheckInButton(
-                label: 'Morning check-in',
-                compactLabel: compactActions ? 'Morning' : 'Morning Check-in',
-                saved: checkIns?.morningSaved == true,
-                icon: AppIcons.wbSunnyOutlined,
-                compact: compact,
-                onPressed: onAddMorning,
-              );
-              final evening = _CheckInButton(
-                label: 'Evening check-in',
-                compactLabel: compactActions ? 'Evening' : 'Evening Check-in',
-                saved: checkIns?.eveningSaved == true,
-                icon: AppIcons.nightsStayOutlined,
-                compact: compact,
-                onPressed: onAddEvening,
-              );
-              return OverflowBar(
-                alignment: MainAxisAlignment.end,
-                overflowAlignment: OverflowBarAlignment.end,
-                spacing: AppSpacing.sm,
-                overflowSpacing: AppSpacing.sm,
-                children: [morning, evening],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LatestCheckInInset extends StatelessWidget {
-  const _LatestCheckInInset({required this.value, required this.streak});
-  final Widget? streak;
-
-  final AsyncValue<DashboardCheckIn?> value;
-
-  @override
-  Widget build(BuildContext context) {
-    return value.when(
-      loading: () => _fallback(context, const Text('Loading latest check-in…')),
-      error: (_, __) =>
-          _fallback(context, const Text('Latest check-in unavailable.')),
-      data: (checkIn) {
-        if (checkIn == null) {
-          return _fallback(context, const Text('No saved check-in yet.'));
-        }
-        if (streak != null && useWideTodayLayout(context)) {
-          return _desktopSummary(
-            context,
-            Column(
-              key: const ValueKey('beat-yesterday'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _heading(context, checkIn),
-                const SizedBox(height: AppSpacing.sm),
-                _latestValues(context, checkIn),
-              ],
-            ),
-          );
-        }
-        return Column(
-          key: const ValueKey('beat-yesterday'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (streak == null) ...[
-              _heading(context, checkIn),
-              const SizedBox(height: AppSpacing.sm),
-            ] else ...[
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  children: [
-                    Text('Last check-in', style: Theme.of(context).textTheme.titleSmall),
-                    Text(
-                      '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: context.visualTokens.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            _latestValues(context, checkIn),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _heading(BuildContext context, DashboardCheckIn checkIn) {
-    final label = Wrap(
-      spacing: AppSpacing.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        const Text('Last check-in'),
-        Text(
-          '(${DateFormat.yMMMd().format(checkIn.entryDate)})',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+        TodaySummary(
+          snapshot: snapshot,
+          latestCheckIn: latestCheckIn,
+          latestCheckInSource: latestCheckInSource,
         ),
-      ],
-    );
-    return label;
-  }
-
-  Widget _fallback(BuildContext context, Widget message) {
-    final summary = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Last check-in', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        DefaultTextStyle.merge(
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: context.visualTokens.textSecondary,
-          ),
-          child: message,
-        ),
-      ],
-    );
-    if (streak == null) return summary;
-    if (useWideTodayLayout(context)) return _desktopSummary(context, summary);
-    return Row(
-      children: [
-        SizedBox(width: 88, child: streak),
-        const SizedBox(width: 16),
-        Expanded(child: summary),
-      ],
-    );
-  }
-
-  Widget _desktopSummary(BuildContext context, Widget summary) {
-    return Row(
-      children: [
-        streak!,
-        const SizedBox(height: 40, child: VerticalDivider(width: 40)),
-        Expanded(child: summary),
-      ],
-    );
-  }
-
-  Widget _latestValues(BuildContext context, DashboardCheckIn checkIn) {
-    final inlineStreak = streak != null && !useWideTodayLayout(context);
-    final metrics = _beatYesterdayMetrics(checkIn);
-    if (metrics.isEmpty) {
-      return Column(
-        children: [
-          if (inlineStreak) streak!,
-          const Text('No core values saved.'),
+        SizedBox(height: wide ? 26 : 9),
+        if (wide && activities != null)
+          TodayColumns(left: agenda, right: activities!)
+        else ...[
+          agenda,
+          if (activities != null) ...[const SizedBox(height: 9), activities!],
         ],
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(16);
-        if (inlineStreak) {
-          final cells = [
-            for (final metric in metrics) _BeatYesterdayMetric(metric: metric),
-            Center(child: streak!),
-          ];
-          final columns = constraints.maxWidth >= 255 * scale / 16 &&
-                  cells.length != 4 ? 3 : 2;
-          return Column(
-            children: [
-              for (var i = 0; i < cells.length; i += columns) ...[
-                if (i > 0) const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: AppSpacing.sm,
-                  children: [
-                    for (final cell in cells.skip(i).take(columns))
-                      Expanded(child: cell),
-                  ],
-                ),
-              ],
-            ],
-          );
-        }
-        final columns = streak != null
-            ? (constraints.maxWidth / (78 * scale / 16)).floor().clamp(
-                1,
-                metrics.length,
-              )
-            : constraints.maxWidth >= 760 && scale < 22
-            ? 5
-            : scale > 25
-            ? 1
-            : 2;
-        final width =
-            (constraints.maxWidth - (columns - 1) * AppSpacing.xs) / columns;
-        return Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.md,
-          children: [
-            for (final metric in metrics)
-              SizedBox(
-                width: width,
-                child: _BeatYesterdayMetric(metric: metric),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _BeatYesterdayMetric extends StatelessWidget {
-  const _BeatYesterdayMetric({required this.metric});
-
-  final ({String label, String value}) metric;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.visualTokens;
-    final (icon, color) = switch (metric.label) {
-      'Mood' => (AppIcons.moodOutlined, tokens.success),
-      'Energy' => (AppIcons.boltOutlined, tokens.info),
-      'Sleep duration' => (AppIcons.bedtimeOutlined, tokens.dataViolet),
-      'Sleep quality' => (AppIcons.nightsStayOutlined, tokens.brand),
-      'Stress' => (AppIcons.warningAmberOutlined, tokens.attention),
-      _ => (AppIcons.infoOutline, tokens.textSecondary),
-    };
-    final textTheme = Theme.of(context).textTheme;
-    final valueFirst = useWideTodayLayout(context) ||
-        (AppLiquidGlass.violetOf(context) && MediaQuery.sizeOf(context).width < 600);
-    final value = Text(metric.value, textAlign: TextAlign.center, style: textTheme.titleMedium);
-    return Semantics(
-      label: '${metric.label}: ${metric.value}',
-      child: ExcludeSemantics(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(height: 4),
-            if (valueFirst) value,
-            Text(
-              metric.label,
-              textAlign: TextAlign.center,
-              style: textTheme.labelMedium?.copyWith(
-                color: tokens.textSecondary,
-              ),
-            ),
-            if (!valueFirst) value,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-List<({String label, String value})> _beatYesterdayMetrics(
-  DashboardCheckIn checkIn,
-) {
-  return [
-    if (checkIn.mood != null) (label: 'Mood', value: '${checkIn.mood}/10'),
-    if (checkIn.energy != null)
-      (label: 'Energy', value: '${checkIn.energy}/10'),
-    if (checkIn.stress != null)
-      (label: 'Stress', value: '${checkIn.stress}/10'),
-    if (checkIn.sleepHours != null)
-      (
-        label: 'Sleep duration',
-        value: '${_compactDecimal(checkIn.sleepHours!)} h',
-      ),
-    if (checkIn.sleepQuality != null)
-      (label: 'Sleep quality', value: '${checkIn.sleepQuality}/10'),
-  ];
-}
-
-String _compactDecimal(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(1);
-
-class _CheckInButton extends StatelessWidget {
-  const _CheckInButton({
-    required this.label,
-    required this.saved,
-    required this.icon,
-    required this.onPressed,
-    this.compact = false,
-    this.compactLabel,
-  });
-
-  final String label;
-  final String? compactLabel;
-  final bool saved;
-  final bool compact;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = '${saved ? 'Edit' : 'Add'} $label';
-    final tokens = context.visualTokens;
-    final statusColor = saved ? tokens.success : tokens.attention;
-    final style = ButtonStyle(
-      foregroundColor: WidgetStatePropertyAll(statusColor),
-      side: WidgetStatePropertyAll(
-        BorderSide(color: statusColor.withValues(alpha: 0.5)),
-      ),
-      backgroundColor: WidgetStatePropertyAll(
-        saved ? tokens.successSurface : tokens.attentionSurface,
-      ),
-    );
-    if (AppLiquidGlass.violetOf(context)) {
-      return Semantics(
-        label: '$text. ${saved ? 'Saved' : 'Not saved'} today.',
-        button: true,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            backgroundColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadii.lg),
-            ),
-            minimumSize: const Size(0, 44),
-          ),
-          onPressed: onPressed,
-          icon: Icon(
-            saved ? AppIcons.checkCircleOutline : icon,
-            color: statusColor,
-            size: 18,
-          ),
-          label: Text(
-            compact ? (compactLabel ?? label) : text,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-        ),
-      );
-    }
-    return Semantics(
-      button: true,
-      label: '$text. ${saved ? 'Saved' : 'Not saved'} today.',
-      child: compact
-          ? _compactButton(context, style)
-          : OutlinedButton.icon(
-              onPressed: onPressed,
-              style: style,
-              icon: Icon(saved ? AppIcons.checkCircleOutline : icon),
-              label: Text(text),
-            ),
-    );
-  }
-
-  Widget _compactButton(BuildContext context, ButtonStyle style) {
-    final textTheme = Theme.of(context).textTheme;
-    final child = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(saved ? AppIcons.checkCircleOutline : icon, size: 18),
-          const SizedBox(height: 2),
-          Text(
-            compactLabel ?? label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: textTheme.labelLarge,
-          ),
-          Text(
-            saved ? 'Done' : 'To do',
-            style: textTheme.labelSmall?.copyWith(
-              color: saved
-                  ? context.visualTokens.success
-                  : context.visualTokens.attention,
-            ),
-          ),
-        ],
-      ),
-    );
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: style.copyWith(
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        minimumSize: const WidgetStatePropertyAll(Size.zero),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-      ),
-      child: child,
-    );
-  }
-}
-
-class _TodayProgressCard extends StatelessWidget {
-  const _TodayProgressCard({required this.snapshot});
-
-  final DashboardSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = snapshot.progress;
-    final wide = useWideTodayLayout(context);
-    final percent = progress == null || progress.total == 0
-        ? 0
-        : (100 * progress.completed ~/ progress.total).clamp(0, 100);
-    final stacked = progress != null &&
-        MediaQuery.sizeOf(context).width < 600 &&
-        (MediaQuery.sizeOf(context).width < 380 ||
-            MediaQuery.textScalerOf(context).scale(16) > 20);
-    final heading = TodayInfoDisclosure(
-      topic: 'Today\'s progress',
-      description:
-          'Includes both check-ins, today\'s tasks and habits, and confirmed preparation blocks. Skipped habits do not count as completed.',
-      headerBuilder: (context, infoButton) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(
-            child: Padding(
-              padding: EdgeInsets.only(
-                top: AppLiquidGlass.violetOf(context)
-                    ? 0
-                    : AppSpacing.sm,
-              ),
-              child: AppInfoHeading(
-                interactive: AppLiquidGlass.violetOf(context),
-                child: Text(
-                  'Today\'s progress',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-          ),
-          if (!AppLiquidGlass.violetOf(context)) infoButton,
-        ],
-      ),
-    );
-    final summary = Row(
-      children: [
-        if (progress != null) ...[
-          SizedBox.square(
-            dimension: wide ? 76 : 64,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: progress.ratio),
-              duration: context.motionTokens.emphasisFor(context),
-              builder: (context, value, _) => Stack(
-                alignment: Alignment.center,
-                fit: StackFit.expand,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: CircularProgressIndicator(
-                      value: value,
-                      strokeCap: StrokeCap.round,
-                      strokeWidth: 5,
-                      color: context.visualTokens.success,
-                      backgroundColor: context.visualTokens.outlineSoft,
-                    ),
-                  ),
-                  Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(
-                          wide
-                              ? '$percent%'
-                              : '${progress.completed}/${progress.total}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-        ],
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!stacked) ...[
-                heading,
-                const SizedBox(height: AppSpacing.sm),
-              ],
-              if (progress == null) ...[
-                Text(
-                  'Progress unavailable',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  'At least one counted source could not be verified, so no partial total is shown.',
-                ),
-              ] else ...[
-                Text(
-                  '${progress.completed}/${progress.total} completed',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ],
-          ),
-        ),
       ],
-    );
-    return AppCard(
-      padding: EdgeInsets.all(wide ? 20 : AppSpacing.md),
-      child: stacked
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                heading,
-                const SizedBox(height: AppSpacing.sm),
-                summary,
-              ],
-            )
-          : summary,
     );
   }
 }
@@ -835,15 +82,13 @@ class _TodayProgressCard extends StatelessWidget {
 class _TodayAgenda extends StatefulWidget {
   const _TodayAgenda({
     required this.snapshot,
+    required this.actions,
     required this.canExecute,
-    required this.onOpenPreparationPlan,
-    required this.onStartPreparationFocus,
   });
 
   final DashboardSnapshot snapshot;
+  final TodayOverviewActions actions;
   final bool canExecute;
-  final ValueChanged<String> onOpenPreparationPlan;
-  final ValueChanged<String> onStartPreparationFocus;
 
   @override
   State<_TodayAgenda> createState() => _TodayAgendaState();
@@ -852,347 +97,619 @@ class _TodayAgenda extends StatefulWidget {
 class _TodayAgendaState extends State<_TodayAgenda> {
   bool _showAll = false;
   bool _showCompleted = false;
+  final _revealed = ValueNotifier<_Revealed?>(null);
 
-  Widget _item(TodayTimelineItem item) => _AgendaItem(
-    item: item,
-    canExecute: widget.canExecute,
-    onOpenPreparationPlan: widget.onOpenPreparationPlan,
-    onStartPreparationFocus: widget.onStartPreparationFocus,
-  );
+  @override
+  void dispose() {
+    _revealed.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final snapshot = widget.snapshot;
-    // Elapsed calendar entries and abandoned Focus are not completions.
-    final completed = snapshot.timeline
-        .where((item) => const {'completed', 'done'}.contains(item.state))
-        .toList(growable: false);
-    final active = snapshot.timeline
-        .where((item) => !const {'completed', 'done'}.contains(item.state))
-        .toList(growable: false);
-    final sourceErrors =
-        snapshot.sourceStates?.timelineStates
-            .where((state) => state.status == TodaySourceStatus.unavailable)
-            .map((state) => state.message)
-            .whereType<String>()
-            .toList(growable: false) ??
-        const <String>[];
-    final wide = useWideTodayLayout(context);
-    final unavailable =
-        snapshot.sourceStates?.timelineStates.any(
-          (state) => state.status == TodaySourceStatus.unavailable,
-        ) ??
-        false;
-    final heading = DashboardSectionTitle(
-      title: 'Today\'s schedule',
-      subtitle: 'Today\'s scheduled time blocks, in order.',
-      tapForInfo: AppLiquidGlass.violetOf(context),
-      icon: AppLiquidGlass.violetOf(context) ? null : AppIcons.schedule,
-      compactTrailing: true,
-      trailing: widget.canExecute && AppLiquidGlass.violetOf(context)
-          ? TextButton.icon(
-              onPressed: () => context.push(AppRoutes.planner),
-              label: const Text('Planner'),
-              icon: const Icon(AppIcons.openInNew, size: 16),
-              iconAlignment: IconAlignment.end,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-              ),
-            )
-          : null,
+    final active = <TodayTimelineItem>[];
+    final completed = <TodayTimelineItem>[];
+    for (final item in snapshot.timeline) {
+      // Elapsed calendar entries and abandoned Focus are not completions.
+      final done = const {'completed', 'done'}.contains(item.state);
+      (done ? completed : active).add(item);
+    }
+    final failures = snapshot.sourceStates?.timelineStates
+        .where((state) => state.status == TodaySourceStatus.unavailable)
+        .map((state) => state.message ?? 'Schedule unavailable')
+        .toSet();
+    final known =
+        snapshot.sourceStates?.checkIns.status != TodaySourceStatus.unavailable;
+    Widget event(TodayTimelineItem item) => _AgendaItem(
+      key: ValueKey((item.kind, item.id)),
+      current: _revealed,
+      item: item,
+      canExecute: widget.canExecute,
+      actions: widget.actions,
     );
-    final items = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final item in _showAll ? active : active.take(3)) ...[
-          if (item != active.first)
-            const Divider(height: 1, indent: 8, endIndent: 8),
-          _item(item),
-        ],
-        if (active.length > 3)
-          TextButton.icon(
-            iconAlignment: IconAlignment.end,
-            onPressed: () => setState(() => _showAll = !_showAll),
-            icon: Icon(_showAll ? AppIcons.expandLess : AppIcons.expandMore),
-            label: Text(_showAll ? 'Show less' : 'Show all (${active.length})'),
-          ),
-        if (completed.isNotEmpty)
-          DashboardInlineExpansionCard(
-            title: 'Completed (${completed.length})',
-            expanded: _showCompleted,
-            onToggle: () => setState(() => _showCompleted = !_showCompleted),
-            child: Column(children: completed.map(_item).toList()),
-          ),
-      ],
-    );
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: wide && snapshot.timeline.isEmpty && !unavailable
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.start,
-      crossAxisAlignment: wide
-          ? CrossAxisAlignment.stretch
-          : CrossAxisAlignment.start,
-      children: [
-        if (wide) Semantics(container: true, child: heading) else heading,
-        if (sourceErrors.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
+        TodaySectionHeading(
+          title: 'Day plan',
+          explanation: "Today's scheduled time blocks, in order.",
+          trailing: widget.canExecute
+              ? TodayActionLink(
+                  label: 'Planner',
+                  onPressed: () => context.push(AppRoutes.planner),
+                )
+              : null,
+        ),
+        if (failures != null && failures.isNotEmpty)
           DashboardInlineMessage(
             icon: AppIcons.warningAmberOutlined,
-            message: sourceErrors.join(' '),
+            message: failures.join(' '),
             color: Theme.of(context).colorScheme.error,
           ),
-        ],
-        const SizedBox(height: AppSpacing.sm),
-        if (snapshot.timeline.isNotEmpty)
-          if (wide)
-            items
-          else
-            AppCard(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacing.xs,
-                horizontal: AppSpacing.sm,
-              ),
-              child: items,
-            )
-        else if (!wide)
-          const DashboardEmptySectionCard(
-            icon: AppIcons.calendarTodayOutlined,
-            message: 'Nothing timed on the calendar today.',
-          )
-        else if (!unavailable)
-          Center(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: widget.canExecute ? 16 : 40),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    AppIcons.calendarTodayOutlined,
-                    size: 30,
-                    color: context.visualTokens.brand,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'No events today',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: context.visualTokens.textSecondary,
-                    ),
-                  ),
-                  if (widget.canExecute)
-                    TextButton.icon(
-                      onPressed: () => context.push(
-                        AppRoutes.planner,
-                        extra: AppRoutes.addPlannerCommitment,
-                      ),
-                      icon: const Icon(AppIcons.add, size: 18),
-                      label: const Text('Add event'),
-                    ),
-                ],
-              ),
+        _CheckInRow(
+          key: const ValueKey('morning'),
+          current: _revealed,
+          morning: true,
+          saved: known ? snapshot.checkIns?.morningSaved ?? false : null,
+          onTap: widget.actions.onAddMorning,
+        ),
+        if (snapshot.timeline.isEmpty && (failures == null || failures.isEmpty))
+          _TimelineRow(
+            color: context.visualTokens.outlineSoft,
+            leading: Icon(
+              AppIcons.calendarTodayOutlined,
+              size: 18,
+              color: context.visualTokens.textSecondary,
             ),
-          )
-        else if (sourceErrors.isEmpty)
-          const Text('Schedule unavailable'),
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              children: [
+                Text(
+                  'No events today',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: context.visualTokens.textSecondary,
+                  ),
+                ),
+                if (widget.canExecute)
+                  TodayActionLink(
+                    label: 'Add event',
+                    onPressed: () => context.push(
+                      AppRoutes.planner,
+                      extra: AppRoutes.addPlannerCommitment,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        for (final item in _showAll ? active : active.take(3)) event(item),
+        if (active.length > 3 || completed.isNotEmpty)
+          _TimelineRow(
+            child: Wrap(
+              spacing: AppSpacing.md,
+              children: [
+                if (active.length > 3)
+                  Semantics(
+                    expanded: _showAll,
+                    child: TodayActionLink(
+                      label: _showAll
+                          ? 'Show less'
+                          : 'Show all (${active.length})',
+                      onPressed: () => setState(() => _showAll = !_showAll),
+                    ),
+                  ),
+                if (completed.isNotEmpty)
+                  Semantics(
+                    expanded: _showCompleted,
+                    child: TodayActionLink(
+                      key: ValueKey(
+                        'dashboard-expansion-control-Completed (${completed.length})',
+                      ),
+                      label: _showCompleted
+                          ? 'Hide completed (${completed.length})'
+                          : 'Completed (${completed.length})',
+                      onPressed: () =>
+                          setState(() => _showCompleted = !_showCompleted),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (_showCompleted)
+          for (final item in completed) event(item),
+        _CheckInRow(
+          key: const ValueKey('evening'),
+          current: _revealed,
+          morning: false,
+          saved: known ? snapshot.checkIns?.eveningSaved ?? false : null,
+          onTap: widget.actions.onAddEvening,
+        ),
       ],
-    );
-    if (!wide) return content;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      child: snapshot.timeline.isEmpty && !unavailable
-          ? ConstrainedBox(constraints: todayPanelConstraints, child: content)
-          : content,
     );
   }
 }
 
-class _AgendaItem extends StatelessWidget {
-  const _AgendaItem({
-    required this.item,
-    required this.canExecute,
-    required this.onOpenPreparationPlan,
-    required this.onStartPreparationFocus,
+/// One continuous spine. Each row owns its segment so wrapping a title,
+/// changing text scale or revealing history never detaches a dot.
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({
+    required this.child,
+    this.leading,
+    this.color,
+    this.onTap,
+    this.first = false,
+    this.last = false,
   });
 
+  final Widget child;
+  final Widget? leading;
+  final Color? color;
+  final VoidCallback? onTap;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = useWideTodayLayout(context);
+    final compact = MediaQuery.sizeOf(context).width < 360;
+    final timeWidth = MediaQuery.textScalerOf(
+      context,
+    ).scale(39).clamp(44.0, 94.0);
+    final gutter = compact ? 22.0 : 30.0;
+    final spine = timeWidth + gutter / 2;
+    final half = first || last;
+    final line = context.visualTokens.textSecondary.withValues(alpha: 0.26);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        onTap: onTap,
+        child: Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [
+            PositionedDirectional(
+              start: spine - 0.5,
+              width: 1,
+              top: 0,
+              bottom: 0,
+              child: FractionallySizedBox(
+                heightFactor: half ? 0.5 : 1,
+                alignment: first ? Alignment.bottomCenter : Alignment.topCenter,
+                child: ColoredBox(color: line),
+              ),
+            ),
+            if (color != null)
+              PositionedDirectional(
+                start: spine - 5.5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: half ? (wide ? 62 : 48) : (wide ? 74 : 53),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(width: timeWidth, child: leading),
+                  SizedBox(width: gutter),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: half ? 6 : 4),
+                      child: child,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _Trigger { hover, keyboard, touch }
+
+typedef _Revealed = ({Object row, _Trigger trigger});
+
+/// One owner prevents a parked mouse from keeping a second row open when
+/// the user switches to keyboard or touch. No application state is involved.
+class _PlanActions extends StatefulWidget {
+  const _PlanActions({
+    required this.current,
+    required this.onOpen,
+    required this.builder,
+  });
+
+  final ValueNotifier<_Revealed?> current;
+  final VoidCallback? onOpen;
+  final Widget Function(VoidCallback? onTap, bool visible, VoidCallback dismiss)
+  builder;
+
+  @override
+  State<_PlanActions> createState() => _PlanActionsState();
+}
+
+class _PlanActionsState extends State<_PlanActions> {
+  final _row = Object();
+  bool _touch = false;
+
+  _Trigger? get _trigger {
+    final active = widget.current.value;
+    return active?.row == _row ? active?.trigger : null;
+  }
+
+  void _show(_Trigger trigger) {
+    widget.current.value = (row: _row, trigger: trigger);
+  }
+
+  void _dismiss() {
+    if (_trigger != null) widget.current.value = null;
+  }
+
+  void _activate() {
+    if (_touch && _trigger != _Trigger.touch) {
+      _show(_Trigger.touch);
+    } else {
+      _dismiss();
+      widget.onOpen?.call();
+    }
+    _touch = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onOpen == null) return widget.builder(null, false, _dismiss);
+    return MouseRegion(
+      onEnter: (_) => _show(_Trigger.hover),
+      onExit: (_) {
+        if (_trigger == _Trigger.hover) _dismiss();
+      },
+      child: Focus(
+        canRequestFocus: false,
+        includeSemantics: false,
+        onFocusChange: (focused) {
+          if (focused && _trigger != _Trigger.hover) {
+            _show(_Trigger.keyboard);
+          } else if (!focused && _trigger == _Trigger.keyboard) {
+            _dismiss();
+          }
+        },
+        onKeyEvent: (_, event) {
+          _touch = false;
+          if (event.logicalKey == LogicalKeyboardKey.escape &&
+              _trigger != null) {
+            _dismiss();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+          onPointerDown: (event) =>
+              _touch = event.kind != PointerDeviceKind.mouse,
+          onPointerCancel: (_) => _touch = false,
+          child: ValueListenableBuilder<_Revealed?>(
+            valueListenable: widget.current,
+            builder: (context, active, _) {
+              final visible = active?.row == _row;
+              return TapRegion(
+                onTapOutside: visible ? (_) => _dismiss() : null,
+                child: widget.builder(_activate, visible, _dismiss),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reserve the inline slot so hovering doesn't move text or the next row.
+/// A hidden action has no hit target and cannot receive keyboard focus.
+class _PlanShortcut extends StatelessWidget {
+  const _PlanShortcut({required this.visible, required this.child});
+
+  final bool visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = context.motionTokens;
+    return ExcludeSemantics(
+      excluding: !visible,
+      child: ExcludeFocus(
+        excluding: !visible,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            duration: motion.selectionFor(context),
+            curve: motion.curve,
+            opacity: visible ? 1 : 0,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckInRow extends StatelessWidget {
+  const _CheckInRow({
+    super.key,
+    required this.current,
+    required this.morning,
+    required this.saved,
+    required this.onTap,
+  });
+
+  final ValueNotifier<_Revealed?> current;
+  final bool morning;
+  final bool? saved;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.visualTokens;
+    final theme = Theme.of(context);
+    final title = morning ? 'Morning check-in' : 'Evening check-in';
+    final accent = switch (saved) {
+      true => tokens.success,
+      false => tokens.attention,
+      null => tokens.textSecondary,
+    };
+    final label = switch (saved) {
+      true => 'Edit $title. Saved today.',
+      false => 'Add $title',
+      null => 'Open $title',
+    };
+    final wide = useWideTodayLayout(context);
+
+    return _PlanActions(
+      current: current,
+      onOpen: onTap,
+      builder: (activate, visible, _) => Semantics(
+        key: ValueKey(morning ? 'today-morning' : 'today-evening'),
+        container: true,
+        excludeSemantics: true,
+        button: true,
+        label: label,
+        onTap: onTap,
+        child: _TimelineRow(
+          first: morning,
+          last: !morning,
+          onTap: activate,
+          leading: Icon(
+            morning ? AppIcons.wbSunnyOutlined : AppIcons.nightsStayOutlined,
+            size: 20,
+            color: accent,
+          ),
+          color: accent,
+          child: Row(
+            children: [
+              Flexible(
+                fit: wide ? FlexFit.loose : FlexFit.tight,
+                child: Text(title, style: _rowTitle(context)),
+              ),
+              SizedBox(width: wide ? 16 : 8),
+              _PlanShortcut(
+                visible: visible,
+                child: Text(
+                  switch (saved) {
+                    true => 'Saved',
+                    false => 'Add',
+                    null => 'Open',
+                  },
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: saved == true
+                        ? tokens.success
+                        : theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+TextStyle? _rowTitle(BuildContext context) =>
+    Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontSize: useWideTodayLayout(context) ? 16 : 15,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      letterSpacing: -0.3,
+    );
+
+class _AgendaItem extends StatelessWidget {
+  const _AgendaItem({
+    super.key,
+    required this.current,
+    required this.item,
+    required this.canExecute,
+    required this.actions,
+  });
+
+  final ValueNotifier<_Revealed?> current;
   final TodayTimelineItem item;
   final bool canExecute;
-  final ValueChanged<String> onOpenPreparationPlan;
-  final ValueChanged<String> onStartPreparationFocus;
+  final TodayOverviewActions actions;
+
+  bool get _canStartPreparation =>
+      canExecute &&
+      item.blockId != null &&
+      const {'upcoming', 'partial', 'missed'}.contains(item.state);
 
   @override
   Widget build(BuildContext context) {
     final category = _agendaCategory(item.kind);
     final appearance = category.visual(context);
-    final detail =
-        AppLiquidGlass.violetOf(context) &&
-            item.kind == TodayTimelineKind.preparation &&
-            item.state == 'partial' &&
-            item.creditedTrackedMinutes != null &&
-            item.plannedMinutes != null
-        ? '${item.creditedTrackedMinutes}/${item.plannedMinutes} min'
-        : _agendaDetail(item);
+    final detail = _agendaDetail(item);
     final rowAction = _rowAction(context);
-    final isPast = const {'completed', 'ended', 'done'}.contains(item.state);
-    return Semantics(
-      container: true,
-      button: rowAction != null,
-      enabled: rowAction != null,
-      label: '${appearance.label}. ${item.title}. ${_agendaTime(item)}.',
-      child: Opacity(
-        opacity: isPast ? 0.62 : 1,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: rowAction,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-              child: Row(
-                children: [
-                  ScheduleTimeLabel(_agendaTime(item)),
-                  const SizedBox(width: 12),
-                  ScheduleAccent(category),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        DefaultTextStyle(
-                          style: Theme.of(context).textTheme.bodySmall!
-                              .copyWith(
-                                color: context.visualTokens.textSecondary,
-                              ),
-                          child: Wrap(
-                            spacing: 4,
-                            children: [
-                              Text(appearance.label),
-                              if (detail != null) ...[
-                                const Text('·'),
-                                Text(detail),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (item.kind == TodayTimelineKind.preparation &&
-                            item.plannedMinutes != null &&
-                            item.plannedMinutes! > 0 &&
-                            item.creditedTrackedMinutes != null) ...[
-                          const SizedBox(height: 6),
-                          LinearProgressIndicator(
-                            borderRadius: BorderRadius.circular(AppRadii.sm),
-                            minHeight: 3,
-                            color: context.visualTokens.dataViolet,
-                            backgroundColor: context.visualTokens.outlineSoft,
-                            value:
-                                (item.creditedTrackedMinutes! /
-                                        item.plannedMinutes!)
-                                    .clamp(0, 1),
-                          ),
-                        ],
-                        if (item.location != null)
-                          Text(
-                            item.location!,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        if (canExecute &&
-                            item.kind == TodayTimelineKind.habitSlot &&
-                            item.habitId != null) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          FilledButton.tonalIcon(
-                            onPressed: () =>
-                                context.push(AppRoutes.habitCompletion),
-                            icon: const Icon(AppIcons.checkCircleOutline),
-                            label: const Text('Log habit'),
-                          ),
-                        ],
-                      ],
-                    ),
+    final time = _agendaTime(item);
+    final tokens = context.visualTokens;
+    final theme = Theme.of(context).textTheme;
+    final small = theme.bodySmall?.copyWith(
+      color: tokens.textSecondary,
+      fontSize: 13,
+      height: 1.35,
+    );
+    final isPrep = item.kind == TodayTimelineKind.preparation;
+    final hasPlan = isPrep && item.planId != null;
+    final hasFocus = isPrep
+        ? _canStartPreparation
+        : item.kind == TodayTimelineKind.taskBlock && canExecute;
+    final activeSession = item.state == 'active';
+    final action = switch (item.kind) {
+      _ when hasFocus => ('Focus', 'Start focus'),
+      TodayTimelineKind.focusSession =>
+        activeSession
+            ? ('Resume', 'Open Focus timer')
+            : ('Review', 'Review Focus session'),
+      TodayTimelineKind.habitSlot => ('Log habit', 'Log habit'),
+      _ when hasPlan => ('Plan', 'Open plan'),
+      _ => null,
+    };
+    final label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.title, style: _rowTitle(context)),
+        const SizedBox(height: 2),
+        DefaultTextStyle(
+          style: small!,
+          child: Wrap(
+            spacing: 3,
+            children: [
+              Text(appearance.label),
+              if (detail != null) ...[const Text('·'), Text(detail)],
+            ],
+          ),
+        ),
+        if (item.location != null) Text(item.location!, style: small),
+      ],
+    );
+    return _PlanActions(
+      current: current,
+      onOpen: rowAction,
+      builder: (activate, visible, dismiss) {
+        void openPlan() {
+          dismiss();
+          actions.onOpenPreparationPlan(item.planId!);
+        }
+
+        void open() {
+          dismiss();
+          rowAction?.call();
+        }
+
+        final buttons = _PlanShortcut(
+          visible: visible,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hasPlan && hasFocus)
+                IconButton(
+                  tooltip: 'Open plan',
+                  onPressed: openPlan,
+                  icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
+                  color: tokens.textSecondary,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(44),
+                    padding: EdgeInsets.zero,
                   ),
-                  if (item.kind != TodayTimelineKind.focusSession &&
-                      !(item.kind == TodayTimelineKind.preparation &&
-                          item.planId != null) &&
-                      !(canExecute && item.kind == TodayTimelineKind.taskBlock))
-                    Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        appearance.icon,
-                        color: context.visualTokens.textSecondary,
-                        size: 18,
-                      ),
-                    ),
-                  if (item.kind == TodayTimelineKind.focusSession)
-                    IconButton(
-                      tooltip: item.state == 'active'
-                          ? 'Open Focus timer'
-                          : 'Review Focus session',
-                      onPressed: _rowAction(context),
-                      icon: const Icon(AppIcons.timerOutlined, size: 20),
-                    ),
-                  if ((item.kind == TodayTimelineKind.preparation &&
-                          item.planId != null) ||
-                      (canExecute && item.kind == TodayTimelineKind.taskBlock))
-                    Flex(
-                      direction:
-                          MediaQuery.sizeOf(context).width >= 380 &&
-                              MediaQuery.textScalerOf(context).scale(16) < 21
-                          ? Axis.horizontal
-                          : Axis.vertical,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (item.kind == TodayTimelineKind.preparation &&
-                            item.planId != null)
-                          IconButton(
-                            tooltip: 'Open plan',
-                            onPressed: () =>
-                                onOpenPreparationPlan(item.planId!),
-                            icon: const Icon(
-                              AppIcons.calendarMonthOutlined,
-                              size: 20,
-                            ),
-                          ),
-                        if (canExecute &&
-                            item.kind == TodayTimelineKind.preparation &&
-                            item.blockId != null &&
-                            const {
-                              'upcoming',
-                              'partial',
-                              'missed',
-                            }.contains(item.state))
-                          IconButton(
-                            tooltip: 'Start focus',
-                            onPressed: () =>
-                                onStartPreparationFocus(item.blockId!),
-                            icon: const Icon(AppIcons.timerOutlined, size: 20),
-                          ),
-                        if (canExecute &&
-                            item.kind == TodayTimelineKind.taskBlock)
-                          IconButton(
-                            tooltip: 'Start focus',
-                            onPressed: () => context.push(
-                              _scheduledFocusRoute(
-                                sourceKind: 'planner_task_block',
-                                blockId: item.id,
-                              ),
-                            ),
-                            icon: const Icon(AppIcons.timerOutlined, size: 20),
-                          ),
-                      ],
+                ),
+              if (rowAction != null && action != null)
+                Tooltip(
+                  message: action.$2,
+                  child: TodayActionLink(label: action.$1, onPressed: open),
+                ),
+            ],
+          ),
+        );
+        return Semantics(
+          container: true,
+          button: rowAction == null ? null : true,
+          onTap: rowAction == null ? null : open,
+          hint: action?.$2,
+          customSemanticsActions: hasPlan && hasFocus && !visible
+              ? {const CustomSemanticsAction(label: 'Open plan'): openPlan}
+              : null,
+          child: _TimelineRow(
+            onTap: activate,
+            color: scheduleAccent(context, category),
+            leading: Semantics(
+              label: time,
+              excludeSemantics: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, part) in time.split('–').indexed)
+                    Text(
+                      part,
+                      textAlign: TextAlign.center,
+                      style: i == 0
+                          ? theme.labelLarge?.copyWith(
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : small,
                     ),
                 ],
               ),
             ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (action == null || rowAction == null) return label;
+                if (constraints.maxWidth <
+                    MediaQuery.textScalerOf(
+                      context,
+                    ).scale(hasPlan && hasFocus ? 245 : 210)) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      label,
+                      ClipRect(
+                        child: AnimatedAlign(
+                          alignment: AlignmentDirectional.topEnd,
+                          heightFactor: visible ? 1 : 0,
+                          duration: context.motionTokens.selectionFor(context),
+                          child: buttons,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: label),
+                    const SizedBox(width: 4),
+                    buttons,
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1206,16 +723,13 @@ class _AgendaItem extends StatelessWidget {
           ).toString(),
         );
       case TodayTimelineKind.preparation:
+        if (_canStartPreparation) {
+          return () => actions.onStartPreparationFocus(item.blockId!);
+        }
         final planId = item.planId;
-        if (!canExecute || item.state == 'completed') {
-          return planId == null ? null : () => onOpenPreparationPlan(planId);
-        }
-        final blockId = item.blockId;
-        if (blockId == null ||
-            !const {'upcoming', 'partial', 'missed'}.contains(item.state)) {
-          return planId == null ? null : () => onOpenPreparationPlan(planId);
-        }
-        return () => onStartPreparationFocus(blockId);
+        return planId == null
+            ? null
+            : () => actions.onOpenPreparationPlan(planId);
       case TodayTimelineKind.taskBlock:
         return canExecute
             ? () => context.push(
@@ -1255,15 +769,18 @@ String _agendaTime(TodayTimelineItem item) {
 
 String? _agendaDetail(TodayTimelineItem item) => switch (item.kind) {
   TodayTimelineKind.setupCommitment => null,
+  TodayTimelineKind.preparation
+      when item.state == 'partial' &&
+          item.creditedTrackedMinutes != null &&
+          item.plannedMinutes != null =>
+    '${item.creditedTrackedMinutes}/${item.plannedMinutes} min',
   TodayTimelineKind.preparation => [
     _preparationStateLabel(item.state ?? ''),
     if (item.creditedTrackedMinutes != null && item.plannedMinutes != null)
       '${item.creditedTrackedMinutes}/${item.plannedMinutes} min tracked',
   ].join(' · '),
   TodayTimelineKind.calendarEvent =>
-    item.sourceLabel == null
-        ? 'Imported calendar event'
-        : 'Imported from ${item.sourceLabel}',
+    item.sourceLabel ?? 'Imported calendar event',
   TodayTimelineKind.focusSession => [
     switch (item.state) {
       'active' => 'Active',
@@ -1273,8 +790,8 @@ String? _agendaDetail(TodayTimelineItem item) => switch (item.kind) {
     },
     if (item.actualMinutes != null) '${item.actualMinutes} min',
   ].join(' · '),
-  TodayTimelineKind.taskBlock => '${item.plannedMinutes} min reserved',
-  TodayTimelineKind.habitSlot => '${item.plannedMinutes} min reserved',
+  TodayTimelineKind.taskBlock || TodayTimelineKind.habitSlot =>
+    item.plannedMinutes == null ? null : '${item.plannedMinutes} min reserved',
   TodayTimelineKind.manualCommitment => null,
 };
 

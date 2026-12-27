@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../../core/feedback/app_haptics.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/constants/app_radii.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
-import '../../../../core/theme/app_liquid_glass.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../quick_action/domain/habit_v1.dart';
 import '../../application/today_command_controller.dart';
 import '../../domain/entities/dashboard_snapshot.dart';
@@ -94,94 +93,64 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
         ? snapshot.todayTasks
         : history!.active;
 
-    final glass = AppLiquidGlass.violetOf(context);
+    final emptyDay = _bothListsEmpty(snapshot);
+    final overdue = selectedTasks.any(
+      (task) =>
+          task.todayReason == 'overdue' &&
+          !commands.completedTaskIds.contains(task.id),
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _TodayTasksSection(
-          tasks: selectedTasks,
-          allTasks: glass
-              ? TextButton.icon(
-                  key: const ValueKey('dashboard-expansion-control-All tasks'),
-                  onPressed: actions.onToggleAll,
-                  label: const Text('All tasks'),
-                  iconAlignment: IconAlignment.end,
-                  icon: Icon(
-                    visibility.showAll
-                        ? AppIcons.expandLess
-                        : AppIcons.expandMore,
-                    size: 16,
-                  ),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                )
-              : null,
-          sourceState: snapshot.sourceStates?.tasks,
-          canExecute: canExecute,
-          updatingTaskIds: commands.updatingTaskIds,
-          completedTaskIds: commands.completedTaskIds,
-          restoredTaskIds: commands.restoredTaskIds,
-          onAdd: actions.onOpenPlanner,
-          onComplete: actions.onComplete,
-          onRestore: actions.onRestore,
-          onStartFocus: actions.onStartFocus,
-        ),
-        if (glass) ...[
-          if (visibility.showAll)
-            Padding(
-              key: const ValueKey('today-all-tasks'),
-              padding: MediaQuery.sizeOf(context).width < 600
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-              child: Column(
-                children: [
-                  if (canExecute)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: actions.onOpenPlanner,
-                        icon: const Icon(
-                          AppIcons.calendarMonthOutlined,
-                          size: 18,
-                        ),
-                        label: const Text('Open Planner'),
-                      ),
-                    ),
-                  _buildHistory(history!),
-                ],
-              ),
-            ),
-        ] else ...[
-          const SizedBox(height: AppSpacing.md),
-          DashboardInlineExpansionCard(
-            key: const ValueKey('today-all-tasks'),
-            title: 'All tasks',
-            trailing: canExecute
-                ? IconButton(
-                    onPressed: actions.onOpenPlanner,
-                    tooltip: 'Open Planner',
-                    icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
-                  )
-                : null,
+        TodaySectionHeading(
+          title: emptyDay
+              ? 'Tasks & habits'
+              : overdue
+              ? 'Tasks & overdue'
+              : 'Tasks',
+          explanation: emptyDay
+              ? 'Due, overdue, in progress or completed today. Repeating activities for today.'
+              : 'Due, overdue, in progress or completed today.',
+          trailing: Semantics(
             expanded: visibility.showAll,
-            onToggle: actions.onToggleAll,
-            child: visibility.showAll
-                ? _buildHistory(history!)
-                : const SizedBox.shrink(),
+            child: TodayActionLink(
+              key: const ValueKey('dashboard-expansion-control-All tasks'),
+              label: 'All tasks',
+              onPressed: actions.onToggleAll,
+            ),
           ),
-        ],
+        ),
+        if (snapshot.sourceStates?.tasks.status ==
+            TodaySourceStatus.unavailable)
+          DashboardSectionErrorCard(
+            title: 'Tasks unavailable',
+            message:
+                snapshot.sourceStates?.tasks.message ??
+                'Tasks could not be loaded.',
+          )
+        else if (selectedTasks.isEmpty)
+          _EmptyList(
+            emptyDay ? 'No tasks or habits due today.' : 'No tasks due today.',
+          )
+        else
+          _taskList(selectedTasks),
+        if (visibility.showAll) _buildHistory(history!),
       ],
     );
   }
 
   Widget _buildHistory(_TaskGroups history) {
+    final active = _filtered(history.active);
+    final completed = _filtered(history.completed);
+    final cancelled = _filtered(history.cancelled);
     return Column(
+      key: const ValueKey('today-all-tasks'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilterChip(
               label: const Text('Dated'),
@@ -195,26 +164,68 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
               selected: _undated,
               onSelected: (value) => setState(() => _undated = value),
             ),
+            if (canExecute)
+              IconButton(
+                onPressed: actions.onOpenPlanner,
+                tooltip: 'Open Planner',
+                icon: const Icon(AppIcons.calendarMonthOutlined, size: 18),
+              ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        _TasksSection(
-          activeTasks: _filtered(history.active),
-          completedTasks: _filtered(history.completed),
-          cancelledTasks: _filtered(history.cancelled),
-          canExecute: canExecute,
-          updatingTaskIds: commands.updatingTaskIds,
-          showCompletedTasks: visibility.showCompleted,
-          showCancelledTasks: visibility.showCancelled,
-          onComplete: actions.onComplete,
-          onRestore: actions.onRestore,
-          onStartFocus: actions.onStartFocus,
-          onToggleCompleted: actions.onToggleCompleted,
-          onToggleCancelled: actions.onToggleCancelled,
-        ),
+        if (active.isEmpty)
+          const _EmptyList('No open tasks.')
+        else
+          _taskList(active),
+        if (completed.isNotEmpty)
+          _historyGroup(
+            'Completed',
+            completed,
+            visibility.showCompleted,
+            actions.onToggleCompleted,
+          ),
+        if (cancelled.isNotEmpty)
+          _historyGroup(
+            'Cancelled',
+            cancelled,
+            visibility.showCancelled,
+            actions.onToggleCancelled,
+          ),
       ],
     );
   }
+
+  Widget _historyGroup(
+    String label,
+    List<PlanItem> tasks,
+    bool expanded,
+    VoidCallback onToggle,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Semantics(
+        expanded: expanded,
+        child: TextButton.icon(
+          onPressed: onToggle,
+          icon: Icon(expanded ? AppIcons.expandLess : AppIcons.expandMore),
+          label: Text('$label (${tasks.length})'),
+        ),
+      ),
+      if (expanded) _taskList(tasks),
+    ],
+  );
+
+  Widget _taskList(List<PlanItem> tasks) => _ActivityList(
+    children: [
+      for (final task in tasks)
+        _TaskRow(
+          task: task,
+          isUpdating: commands.updatingTaskIds.contains(task.id),
+          isCompleted: _completed(task, commands),
+          isCancelled: _cancelled(task, commands),
+          actions: canExecute ? actions : null,
+        ),
+    ],
+  );
 
   List<PlanItem> _filtered(List<PlanItem> tasks) {
     if (_dated && _undated) return tasks;
@@ -225,17 +236,23 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
   }
 }
 
+bool _completed(PlanItem task, TodayCommandState commands) =>
+    commands.completedTaskIds.contains(task.id) ||
+    (task.isCompleted && !commands.restoredTaskIds.contains(task.id));
+
+bool _cancelled(PlanItem task, TodayCommandState commands) =>
+    commands.deletedTaskIds.contains(task.id) ||
+    (task.status == 'cancelled' && !commands.restoredTaskIds.contains(task.id));
+
 class _TaskGroups {
   _TaskGroups(List<PlanItem> tasks, TodayCommandState commands) {
     for (final item in tasks) {
-      final deleted = commands.deletedTaskIds.contains(item.id);
-      final restored = commands.restoredTaskIds.contains(item.id);
-      final done =
-          commands.completedTaskIds.contains(item.id) ||
-          (item.isCompleted && !restored);
-      final cancelledNow = deleted || (item.status == 'cancelled' && !restored);
+      final done = _completed(item, commands);
+      final cancelledNow = _cancelled(item, commands);
       if (!done && !cancelledNow) active.add(item);
-      if (done && !deleted) completed.add(item);
+      if (done && !commands.deletedTaskIds.contains(item.id)) {
+        completed.add(item);
+      }
       if (cancelledNow) cancelled.add(item);
     }
   }
@@ -244,6 +261,14 @@ class _TaskGroups {
   final completed = <PlanItem>[];
   final cancelled = <PlanItem>[];
 }
+
+// Never combine an unavailable source with an otherwise empty list.
+bool _bothListsEmpty(DashboardSnapshot snapshot) =>
+    snapshot.sourceStates?.tasks.status != TodaySourceStatus.unavailable &&
+    snapshot.sourceStates?.habits.status != TodaySourceStatus.unavailable &&
+    (snapshot.isTodayOverview ? snapshot.todayTasks : snapshot.allTasks)
+        .isEmpty &&
+    snapshot.todayHabits.isEmpty;
 
 class TodayHabitSection extends StatelessWidget {
   const TodayHabitSection({
@@ -261,47 +286,51 @@ class TodayHabitSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_bothListsEmpty(snapshot)) return const SizedBox.shrink();
     final habits = snapshot.todayHabits;
-    final sourceState = snapshot.sourceStates?.habits;
-    final glass = AppLiquidGlass.violetOf(context);
+    final source = snapshot.sourceStates?.habits;
+    final unavailable = source?.status == TodaySourceStatus.unavailable;
+
+    // A null override explicitly undoes a saved outcome.
+    String? outcome(TodayHabit habit) =>
+        commands.habitOutcomeOverrides.containsKey(habit.id)
+        ? commands.habitOutcomeOverrides[habit.id]
+        : habit.outcome;
+    final completed = habits
+        .where((habit) => outcome(habit) == 'completed')
+        .length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: glass ? AppSpacing.md : 0),
-          child: DashboardSectionTitle(
-            title: 'Habits for today',
-            caption: glass ? null : 'Repeating habits due today',
-            subtitle: 'Repeating activities for today.',
-            icon: glass ? null : AppIcons.repeat,
-            tapForInfo: glass,
-          ),
+        TodaySectionHeading(
+          title: 'Habits',
+          explanation: 'Repeating activities for today.',
+          trailing: unavailable || habits.isEmpty
+              ? null
+              : Text(
+                  '$completed/${habits.length} done',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
         ),
-        if (!glass) const SizedBox(height: AppSpacing.md),
-        if (sourceState?.status == TodaySourceStatus.unavailable)
+        if (unavailable)
           DashboardSectionErrorCard(
             title: 'Habits unavailable',
-            message: sourceState?.message ?? 'Habits could not be loaded.',
+            message: source?.message ?? 'Habits could not be loaded.',
           )
         else if (habits.isEmpty)
-          const DashboardEmptySectionCard(
-            icon: AppIcons.checkCircleOutline,
-            message: 'No repeating habits due today.',
-          )
+          const _EmptyList('No habits due today.')
         else
           _ActivityList(
             children: [
               for (final habit in habits)
-                _HabitCard(
+                _HabitRow(
                   habit: habit,
                   updating: commands.updatingHabitIds.contains(habit.id),
-                  outcomeOverride:
-                      commands.habitOutcomeOverrides.containsKey(habit.id)
-                      ? commands.habitOutcomeOverrides[habit.id]
-                      : habit.outcome,
-                  canExecute: canExecute,
-                  onSetOutcome: actions.onSetOutcome,
-                  onUndo: actions.onUndo,
+                  outcome: outcome(habit),
+                  actions: canExecute ? actions : null,
                 ),
             ],
           ),
@@ -310,503 +339,447 @@ class TodayHabitSection extends StatelessWidget {
   }
 }
 
-class _TodayTasksSection extends StatelessWidget {
-  const _TodayTasksSection({
-    required this.tasks,
-    this.allTasks,
-    required this.sourceState,
-    required this.canExecute,
-    required this.updatingTaskIds,
-    required this.completedTaskIds,
-    required this.restoredTaskIds,
-    required this.onAdd,
-    required this.onComplete,
-    required this.onRestore,
-    required this.onStartFocus,
-  });
-
-  final Widget? allTasks;
-  final List<PlanItem> tasks;
-  final TodaySourceState? sourceState;
-  final bool canExecute;
-  final Set<String> updatingTaskIds;
-  final Set<String> completedTaskIds;
-  final Set<String> restoredTaskIds;
-  final VoidCallback onAdd;
-  final ValueChanged<PlanItem> onComplete;
-  final ValueChanged<PlanItem> onRestore;
-  final ValueChanged<PlanItem> onStartFocus;
+class _EmptyList extends StatelessWidget {
+  const _EmptyList(this.message);
+  final String message;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: allTasks == null ? 0 : AppSpacing.md,
-          ),
-          child: DashboardSectionTitle(
-            title: 'Today & overdue',
-            subtitle: 'Due, overdue, in progress or completed today.',
-            icon: allTasks == null ? AppIcons.taskAltOutlined : null,
-            compactTrailing: true,
-            tapForInfo: allTasks != null,
-            trailing:
-                allTasks ??
-                (canExecute
-                    ? IconButton(
-                        onPressed: onAdd,
-                        tooltip: 'Open Planner',
-                        icon: const Icon(
-                          AppIcons.calendarMonthOutlined,
-                          size: 18,
-                        ),
-                      )
-                    : null),
-          ),
-        ),
-        if (allTasks == null) const SizedBox(height: AppSpacing.md),
-        if (sourceState?.status == TodaySourceStatus.unavailable)
-          DashboardSectionErrorCard(
-            title: 'Tasks unavailable',
-            message: sourceState?.message ?? 'Tasks could not be loaded.',
-          )
-        else if (tasks.isEmpty)
-          const DashboardEmptySectionCard(
-            icon: AppIcons.taskAltOutlined,
-            message: 'No planner tasks due today.',
-          )
-        else
-          _ActivityList(
-            children: [
-              for (final task in tasks)
-                _TaskCard(
-                  task: task,
-                  isUpdating: updatingTaskIds.contains(task.id),
-                  isCompleted:
-                      completedTaskIds.contains(task.id) ||
-                      (task.status == 'done' &&
-                          !restoredTaskIds.contains(task.id)),
-                  compact: true,
-                  onComplete: canExecute && task.status != 'done'
-                      ? () => onComplete(task)
-                      : null,
-                  onRestore: canExecute && task.status == 'done'
-                      ? () => onRestore(task)
-                      : null,
-                  onStartFocus: canExecute && task.status != 'done'
-                      ? () => onStartFocus(task)
-                      : null,
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _TasksSection extends StatelessWidget {
-  const _TasksSection({
-    required this.activeTasks,
-    required this.completedTasks,
-    required this.cancelledTasks,
-    required this.canExecute,
-    required this.updatingTaskIds,
-    required this.showCompletedTasks,
-    required this.showCancelledTasks,
-    required this.onComplete,
-    required this.onRestore,
-    required this.onStartFocus,
-    required this.onToggleCompleted,
-    required this.onToggleCancelled,
-  });
-
-  final List<PlanItem> activeTasks;
-  final List<PlanItem> completedTasks;
-  final List<PlanItem> cancelledTasks;
-  final bool canExecute;
-  final Set<String> updatingTaskIds;
-  final bool showCompletedTasks;
-  final bool showCancelledTasks;
-  final ValueChanged<PlanItem> onComplete;
-  final ValueChanged<PlanItem> onRestore;
-  final ValueChanged<PlanItem> onStartFocus;
-  final VoidCallback onToggleCompleted;
-  final VoidCallback onToggleCancelled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (activeTasks.isEmpty)
-          const DashboardEmptySectionCard(
-            icon: AppIcons.taskAltOutlined,
-            message: 'No open tasks.',
-          )
-        else
-          ...activeTasks.map(
-            (task) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _TaskCard(
-                task: task,
-                compact: true,
-                isUpdating: updatingTaskIds.contains(task.id),
-                onComplete: canExecute ? () => onComplete(task) : null,
-                onStartFocus: canExecute ? () => onStartFocus(task) : null,
-              ),
-            ),
-          ),
-        if (completedTasks.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          TextButton.icon(
-            onPressed: onToggleCompleted,
-            icon: Icon(
-              showCompletedTasks ? AppIcons.expandLess : AppIcons.expandMore,
-            ),
-            label: Text('Completed (${completedTasks.length})'),
-          ),
-          if (showCompletedTasks)
-            ...completedTasks.map(
-              (task) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _TaskCard(
-                  task: task,
-                  compact: true,
-                  isUpdating: updatingTaskIds.contains(task.id),
-                  isCompleted: true,
-                  onRestore: canExecute ? () => onRestore(task) : null,
-                ),
-              ),
-            ),
-        ],
-        if (cancelledTasks.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          TextButton.icon(
-            onPressed: onToggleCancelled,
-            icon: Icon(
-              showCancelledTasks ? AppIcons.expandLess : AppIcons.expandMore,
-            ),
-            label: Text('Cancelled (${cancelledTasks.length})'),
-          ),
-          if (showCancelledTasks)
-            ...cancelledTasks.map(
-              (task) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _TaskCard(
-                  task: task,
-                  compact: true,
-                  isUpdating: updatingTaskIds.contains(task.id),
-                  isCancelled: true,
-                  onRestore: canExecute ? () => onRestore(task) : null,
-                ),
-              ),
-            ),
-        ],
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),
+    child: Text(message, style: Theme.of(context).textTheme.bodyMedium),
+  );
 }
 
 class _ActivityList extends StatelessWidget {
   const _ActivityList({required this.children});
   final List<Widget> children;
-  @override
-  Widget build(BuildContext context) {
-    final rows = Column(
-      children: [
-        for (final child in children) ...[
-          if (child != children.first)
-            const Divider(height: 1, indent: 56, endIndent: AppSpacing.md),
-          child,
-        ],
-      ],
-    );
-    return AppLiquidGlass.violetOf(context)
-        ? rows
-        : AppCard(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: rows,
-          );
-  }
-}
-
-class _HabitCard extends StatelessWidget {
-  const _HabitCard({
-    required this.habit,
-    required this.updating,
-    required this.outcomeOverride,
-    required this.canExecute,
-    required this.onSetOutcome,
-    required this.onUndo,
-  });
-
-  final TodayHabit habit;
-  final bool updating;
-  final String? outcomeOverride;
-  final bool canExecute;
-  final void Function(TodayHabit habit, HabitOutcome outcome) onSetOutcome;
-  final ValueChanged<TodayHabit> onUndo;
 
   @override
-  Widget build(BuildContext context) {
-    final completed = outcomeOverride == 'completed';
-    final tokens = context.visualTokens;
-    final open = outcomeOverride == null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      child: Row(
-        children: [
-          if (open)
-            IconButton(
-              tooltip: 'Complete',
-              onPressed: !canExecute || updating
-                  ? null
-                  : AppHaptics.action(
-                      context,
-                      () => onSetOutcome(habit, HabitOutcome.completed),
-                    ),
-              icon: Icon(
-                AppIcons.radioButtonUnchecked,
-                color: tokens.textSecondary,
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Icon(
-                completed ? AppIcons.checkCircle : AppIcons.skipNextOutlined,
-                color: completed
-                    ? tokens.success
-                    : Theme.of(context).colorScheme.tertiary,
-              ),
-            ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  habit.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    decoration: completed ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                if (!AppLiquidGlass.violetOf(context) ||
-                    habit.cadence == 'weekly_target' ||
-                    habit.setupManaged)
-                  Text(
-                    [
-                      habit.cadenceLabel,
-                      if (habit.cadence == 'weekly_target')
-                        '${habit.weeklyCompleted}/${habit.weeklyTarget} this week',
-                      if (habit.setupManaged) 'Managed in Setup',
-                    ].join(' · '),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final (index, child) in children.indexed) ...[
+        if (index != 0)
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: context.visualTokens.textSecondary.withValues(alpha: 0.12),
           ),
-          if (updating)
-            const _SavingIndicator()
-          else if (canExecute)
-            IconButton(
-              tooltip: open ? 'Skip' : 'Undo outcome',
-              onPressed: open
-                  ? AppHaptics.action(
-                      context,
-                      () => onSetOutcome(habit, HabitOutcome.skipped),
-                    )
-                  : AppHaptics.action(context, () => onUndo(habit)),
-              icon: Icon(open ? AppIcons.skipNextOutlined : AppIcons.undo),
-            ),
-        ],
-      ),
-    );
-  }
+        child,
+      ],
+    ],
+  );
 }
 
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({
     required this.task,
     required this.isUpdating,
-    this.isCompleted = false,
-    this.isCancelled = false,
-    this.compact = false,
-    this.onComplete,
-    this.onRestore,
-    this.onStartFocus,
+    required this.isCompleted,
+    required this.isCancelled,
+    required this.actions,
   });
 
   final PlanItem task;
   final bool isUpdating;
   final bool isCompleted;
   final bool isCancelled;
-  final bool compact;
-  final VoidCallback? onComplete;
-  final VoidCallback? onRestore;
-  final VoidCallback? onStartFocus;
+  final TodayTaskActions? actions;
 
   @override
   Widget build(BuildContext context) {
-    final due = task.deadline == null
-        ? null
-        : 'Due ${DateFormat.yMMMd().format(task.deadline!)}';
-    final estimate = task.estimatedMinutes == null
-        ? null
-        : '${task.estimatedMinutes} min';
-    final stateIcon = Icon(
-      isCompleted
-          ? AppIcons.checkCircle
-          : isCancelled
-          ? AppIcons.cancelOutlined
-          : AppIcons.radioButtonUnchecked,
-      color: compact && isCompleted
-          ? context.visualTokens.success
-          : isCompleted || isCancelled
-          ? Theme.of(context).colorScheme.primary
-          : Theme.of(context).colorScheme.onSurfaceVariant,
+    final managed = task.isDeadlinePlanManaged;
+    final closed = isCompleted || isCancelled;
+    final overdue = task.todayReason == 'overdue' && !closed;
+    final priority = toBeginningOfSentenceCase(task.priority);
+    final metadata = [
+      priority,
+      if (task.estimatedMinutes != null) '${task.estimatedMinutes} min',
+      if (task.deadline != null)
+        'Due ${DateFormat.yMMMd().format(task.deadline!)}',
+    ].join(' · ');
+    final available = isUpdating ? null : actions;
+    return _ActivityRow(
+      title: task.title,
+      status: isCancelled
+          ? _Status.cancelled
+          : isCompleted
+          ? _Status.completed
+          : _Status.open,
+      updating: isUpdating,
+      summary: closed ? null : metadata,
+      overdue: overdue,
+      managed: managed,
+      details: [
+        'Task',
+        if (managed) 'Managed by a preparation plan',
+        metadata,
+        if (!closed && task.status == 'in_progress') 'In progress',
+      ].join(' · '),
+      description: task.description,
+      toggle: available == null || managed
+          ? null
+          : _Action(
+              closed ? 'Restore' : 'Complete',
+              closed
+                  ? 'Restore task ${task.title}'
+                  : 'Complete task ${task.title}',
+              () => closed
+                  ? available.onRestore(task)
+                  : available.onComplete(task),
+            ),
+      links: [
+        if (available != null && !closed)
+          _Action(
+            'Focus',
+            'Focus on ${task.title}',
+            () => available.onStartFocus(task),
+          ),
+        if (available != null && managed)
+          _Action(
+            'Plan',
+            'Open preparation plan',
+            () =>
+                closed ? available.onRestore(task) : available.onComplete(task),
+          ),
+      ],
     );
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
+  }
+}
+
+class _HabitRow extends StatelessWidget {
+  const _HabitRow({
+    required this.habit,
+    required this.updating,
+    required this.outcome,
+    required this.actions,
+  });
+
+  final TodayHabit habit;
+  final bool updating;
+  final String? outcome;
+  final TodayHabitActions? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = outcome == 'completed';
+    final skipped = outcome == 'skipped';
+    final weekly = habit.cadence == 'weekly_target';
+    final progress = [
+      if (weekly) '${habit.weeklyCompleted}/${habit.weeklyTarget} this week',
+      if (habit.setupManaged) 'Managed in Setup',
+    ];
+    final available = updating ? null : actions;
+    return _ActivityRow(
+      title: habit.title,
+      status: skipped
+          ? _Status.skipped
+          : completed
+          ? _Status.completed
+          : _Status.open,
+      updating: updating,
+      summary: skipped
+          ? 'Skipped'
+          : completed || progress.isEmpty
+          ? null
+          : progress.join(' · '),
+      details: ['Habit', habit.cadenceLabel, ...progress].join(' · '),
+      description: habit.description,
+      toggle: available == null
+          ? null
+          : outcome == null
+          ? _Action(
+              'Complete',
+              'Complete',
+              () => available.onSetOutcome(habit, HabitOutcome.completed),
+            )
+          : _Action('Undo', 'Undo outcome', () => available.onUndo(habit)),
+      links: [
+        if (available != null && outcome == null)
+          _Action('Skip', 'Skip', () {
+            AppHaptics.selection(context);
+            available.onSetOutcome(habit, HabitOutcome.skipped);
+          }, subtle: true),
+        if (available != null && skipped)
+          _Action('Undo', 'Undo skip', () {
+            AppHaptics.selection(context);
+            available.onUndo(habit);
+          }),
+      ],
+    );
+  }
+}
+
+enum _Status {
+  open('Open', AppIcons.radioButtonUnchecked),
+  completed('Completed', AppIcons.checkCircle),
+  skipped('Skipped', AppIcons.removeCircleOutline),
+  cancelled('Cancelled', AppIcons.cancelOutlined);
+
+  const _Status(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class _Action {
+  const _Action(this.label, this.tooltip, this.run, {this.subtle = false});
+
+  final String label;
+  final String tooltip;
+  final VoidCallback run;
+  final bool subtle;
+}
+
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({
+    required this.title,
+    required this.status,
+    required this.updating,
+    required this.summary,
+    required this.details,
+    required this.description,
+    required this.toggle,
+    required this.links,
+    this.managed = false,
+    this.overdue = false,
+  });
+
+  final String title;
+  final _Status status;
+  final bool updating;
+  final String? summary;
+  final String details;
+  final String? description;
+  final _Action? toggle;
+  final List<_Action> links;
+  final bool managed;
+  final bool overdue;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = useWideTodayLayout(context);
+    final text = Theme.of(context).textTheme;
+    final tokens = context.visualTokens;
+    final closed = status == _Status.completed || status == _Status.cancelled;
+    final muted = status != _Status.open;
+    final secondary = wide ? text.bodyMedium : text.bodySmall;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: wide ? 63 : 48),
       child: Row(
         children: [
-          if (compact &&
-              !isUpdating &&
-              !isCompleted &&
-              !isCancelled &&
-              !task.isDeadlinePlanManaged &&
-              onComplete != null)
-            IconButton(
-              tooltip: 'Complete task ${task.title}',
-              onPressed: AppHaptics.action(context, onComplete),
-              icon: stateIcon,
-            )
-          else if (compact)
-            Padding(padding: const EdgeInsets.all(12), child: stateIcon)
-          else ...[
-            stateIcon,
-            const SizedBox(width: AppSpacing.md),
-          ],
+          _leading(context),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  task.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    decoration: isCompleted || isCancelled
-                        ? TextDecoration.lineThrough
-                        : null,
+            child: Semantics(
+              button: !updating,
+              hint: updating ? null : 'Details',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                onTap: updating ? null : () => _showDetails(context),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: text.titleMedium?.copyWith(
+                          fontSize: wide ? 17 : 15,
+                          height: 1.24,
+                          letterSpacing: -0.1,
+                          fontWeight: muted ? FontWeight.w400 : FontWeight.w600,
+                          color: muted
+                              ? tokens.textSecondary
+                              : tokens.textPrimary,
+                          decoration: closed
+                              ? TextDecoration.lineThrough
+                              : null,
+                          decorationColor: tokens.textSecondary,
+                        ),
+                      ),
+                      if (managed)
+                        Text(
+                          'Managed by a preparation plan',
+                          style: secondary?.copyWith(color: tokens.brand),
+                        ),
+                      if (summary != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          summary!,
+                          style: secondary?.copyWith(
+                            color: overdue
+                                ? tokens.attention
+                                : tokens.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                if (task.isDeadlinePlanManaged) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Managed by a preparation plan',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  [
-                    task.priority,
-                    if (estimate != null) estimate,
-                    if (due != null) due,
-                  ].join(' · '),
-                  style: compact
-                      ? Theme.of(context).textTheme.bodySmall
-                      : Theme.of(context).textTheme.bodyMedium,
-                ),
-                if (task.description != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    task.description!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-          if (isUpdating)
-            const _SavingIndicator()
-          else if (!isUpdating) ...[
-            if (task.isDeadlinePlanManaged)
-              Flex(
-                direction: MediaQuery.sizeOf(context).width < 600
-                    ? Axis.vertical
-                    : Axis.horizontal,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (onStartFocus != null)
-                    IconButton(
-                      tooltip: 'Focus on ${task.title}',
-                      onPressed: onStartFocus,
-                      icon: const Icon(AppIcons.timerOutlined),
+          if (links.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final link in links)
+                  Tooltip(
+                    message: link.tooltip,
+                    excludeFromSemantics: true,
+                    child: Semantics(
+                      hint: title,
+                      child: TodayActionLink(
+                        label: link.label,
+                        onPressed: link.run,
+                        subtle: link.subtle,
+                      ),
                     ),
-                  if (onRestore != null || onComplete != null)
-                    IconButton(
-                      tooltip: 'Open preparation plan',
-                      onPressed: onRestore ?? onComplete,
-                      icon: const Icon(AppIcons.arrowForward),
-                    ),
-                ],
-              )
-            else ...[
-              if (onComplete != null && !compact)
-                IconButton(
-                  tooltip: 'Complete task ${task.title}',
-                  onPressed: AppHaptics.action(context, onComplete),
-                  icon: const Icon(AppIcons.check),
-                ),
-              if (onStartFocus != null)
-                IconButton(
-                  tooltip: 'Focus on ${task.title}',
-                  onPressed: onStartFocus,
-                  icon: const Icon(AppIcons.timerOutlined),
-                ),
-              if (onRestore != null)
-                IconButton(
-                  tooltip: 'Restore task ${task.title}',
-                  onPressed: AppHaptics.action(context, onRestore),
-                  icon: const Icon(AppIcons.undo),
-                ),
-            ],
+                  ),
+              ],
+            ),
           ],
         ],
       ),
     );
-    return compact
-        ? row
-        : AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: row,
-          );
   }
-}
 
-class _SavingIndicator extends StatelessWidget {
-  const _SavingIndicator();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(12),
-    child: SizedBox.square(
-      dimension: 16,
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        semanticsLabel: 'Saving',
+  Widget _leading(BuildContext context) {
+    final tokens = context.visualTokens;
+    final action = toggle;
+    final icon = Icon(
+      status.icon,
+      size: 24,
+      color: switch (status) {
+        _Status.completed => tokens.success,
+        _Status.skipped => tokens.attention,
+        _Status.cancelled => tokens.textSecondary,
+        _Status.open => tokens.textSecondary,
+      },
+      semanticLabel: action == null ? status.label : null,
+    );
+    if (updating || action == null) {
+      return SizedBox.square(
+        dimension: 44,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: updating
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    semanticsLabel: 'Saving',
+                  ),
+                )
+              : icon,
+        ),
+      );
+    }
+    return Tooltip(
+      message: action.tooltip,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: '${action.label} $title',
+        value: status.label,
+        button: true,
+        child: IconButton(
+          onPressed: AppHaptics.action(context, action.run),
+          style:
+              IconButton.styleFrom(
+                minimumSize: const Size.square(44),
+                padding: EdgeInsets.zero,
+                alignment: AlignmentDirectional.centerStart,
+                shape: const CircleBorder(),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ).copyWith(
+                backgroundBuilder: (_, _, child) =>
+                    child ?? const SizedBox.shrink(),
+              ),
+          icon: icon,
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  Future<void> _showDetails(BuildContext context) async {
+    final primary = toggle;
+    Widget content(BuildContext modal) {
+      final text = Theme.of(modal).textTheme;
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(title, style: text.titleLarge),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(AppIcons.close),
+                    onPressed: () => Navigator.pop(modal),
+                  ),
+                ],
+              ),
+              Text('$details · ${status.label}', style: text.bodyMedium),
+              if (description != null && description!.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(description!),
+              ],
+              if (primary != null || links.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final action in links)
+                      if (action.label != primary?.label)
+                        TextButton(
+                          onPressed: () => Navigator.pop(modal, action),
+                          child: Text(action.label),
+                        ),
+                    if (primary != null)
+                      FilledButton(
+                        onPressed: () => Navigator.pop(modal, primary),
+                        child: Text(primary.label),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final selected = useWideTodayLayout(context)
+        ? await showDialog<_Action>(
+            context: context,
+            builder: (modal) => Dialog(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: content(modal),
+            ),
+          )
+        : await showModalBottomSheet<_Action>(
+            context: context,
+            useSafeArea: true,
+            isScrollControlled: true,
+            builder: content,
+          );
+    // A changed projection must never execute a stale command from a sheet.
+    if (selected == null || !context.mounted || context.widget != this) return;
+    if (selected == primary) AppHaptics.selection(context);
+    selected.run();
+  }
 }

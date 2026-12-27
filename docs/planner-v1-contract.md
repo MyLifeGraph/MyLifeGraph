@@ -78,21 +78,20 @@ session and profile day while a new controller loads. Only an idle overview
 less than 45 seconds old is eligible. Errors discard the preview. Commands
 continue to require the current controller's own state.
 
-When the configured Coach surface is enabled, the mobile and desktop
-destinations are, in order: `Today`, `Insights`, `Quick actions`, `Planner`, and
-`Coach`. Hosted/release builds require `COACH_SURFACE_ENABLED=true`; an explicit
-disabled gate omits Coach and does not restore Settings as a fallback shell item. Settings is opened from
-the shared top-right action on Today, Insights, Quick actions, Planner, Coach,
-but not Settings itself. Where visible, Planner orders `Reload Planner` before an optional
+Every appearance uses the same navigation. The mobile dock places the raised
+`Quick actions` button between `Today` / `Insights` and `Planner` / `Coach`.
+The desktop sidebar lists the same pages with `Quick actions` after the page
+links and a separate Settings shortcut at the bottom. Hosted/release builds
+require `COACH_SURFACE_ENABLED=true` to show Coach. When Coach is hidden,
+its slot stays unassigned. The shared top-right Settings action is available on
+Today, Insights, Quick actions, Planner and Coach. Where visible, Planner orders
+`Reload Planner` before an optional
 unread Coach result, Inbox and Settings; the same action group remains visible in
 locked, initial loading, overview-error, current, and stale-after-mutation
 states. Settings is pushed so Back returns to Planner. `/preparation-plans` and `/habits` remain
 compatible and select Planner in the shell; `/alerts` remains a compatible
-auxiliary route without selecting an unrelated shell destination. These existing
-header actions are accessed through the collapsed `Page actions` circle; its
-same-row reveal leaves the Planner title and content layout unchanged; narrow
-menus scroll icons horizontally. Outside tap/swipe/scroll dismisses the menu
-while preserving the underlying page interaction. Quick
+auxiliary route without selecting an unrelated shell destination. The header
+actions stay visible and scroll horizontally when space is limited. Quick
 actions contains Morning, Evening, Focus, and Habit completion. Today is an
 execution surface and no longer exposes generic Task creation or
 Habit-definition management.
@@ -118,12 +117,11 @@ preference; availability warnings remain visible in either view when needed.
 A deliberate upward touch swipe starting on the bottom navigation opens the
 same menu while Planner is current and mutable. Page scrolling does not open it;
 loading, locked, in-flight and stale mutation guards are unchanged.
-Desktop (1280px and above, text scale below 150%) places the calendar on
-the left. In Liquid Glass the right column (40%, clamped to 345–480px) starts
-with `Planning` and a single `Add` button for all five creation actions.
-Mobile Planning and desktop Liquid Glass put calendar preferences after
-planning items unless setup is incomplete. Availability warnings stay first. Other themes retain the five actions and
-preferences below the calendar and the 29% summary column (280–360px).
+At 1280px and above with text scale below 150%, every appearance places the
+calendar on the left. The right column (40%, clamped to 345–480px) starts with
+`Planning` and a single `Add` button for all five creation actions. Both mobile
+Planning and the desktop column put calendar preferences after the summaries.
+When availability is incomplete, the warning and preferences come first.
 Desktop has no This week / Planning toggle or duplicate calendar Plus. Narrower/tablet and enlarged-text
 layouts retain the two-view presentation unchanged. Warnings and retries stay
 visible; pending previews remain available in Planning with a toggle badge.
@@ -630,8 +628,9 @@ confirmation. Only a confirmed all-or-none batch invalidates Planner; proposal,
 stale failure, and discard create no active Planner reservation.
 
 Planner also owns presentation of the separate read-only
-`exam-week-outlook-v1` response. The card is placed after `Add new` and before
-ordinary `Needs attention`; it is absent when `mode=inactive`. Only an active
+`exam-week-outlook-v1` response. The card appears before `Needs attention` in
+mobile Planning and below the calendar on desktop. It is absent when
+`mode=inactive`. Only an active
 exam with remaining work activates `watch`, `exam_week`, or `overdue`.
 Assignments within the horizon are labelled capacity consumers and cannot
 activate the card.

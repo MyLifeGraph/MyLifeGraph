@@ -202,10 +202,10 @@ palettes and translated content; no Flutter or backend behavior changes.
 The modal header carries a small muted simplified-demo disclaimer below its
 title. It wraps at narrow widths without shrinking the close/reset controls.
 
-Today shows last check-in metrics directly, with a small parenthesized saved date
-and no disclosure arrow. Task/Habit outcome icons update immediately; a small
-trailing Saving indicator distinguishes pending persistence without replacing
-the new outcome icon. Existing error recovery and action locks remain.
+Today shows recorded readings directly. A prior check-in displays its date
+above the values. A same-day check-in exposes the date on the group.
+Task and Habit outcomes update immediately. A small Saving indicator
+marks pending writes. Existing error recovery and action locks remain.
 
 Manual Capture date selection is a compact text/icon control; the selected date
 stays visible and tapping it opens the calendar directly. Switching dates
@@ -239,11 +239,11 @@ large text, errors and consent.
 Planner keeps its view toggle on its own row and uses an outlined `+ Add` in the
 calendar heading (compact Add below the toggle in Planning), without
 a separate creation card. Its existing modal retains all five creation choices.
-That split is mobile/tablet only. At the existing desktop breakpoint, the
-pre-split calendar-left/Add-new-below and compact-summary-right layout returns,
-including the original bounded summary width and visible five creation actions.
-Calendar import sits in the page header, beside Refresh when visible. Below 600px,
-Planning's Add spans the content width. Desktop keeps its creation section.
+At desktop width all themes use a left calendar and a Planning column
+on the right (40% clamped to 345–480 logical pixels). One Add control
+opens the same five choices. Calendar import stays in the page header,
+beside Refresh when visible. Below 600px, Planning's Add spans the
+content width.
 Touch navigation supplements rather than replaces visible buttons: horizontal
 main-page swipes are deliberate and nested scrollers retain gesture priority.
 The root pager follows touch movement after the platform's horizontal touch slop.
@@ -448,13 +448,11 @@ That target covers the complete row, including the visual status box, and is at
 least 44 logical pixels high; static rows expose no button semantics.
 The retired two-source rating/`fullyRated` status box is not part of Full week.
 
-Only Full week may widen beyond Today's compact column. Its normal mobile strip
-uses 40 percent of the available viewport per card (two full plus one half);
-the named narrow/large-text mode uses exactly 50 percent (two full). The initial
-Saturday/Sunday offset is clamped to preserve two real cards, and horizontal
-movement snaps by one day without phantom space past Monday/Sunday. At a
-content width of `7 × 208 + 6 × gap` or greater, the strip becomes seven equal
-columns; one logical pixel below that threshold remains horizontal. Cards have
+Full week occupies the same bounded width as the rest of Today. It
+opens on the current profile date, with day selection, previous/next
+arrows and horizontal swiping between Monday and Sunday. The shared
+component supports seven equal columns at widths of at least
+`7 × 208 + 6 × gap`. Dense agendas and enlarged text can grow vertically.
 no fixed content height, so dense agendas and 200-percent text remain uncut.
 
 The `planner-overview-v2` Habit collection is one initially collapsed card,
@@ -496,9 +494,9 @@ figures through `AppMetric` or an equivalent themed style. Text is allowed to
 wrap and surfaces are allowed to scroll; text must not be scaled down to hide
 an overflow.
 
-Main-page top actions use one shared collapsible group on Today, Insights, Quick
-actions, Planner, Coach, and Settings. Page-specific actions come first, an
-unread Coach action comes second when present, followed by Inbox and Settings. Every
+Main-page actions use one shared compact group on Today, Insights, Quick
+actions, Planner, Coach and Settings. Page actions precede any unread Coach
+notice, Inbox, supported App blocking and Settings. Every
 icon action owns a 44 by 44 logical-pixel target and keyboard/semantic label.
 Today, Insights, Planner, and Coach align title-left/icon-actions-right at the
 same 16-pixel mobile top/right inset. Large text moves actions above the title.
@@ -595,13 +593,18 @@ Privacy & data and About. At 1100 logical pixels and above with regular text,
 the left menu and right detail pane scroll independently. Search highlights
 a matching control after loading without changing its value. Settings rows
 use fixed 22-pixel icon slots and suppress overlay scrollbars. Guest Planner
-shows a locked calendar separately from an empty synced day. The compact
-Today fallback pairs the streak with the latest check-in status.
-Wide Today pairs check-ins with progress, then schedule with activities.
-Empty Liquid Glass task and habit rows use the shared card background.
-The wide empty agenda and activity panel share a minimum height and grow
-independently. Wide check-in values align above their labels; the progress
-ring shows the whole percentage with the exact count beside it.
+shows a locked calendar separately from an empty synced day. Appearance
+reserves separate positions for the theme name and selection check.
+Interactive surface borders paint above the content so selecting or
+focusing a row does not change its geometry.
+
+Today uses identical structure in all five themes. On phones, the summary
+groups a segmented progress count and streak above the latest readings.
+At 1200 logical pixels and above with regular text, a ring and exact count
+sit with the streak above the timeline. A separate readings panel aligns
+with the activity column. Metric labels and icons sit above the values.
+A lone value uses an inline row and larger groups split into balanced rows.
+The two activity lists share an empty line only when both are available.
 Disabled guest rows show locks and one shared synced-account hint. Conditional
 platform, consent and diagnostic entries remain available. Feature panels, auth/recovery regions, Inbox groups, Weekly
 facts, and Insights regions use the appropriate shared surface variant instead
@@ -643,9 +646,12 @@ four-point star for Sleep quality. Stress and Focus activity use matching existi
 vocabulary. Icons use the theme primary color, stay out of screen-reader output,
 and never replace units, median qualifiers, evidence levels or full text.
 
-Today check-in buttons use muted attention/success surfaces and matching
-outlines for pending/saved states. Labels and existing saved-check icons remain;
-pending is not an error and does not use a red cross.
+Day plan uses a continuous line with muted category dots and two check-in
+rows. Status text and actions appear for the current row on hover, keyboard
+focus or first touch. Inline actions retain their space. Narrow rows can reveal
+a second line. Use reduced-motion settings for all transitions. Status and
+actions are also available through semantics. The saved check-in accent uses
+success. A pending check-in uses attention and an unknown state stays neutral.
 
 `phosphor_flutter` is pinned exactly to `2.1.0`. `AppIcons` is the product
 vocabulary and the only student-facing icon source.
@@ -715,13 +721,12 @@ truth, required provenance, and the action needed to continue remain visible.
 Several disclosures may stay open independently. When a Liquid Glass heading
 is itself the help button, its accessible name and hit area stay separate
 from the description, adjacent actions and progress indicators.
-
-Every layout uses the global 44×44 hit/focus/semantics target around a
-24×24 container containing a quiet 20×20 `AppIcons.infoOutline` icon. The
-container is frameless at rest; its two-pixel focus outline remains visible.
-Daily Capture,
-Today, Calendar import, Reminder settings, Personal learning, Weekly review,
-and Preparation-plan explanations share that geometry. Section headings use
+Standalone information buttons use a 44×44 hit, focus and semantics target
+around a 24×24 frame containing a quiet 20×20 `AppIcons.infoOutline` icon.
+The frame has a two-pixel focus outline. Daily Capture, Calendar import,
+Reminder settings, Personal learning, Weekly review and Preparation-plan
+explanations share that geometry. Today uses the summary controls and
+headings themselves as the accessible help targets. Section headings use
 theme typography, including the compact `titleMedium` role where the disclosure
 sits inside an existing card; they do not introduce raw font sizes. An
 information control in an accordion header is a sibling of the explicit
@@ -735,9 +740,8 @@ Shared section headings and Today headings additionally open the same explanatio
 in a compact anchored popover on long press. It has no repeated title or Close
 button; outside tap, Back or Escape dismisses it without triggering underlying
 actions. It stays readable without a timer and scrolls if text is long. This is applied only to the heading, not surrounding
-cards or actions. The visible information button remains available to touch,
-keyboard and assistive technology. Useful rules are retained, not hidden solely
-behind an undiscoverable gesture.
+cards or actions. Help is available to touch, keyboard and assistive
+technology. The two weekly links provide short hover and long-press hints.
 
 Settings offers device-local `Haptic feedback`, default on. Deliberate Capture
 choices/ratings, Today task/habit check-offs and heading long-press may produce
@@ -938,10 +942,12 @@ Color, typography, icons, and surface treatments stay consistent between mobile
 and desktop; responsive positioning and layout may differ. Today uses one
 1080-pixel maximum content width, including Weekly review and Full week.
 
-The Liquid Glass mobile dock uses adaptive side insets and centres a 52px
-Quick actions button 20px above the top edge of the glass. Its entire hit
-region stays inside the navigation stack. Touch feedback follows each
-control's visible outline. Desktop uses the same destinations in the sidebar.
+The shared mobile dock uses adaptive side insets and centres a 52px
+Quick actions button 20px above the top edge of the dock. Small phones
+keep labels under their icons. Enlarged text can wrap. The full hit region
+stays inside the navigation stack. Desktop uses a shared sidebar. The
+Coach composer and inline uncertainty and Details controls share the
+same positions across appearances.
 Planner uses rounded weekday/date chips, a shared agenda row treatment for
 Days and List, and compact icon-led summaries. `This week` shows the calendar and Days/List; `Planning` shows
 supporting sections, with a desktop creation/summary split. Both use the existing

@@ -73,18 +73,13 @@ test('@auth-capture-today signs in, persists Evening, and renders Today', async 
   expect(JSON.stringify(persisted.json)).not.toContain('day_shape');
 
   await e2e.signInUi();
-  await expectFlutterText(page, "Today's schedule");
   const agendaInformation = "Today's scheduled time blocks, in order.";
-  await expect(
-    page.getByText(agendaInformation, { exact: true }),
-  ).toHaveCount(0);
-  // The default Liquid Glass theme makes the heading itself the help button.
-  // Icon variants still have their exact 44px geometry covered by widget tests.
   const agendaHeading = page.getByRole('button', {
     // On hover Flutter appends the visible tooltip via aria-owns.
-    name: /^Today's schedule(?: (?:Show|Hide) information about Today's schedule)?$/,
+    name: /^Day plan(?: (?:Show|Hide) information about Day plan)?$/,
   });
   await expect(agendaHeading).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText(agendaInformation, { exact: true })).toHaveCount(0);
   const closedHitTargetBounds = await agendaHeading.boundingBox();
   expect(closedHitTargetBounds).not.toBeNull();
   expect(closedHitTargetBounds.width).toBeGreaterThan(44);
@@ -101,9 +96,18 @@ test('@auth-capture-today signs in, persists Evening, and renders Today', async 
   await agendaHeading.click();
   await expect(agendaHeading).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByText(agendaInformation, { exact: true })).toHaveCount(0);
-  await expectFlutterText(page, "Today's progress");
+  const progress = today.json.progress;
+  expect(progress).toMatchObject({
+    completed: expect.any(Number),
+    total: expect.any(Number),
+  });
+  await expectFlutterText(
+    page,
+    `Today's progress, ${progress.completed}/${progress.total} completed`,
+  );
   await expectFlutterText(page, 'Mood: 7/10');
   await expectFlutterText(page, 'Energy: 6/10');
   await expectFlutterText(page, 'Stress: 3/10');
-  await expectFlutterText(page, 'Edit Evening check-in');
+  await expectFlutterText(page, 'Add Morning check-in');
+  await expectFlutterText(page, 'Edit Evening check-in. Saved today.');
 });

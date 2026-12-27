@@ -242,9 +242,7 @@ class _CoachPageState extends ConsumerState<CoachPage> {
       title: 'Coach',
       compactHeader: true,
       actions: [_headerActions(state)],
-      viewportBottomPadding: AppLiquidGlass.violetOf(context)
-          ? AppSpacing.xs
-          : null,
+      viewportBottomPadding: AppSpacing.xs,
       viewportBody: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -402,17 +400,7 @@ class _CoachPageState extends ConsumerState<CoachPage> {
     return Column(
       children: [
         Expanded(child: _withScrollToLatest(refreshable)),
-        Padding(
-          padding: AppLiquidGlass.violetOf(context)
-              ? EdgeInsets.zero
-              : const EdgeInsets.fromLTRB(
-                  AppSpacing.sm,
-                  0,
-                  AppSpacing.sm,
-                  AppSpacing.sm,
-                ),
-          child: composer,
-        ),
+        composer,
       ],
     );
   }
@@ -1234,10 +1222,7 @@ class _ConversationTurnCard extends StatelessWidget {
             children: [
               Semantics(label: 'Coach', child: _CoachReply(response.reply)),
               const SizedBox(height: AppSpacing.md),
-              if (AppLiquidGlass.violetOf(context))
-                _AnalysisDetails(response: response, inline: true)
-              else
-                CoachUncertaintyView(uncertainty: response.uncertainty),
+              _AnalysisDetails(response: response),
               if (readMarkerKey != null)
                 ExcludeSemantics(
                   child: SizedBox(
@@ -1246,10 +1231,6 @@ class _ConversationTurnCard extends StatelessWidget {
                     width: double.infinity,
                   ),
                 ),
-              if (!AppLiquidGlass.violetOf(context)) ...[
-                const SizedBox(height: AppSpacing.sm),
-                _AnalysisDetails(response: response),
-              ],
             ],
           ),
         ),
@@ -1339,8 +1320,7 @@ class _CoachReply extends StatelessWidget {
 }
 
 class _AnalysisDetails extends StatelessWidget {
-  const _AnalysisDetails({required this.response, this.inline = false});
-  final bool inline;
+  const _AnalysisDetails({required this.response});
 
   final CoachResponse response;
 
@@ -1352,26 +1332,24 @@ class _AnalysisDetails extends StatelessWidget {
       key: ValueKey('coach-analysis-${response.requestId}'),
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      title: inline
-          ? Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              children: [
-                CoachUncertaintyView(
-                  uncertainty: response.uncertainty,
-                  labelOnly: true,
-                ),
-                Text(
-                  'Details',
-                  semanticsLabel: 'Data and analysis details',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: context.visualTokens.brand,
-                  ),
-                ),
-              ],
-            )
-          : const Text('Data and analysis details'),
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          CoachUncertaintyView(
+            uncertainty: response.uncertainty,
+            labelOnly: true,
+          ),
+          Text(
+            'Details',
+            semanticsLabel: 'Data and analysis details',
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(color: context.visualTokens.brand),
+          ),
+        ],
+      ),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -1479,7 +1457,6 @@ class _AnalysisDetails extends StatelessWidget {
         ),
       ],
     );
-    if (!inline) return details;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

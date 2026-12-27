@@ -122,7 +122,6 @@ class PlannerAddNewSection extends StatelessWidget {
     required this.onCommitment,
     required this.onReviewSetup,
     required this.onCalendarPreference,
-    this.showCreationActions = true,
   });
 
   final bool busy;
@@ -135,7 +134,6 @@ class PlannerAddNewSection extends StatelessWidget {
   final VoidCallback onCommitment;
   final VoidCallback onReviewSetup;
   final ValueChanged<bool>? onCalendarPreference;
-  final bool showCreationActions;
 
   Future<void> openCreationMenu(BuildContext context) async {
     if (busy) return;
@@ -160,7 +158,7 @@ class PlannerAddNewSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       key: const ValueKey('planner-add-new'),
-      padding: showCreationActions || availabilityIncomplete
+      padding: availabilityIncomplete
           ? const EdgeInsets.all(AppSpacing.md)
           : const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
@@ -169,72 +167,7 @@ class PlannerAddNewSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showCreationActions && MediaQuery.sizeOf(context).width < 620)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                key: const ValueKey('planner-add-new-button'),
-                onPressed: busy
-                    ? null
-                    : () => _openPlannerAddNewSheet(
-                        context,
-                        onTask: onTask,
-                        onHabit: onHabit,
-                        onExam: onExam,
-                        onAssignment: onAssignment,
-                        onCommitment: onCommitment,
-                      ),
-                icon: const Icon(AppIcons.add),
-                label: const Text('Add new'),
-              ),
-            )
-          else if (showCreationActions) ...[
-            Text('Add new', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                _CreateButton(
-                  key: const ValueKey('planner-add-task'),
-                  category: AppCategory.task,
-                  icon: AppIcons.taskAltOutlined,
-                  label: 'Task',
-                  onPressed: busy ? null : onTask,
-                ),
-                _CreateButton(
-                  key: const ValueKey('planner-add-habit'),
-                  category: AppCategory.habit,
-                  icon: AppIcons.repeatOutlined,
-                  label: 'Habit',
-                  onPressed: busy ? null : onHabit,
-                ),
-                _CreateButton(
-                  key: const ValueKey('planner-add-exam'),
-                  category: AppCategory.preparation,
-                  icon: AppIcons.schoolOutlined,
-                  label: 'Exam',
-                  onPressed: busy ? null : onExam,
-                ),
-                _CreateButton(
-                  key: const ValueKey('planner-add-assignment'),
-                  category: AppCategory.preparation,
-                  icon: AppIcons.assignmentOutlined,
-                  label: 'Assignment',
-                  onPressed: busy ? null : onAssignment,
-                ),
-                _CreateButton(
-                  key: const ValueKey('planner-add-commitment'),
-                  category: AppCategory.fixedCommitment,
-                  icon: AppIcons.eventOutlined,
-                  label: 'Fixed commitment',
-                  onPressed: busy ? null : onCommitment,
-                ),
-              ],
-            ),
-          ],
           if (availabilityIncomplete) ...[
-            if (showCreationActions) const Divider(height: AppSpacing.xl),
             Column(
               key: const ValueKey('planner-availability-warning'),
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,8 +205,7 @@ class PlannerAddNewSection extends StatelessWidget {
             ),
           ],
           if (calendarPreference != null) ...[
-            if (showCreationActions || availabilityIncomplete)
-              const Divider(height: AppSpacing.xl),
+            if (availabilityIncomplete) const Divider(height: AppSpacing.xl),
             SwitchListTile(
               key: const ValueKey('planner-calendar-consent'),
               contentPadding: EdgeInsets.zero,
@@ -441,36 +373,6 @@ Future<void> _openPlannerAddNewSheet(
       );
     },
   );
-}
-
-class _CreateButton extends StatelessWidget {
-  const _CreateButton({
-    required this.category,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-    super.key,
-  });
-
-  final AppCategory category;
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final visual = category.visual(context);
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: visual.foreground,
-        backgroundColor: visual.background,
-        side: BorderSide.none,
-      ),
-      onPressed: onPressed,
-      icon: Icon(icon),
-      label: Text(label),
-    );
-  }
 }
 
 class PlannerExamWeekOutlookSection extends StatelessWidget {
@@ -1676,8 +1578,9 @@ class PlannerHabitsSection extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: ExpansionTile(
         initiallyExpanded: false,
-        leading: _PlannerSummaryIcon(
-          icon: AppIcons.repeatOutlined,
+        leading: Icon(
+          AppIcons.repeatOutlined,
+          size: 22,
           color: context.visualTokens.info,
         ),
         title: Text('Habits', style: Theme.of(context).textTheme.titleMedium),
@@ -1839,8 +1742,9 @@ class PlannerHistorySection extends StatelessWidget {
     key: const ValueKey('planner-history'),
     padding: EdgeInsets.zero,
     child: ExpansionTile(
-      leading: _PlannerSummaryIcon(
-        icon: AppIcons.archiveOutlined,
+      leading: Icon(
+        AppIcons.archiveOutlined,
+        size: 22,
         color: context.visualTokens.textSecondary,
       ),
       title: Text(
@@ -1867,24 +1771,6 @@ class PlannerHistorySection extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _PlannerSummaryIcon extends StatelessWidget {
-  const _PlannerSummaryIcon({required this.icon, required this.color});
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => AppLiquidGlass.violetOf(context)
-      ? Icon(icon, size: 22, color: color)
-      : Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-          ),
-          child: Icon(icon, size: 22, color: color),
-        );
 }
 
 class _PlannerSectionHeading extends StatelessWidget {

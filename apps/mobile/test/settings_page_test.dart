@@ -221,6 +221,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-page-back')));
     await tester.pumpAndSettle();
     await _revealText(tester, 'Appearance', pageScrollable);
+    final appearance = find.byKey(const ValueKey('appearance-setting-entry'));
+    final rowHeight = tester.getSize(appearance).height;
+    expect(tester.widget<ListTile>(appearance).subtitle, isNotNull);
     final position = tester.state<ScrollableState>(pageScrollable).position;
     final offset = position.pixels;
     expect(offset, greaterThan(0));
@@ -244,6 +247,7 @@ void main() {
       offset,
     );
     expect(find.text('Space'), findsOneWidget);
+    expect(tester.getSize(appearance).height, rowHeight);
     expect(
       Theme.of(
         tester.element(find.byKey(const ValueKey('appearance-setting-entry'))),
@@ -278,6 +282,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('app-page-back')));
     await tester.pumpAndSettle();
     expect(find.text('Liquid Glass Legacy'), findsOneWidget);
+    expect(tester.getSize(appearance).height, rowHeight);
     expect(
       preferencesAfterTheme.getString('app_theme_mode'),
       'liquidGlassLegacy',

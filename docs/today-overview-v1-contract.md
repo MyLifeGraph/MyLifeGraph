@@ -15,10 +15,10 @@ actions or replace a failed read. The page still requests fresh data.
 Latest check-in and exam health subscribe in their own sections so independent
 responses leave the task and habit lists intact.
 
-All tasks has compact `Dated` / `Undated` filters, both selected initially.
-They filter the existing Task deadline field, not reservation existence;
-the due-today list and durable Task states are unchanged. Completed/cancelled
-expansions use the same filter without removing restore or Focus actions.
+`All tasks` starts closed. Its `Dated` and `Undated` filters both start
+selected and use the Task deadline field. They also filter the completed
+and cancelled groups. Changing a filter leaves the selected Today list,
+reservations, available actions and durable Task states intact.
 External Planner invalidations also refresh a retained Today command snapshot;
 changes arriving during a Today write/reload are coalesced after that operation.
 A failed reload remains an honest stale/error state, never demo data.
@@ -82,22 +82,13 @@ remaining entries. Empty current data and unavailable data are distinct.
 
 ## Check-In Streak
 
-The compact Liquid Glass phone summary places the latest saved date beside
-Last check-in. Values precede their labels so longer sleep labels can wrap
-without displacing the numbers. The streak shares this grid and remains
-interactive for the same completion rules. Other layouts use the heading below.
-
-The heading and count share one compact line (`Check-in streak · N days`);
-narrow phones shorten only the heading to `Streak`. Counts always remain days,
-including long runs. Enlarged accessibility text may wrap without clipping.
-The emphasized count is right-aligned with an extra 8px gap before the Info target.
-The quiet information action and heading long-press retain the completion rules.
-Today task/habit interaction haptics do not change completion or undo authority.
-
-Check-in buttons distinguish pending capture with an attention-tinted surface
-and saved capture with a success-tinted surface/check icon at all widths.
-The two actions fit their labels at the trailing edge and wrap when needed.
-Existing labels, edit/add actions and completion semantics are unchanged.
+The summary pairs the completion count with a flame and the streak in days
+(`1 day`, `6 days`). Long runs keep their full day count. The streak wraps
+below progress when the two controls need more room. Its accessible name
+includes `Check-in streak` and the count. The control opens the completion
+rules, including the 48-hour catch-up window. An unavailable source shows
+`Unavailable` and its explanation. The two check-in actions stay available
+in `Day plan`.
 
 A completed streak day requires both one valid Morning and one valid Evening
 Daily Capture V2/V3/V4 branch for the same `entry_date`. Both may be entered at
@@ -140,8 +131,8 @@ quiet hours, dedupe, strict evidence checks and local-versus-live limitations.
 
 ## Today's Progress
 
-The progress bar is a transparent completion count, not a readiness or
-wellness score:
+The summary measures completed actions. Its numerator and denominator
+are independent of any wellness or readiness assessment.
 
 `total = 2 check-ins + Today tasks + Today habits + today's active confirmed preparation blocks`
 
@@ -159,12 +150,37 @@ context, not obligations. If check-ins, tasks, habits, or preparation cannot be
 loaded, `progress` is `null` and the exact unavailable counted-source list is
 returned. The client revalidates the arithmetic before rendering it.
 
-The denominator is dynamic. Copy must use `x/y completed`; it must not imply a
-fixed twelve-step system when the account has a different number of actions.
+Always show the exact dynamic `x/y completed` count when available.
+The single-column summary pairs it with a segment per item. A continuous
+bar shows the same fraction when individual segments would be too small.
+Wide layouts show a ring beside the count. A zero denominator has zero fill.
+If the projection cannot verify the total, `Progress unavailable` and its
+explanation replace the count and graphic. Never display a partial total.
 
 ## Today At A Glance Timeline
 
-The compact vertical agenda combines four visibly distinct categories:
+`Day plan` is one vertical timeline. `Morning check-in` and `Evening check-in`
+are the first and last rows, even when the schedule is empty or unavailable.
+Their sun and moon icons and dots remain visible at rest. Hover or keyboard
+focus reveals just the current row's actions. Touch once to reveal, then
+tap the main action or row to open it. Moving to a different row or
+tapping outside dismisses the previous controls. The desktop action sits
+beside the check-in name. A saved branch reveals `Saved` and announces
+the edit action. A missing branch reveals `Add`. An unavailable check-in
+source reveals `Open` with a neutral accent and makes no saved-state claim.
+Both check-ins stay outside the agenda's item counts and filters.
+
+The Day plan Evening action explicitly opens the current profile-local date
+for both adding and editing. Before noon it bypasses the ordinary manual
+Evening default that selects yesterday if yesterday's Evening branch is
+missing. Other manual entry points keep that default, including their error
+handling for an unreadable prior day. The existing date picker, date-scoped
+drafts, reviewed voice dates, branch revision checks and explicit Save remain
+under [Daily Capture](daily-briefing-implementation-plan.md). Opening a row
+performs no save.
+
+Between these actions the V1 agenda groups four source categories. The
+[additive V2 projection](#additive-today-overview-v2) supplies three more.
 
 - `Setup commitment`: recurring `schedule_items` that apply within their
   optional inclusive Setup validity dates, including intervals that cross
@@ -176,62 +192,84 @@ The compact vertical agenda combines four visibly distinct categories:
   their source label;
 - `Focus`: actual active, completed, or abandoned Focus intervals.
 
-All-day imported events appear first. Timed entries follow by start instant;
-same-time entries use a stable category/title/id tie-break. Overlapping entries
-remain separate adjacent facts and are not silently moved or merged. Category
-color is reinforced by icon and text: teal/primary for Setup, blue/secondary
-for Preparation, amber/tertiary for Calendar, and an accessible purple for
-Focus.
+All-day imported events precede timed entries. Timed entries follow by start
+instant with a stable category/title/id tie-break. Overlaps remain separate.
+The time column stacks start and end times. Theme category dots on a single
+vertical line accompany the title and visible source label. Rows grow for
+wrapped text, location, state, tracked or reserved minutes and actions.
 
-The complete actionable agenda row is a touch/semantics target. Preparation
-rows in `upcoming`, `partial`, or `missed` state open scheduled Focus for their
-exact block; fully credited rows still open the owning plan. Planner Task rows
-open scheduled Focus for their exact block. Active Focus rows open the current
-timer, while completed or abandoned rows load that exact session id and open
-its new or existing reflection even outside recent history and independently
-of the automatic prompt preference. Imported events and recurring Setup or
-fixed commitments remain non-executable context.
+Within each group the display preserves source order. Initially it shows
+up to three entries outside the `completed` and `done` states, with
+`Show all (N)` and `Show less` for longer lists. `Completed (N)` reveals the
+separate, initially collapsed group and changes to `Hide completed (N)`.
+Elapsed Calendar entries and abandoned Focus sessions keep their own states.
+Expanding a group changes no source state or progress count.
 
-Schedule rows keep their category treatment and use compact, labelled icon
-actions on the right for Open plan and Start focus. The time/category column
-leaves space for wrapping titles; action eligibility and destinations are unchanged.
-Open plan and Start focus sit side by side. Initially, three non-completed
-entries are shown, with Show all/Show less for the rest. Completed/done entries
-remain accessible under a separately collapsed Completed section. Both groups
-preserve source order; elapsed Calendar and abandoned Focus are not relabelled
-as completed. This is display grouping only, with no changes to source state.
-Actual Focus rows also expose a compact timer/review icon invoking the exact
-same session destination as the row. They never start a replacement session.
+Actionable schedule rows use the same reveal behavior as the check-ins.
+Mouse clicks, keyboard activation and accessibility actions can open the
+target directly. Hidden shortcuts have no independent pointer or keyboard
+target. The separate plan action stays available to assistive technology.
+Outside Day plan, task and habit controls stay visible at rest.
+
+- Executable `upcoming`, `partial` and `missed` Preparation blocks offer
+  `Focus` for their exact block. The adjacent `Open plan` button retains
+  access to the owning plan. Fully credited blocks open that plan via `Plan`.
+- Planner Task blocks use `Focus` for their exact scheduled block. Habit
+  slots offer `Log habit` through the existing Habit completion flow.
+- `Resume` opens the active Focus timer. `Review` opens the exact completed
+  or abandoned session's new or existing reflection, even outside recent
+  history and independently of the automatic prompt preference. Neither
+  action starts a replacement session.
+- Imported Calendar events, recurring Setup commitments and fixed
+  commitments remain read-only.
+
+A current account view offers `Planner` beside the heading. If every agenda
+source is available and the timeline has no events, show `No events today`.
+Only a current account view offers `Add event` there, opening the existing
+Planner commitment dialog. Source failures stay visible beside any usable
+entries and prevent the empty-day claim.
 
 ## Task And Habit Selection
 
-`Today's tasks` includes non-planner tasks that are:
+The V1 Task selection includes ordinary Tasks that are open and due or
+overdue on the profile-local date, `in_progress` regardless of deadline, or
+`done` with `completed_at` on that date. V2 additionally includes eligible
+scheduled Tasks and Habits as described below.
 
-- open and due or overdue on the profile-local date;
-- `in_progress`, regardless of deadline;
-- `done` with `completed_at` on the profile-local date.
+The `Tasks` heading changes to `Tasks & overdue` when the selection
+includes an open overdue Task. Open rows show priority, optional estimated
+minutes and any due date. The leading circle completes an eligible Task.
+Closed rows have a muted, struck-through title and a status icon. The
+leading control restores an eligible closed Task. Open Tasks keep their
+separate `Focus` action. Inline actions reuse the existing
+[Task, Habit and Focus commands](phase-3-executable-actions-contract.md).
 
-Deadline Planner-managed tasks are excluded from Today selection and progress
-because their execution authority belongs to Preparation Plans. They remain visible in
-`All tasks`, where editing redirects to the owning plan. Future, undated,
-completed, and cancelled tasks also remain available in that expansion. Inline
-complete/undo and Focus actions reuse the existing Task/Focus contracts; no new
-write path is introduced. Creating a future or undated task expands the full
-list so the saved result does not appear to vanish.
-`Today & overdue` uses compact Habit-style rows: the leading circle invokes
-the existing completion action, while Focus and restore remain separate.
-Pending writes replace that circle with a spinner and disable row actions.
-The expanded full task list uses the same compact rows and a heading-adjacent
-`Open Planner` icon. Managed-plan navigation, Focus, restore, and all task
-commands and selection rules remain unchanged.
-`Today & overdue` places the `Open Planner` calendar icon beside its heading
-when space permits; very narrow or large-text layouts stack it for readability.
+`All tasks` expands below the selection, with deadline filters, open rows
+and independent `Completed` and `Cancelled` groups. A current account view
+offers `Open Planner` beside the filters. Future and undated Tasks remain
+accessible here. Deadline Planner-managed Tasks stay out of Today selection
+and progress. Their history rows identify the preparation plan and expose
+`Plan` for the owning plan. Only plan commands can change their lifecycle.
 
-`Today's habits` includes active daily habits, selected-weekday habits scheduled
-for the local weekday, and weekly-target habits while their completed outcome
-count is below target. The section shows the exact saved completed/skipped
-outcome and exposes complete, skip, or undo through the existing Habit V1
-commands. Skipped outcomes stay distinct from completion.
+`Habits` includes active daily Habits, selected-weekday Habits scheduled
+for the local weekday and weekly-target Habits below target. An available,
+nonempty list shows `x/y done` using completed outcomes only. The leading
+circle completes an open Habit. `Skip` records a separate skipped outcome,
+shown as `Skipped` with an undo action. The leading control can undo either
+outcome. Open rows show weekly counts and Setup ownership when applicable.
+
+Tapping a Task or Habit title opens scrollable details in a bottom sheet
+or, on wide screens, a dialog. Details keep the full title, status, optional
+description, Task metadata or Habit cadence and applicable actions. Closing
+the view performs no command. A selected action reuses the row callback
+only while the original row is still current. During a pending write the
+affected row shows a `Saving` indicator and suppresses its actions. Haptic
+feedback never changes completion or undo authority.
+
+When both sources are available and both selections are empty, a single
+`Tasks & habits` section shows `No tasks or habits due today.` and retains
+`All tasks`. Otherwise each list shows its own rows, empty state or source
+error. An unavailable source cannot produce a combined empty state.
 
 ## Flutter Surface Order
 
@@ -242,89 +280,74 @@ refreshes coalesce; Task/Habit writes and projection reconciliation prevent a
 competing read. It neither regenerates a Snapshot nor replays a mutation, and
 existing stale/error states remain visible on failure.
 
-At 1200 logical pixels and above with scaled 16px text below 24px, progress
-sits beside check-ins and the agenda beside tasks and habits. The desktop ring
-shows the whole percent rounded down (zero for a zero total), retaining the
-exact completion count next to it and the same unavailable state. The lower sections
-span both columns. An empty, available agenda shows `No events today`. Only a
-current account view offers `Add event` to open the existing Planner commitment
-dialog. Unavailable sources retain their warning instead of asserting an empty day.
+Light, Dark, Space, Liquid Glass and legacy Liquid Glass use the same
+layout, labels and actions. Each appearance supplies its own surface,
+status, category and focus colors. Today content and the weekly controls
+share a maximum width of 1080 logical pixels.
 
-The single-column Today order is:
+The single-column layout follows this reading order.
 
-1. Today title with optional unread-Coach and Settings actions aligned
-   top-right, then the profile-local date; no redundant account/source Info;
-2. Check-in streak with Morning and Evening save state/actions;
-3. `Today's schedule` vertical agenda;
-4. Today progress ring and completion count when progress is available, with an explicit unavailable state otherwise,
-5. `Today & overdue` and the collapsed `All tasks` controls. Liquid Glass
-   places the toggle in the heading, with the Planner shortcut beside the
-   agenda and in the expanded task history when execution is enabled.
-6. `Habits for today` shares a card with the task rows in Liquid Glass.
-7. a direct `Weekly review` navigation entry, followed by the independently
-   collapsed `Full week` section. The Weekly Review entry is omitted when its
-   existing capability is unavailable.
+1. `Today`, the profile-local date and the shared header actions.
+2. One summary with progress and streak above a divider, then the
+   latest check-in values or their read state.
+3. `Day plan` from Morning through Evening, including the schedule.
+4. Tasks and Habits as compact lists with dividers between rows.
+5. Exam Plan Health when applicable, followed by the weekly controls.
 
-The Android-only, synced-account header includes an App blocking shield before
-Settings; unsupported/guest/mock surfaces do not show it. Its dedicated device
-tool owns its four-tab navigation without changing Today content or data.
+At 1200 logical pixels and above, when scaled 16px text stays below 24px,
+the summary and the content below it share two aligned columns. The
+progress ring, count and streak sit above `Day plan` on the left. The
+check-in values sit in a separate surface above Tasks and Habits on the
+right. Exam Plan Health and the weekly controls span the full content width.
+Larger text returns to the single-column layout. Text and actions can wrap
+at 320 logical pixels and 200-percent text size.
 
-The Liquid Glass check-in card groups streak and the most recent saved
-metrics beside the saved date on phones
-and wide screens at standard text sizes. Other layouts keep the streak heading
-above the values. Morning/Evening actions follow the values in both layouts.
-There is no expansion step; loading/empty/error states stay visible. It independently
-loads the latest saved check-in at or before the displayed profile-local Today
-date and shows that row's date plus only values actually present among Mood,
-Energy, Sleep duration, Sleep quality, and Stress. It calculates no delta,
-improvement, score, or judgment. Loading, no-data, and error copy stays inside
-the inset, so the streak and Morning/Evening actions remain usable.
+The always-open header group includes any unread Coach notice, Inbox, the
+App blocking shield on supported synced Android accounts, and Settings.
+Up to four 44px actions fit in the group. Extra actions scroll horizontally
+within the same bounds. The header remains available during initial loading
+and load errors. Opening the unread notice presents its current in-memory
+content without generating, reloading or acknowledging a Coach turn.
+App blocking opens its separate four-tab device tool. Guests, mock accounts and
+unsupported platforms have no shield.
 
-Full week watches its narrow projection only while its accordion is open.
-`Weekly review` keeps its existing navigation and capability boundary but is
-not wrapped in a second accordion.
-Today no longer contains a `More` grouping, saved-signal
-summary, or `7-day preparation load`. Planner also has no standalone workload
-card; Preparation editors retain the summary read for the account budget.
-The former generic
-Recommendation and Decision Feedback accordions are retired rather than hidden
-behind compatibility UI.
+The independent latest-check-in read shows only recorded Mood, Energy,
+Stress, Sleep duration (labelled `Sleep` in hours) and Sleep quality. An
+icon and label accompany each value. The grid sizes columns to their
+contents, balances rows and uses an inline label and value for a single
+reading. At three-column capacity four values split two and two, and
+five split three and two. No missing rating, delta or score is inferred.
+For same-day readings the date is available via the grid's accessible
+name, tooltip and tap. An earlier entry always shows `Last check-in` and
+the saved date above the readings. Loading, no entry, an entry without
+core values and a read failure have distinct messages and leave the
+independent controls usable.
 
-Explanatory copy is initially hidden behind an independent circled information
-control beside each affected heading. This applies to the normal streak
-explanation, the progress-inclusion explanation, `Today's schedule`,
-`Today & overdue`, `Habits for today`, and the Full-week accordion description.
-Today and All tasks have no information control or redundant descriptions.
-The direct `Weekly review` entry keeps its summary visible and has no
-information control. Each disclosure has local, non-persisted state; several
-may remain open at the same time, and a newly created Today route starts them
-closed. Error, loading, result, unavailable, action, counter, progress, and
-empty-state content remains visible according to its owning state and is never
-gated by an information control.
+Progress, streak, the current day's readings and the `Day plan`, Task and
+Habit headings act as their own help controls. Tap or keyboard activation
+toggles the explanation inline. Long press opens the shared anchored
+explanation. The controls expose expanded state and a dynamic tooltip and
+hint, `Show information about <heading>` or `Hide information about <heading>`.
+Each has at least a 44×44 logical target. Explanations are independent,
+start closed on a new route and never hide a result, action, error or
+loading state. Closed descriptions stay out of the accessibility tree.
+Reduced Motion makes the shared size and opacity transition immediate.
 
-An information click inside a supporting accordion does not
-toggle that accordion. In particular it does not begin Full-week loading; that
-projection is watched only after its content accordion opens. Each information control is a keyboard-operable
-button with a real 44×44 logical hit, focus, and semantics rectangle. Its visible
-24×24 frame contains the unchanged 20×20 icon, exposes `expanded` semantics,
-and uses the exact dynamic
-label `Show information about <heading>` or
-`Hide information about <heading>`. Closed descriptions are absent from the
-accessibility tree. Open descriptions follow their heading and reveal through
-the shared state-duration vertical size/opacity transition; Reduced Motion
-makes the state change immediate. Non-interactive vertical layout padding keeps
-the previous heading alignment. Accordion expansion and information disclosure
-are separate sibling controls; neither action can trigger the other. Heading,
-information control, Planner action, and accordion chevron wrap without hiding
-an action at 320 logical pixels and 200-percent text.
+Below a divider, `Full week` and the capability-gated `Weekly review` are
+separate icon-and-text buttons. They share the available row on phones,
+align to the end on wide screens and wrap when necessary. Hover or long
+press shows `Your Monday–Sunday schedule in your account timezone.` for
+`Full week` or `Look back at last week.` for `Weekly review`. Neither
+button has a separate information icon. Showing a tooltip starts no read.
+`Full week` toggles the inline week and exposes its expanded state.
+`Weekly review` navigates directly to the
+[existing review](phase-8-weekly-review-contract.md) without generating or
+refreshing one.
 
-The same header controls remain available during the initial Today loading and
-load-error states. The local unread Coach control does not generate, reload, or
-acknowledge a Coach turn; it only presents the current in-memory notice.
-The shared header island stays open, showing up to four 44px actions. Extra
-actions scroll horizontally in the same bounded capsule; title and palettes stay
-unchanged. There is no collapse menu or extra Back step. All callbacks and the
-unread Coach notice retain their existing authority.
+Today has no `More` grouping, saved-signal summary or `7-day preparation load`.
+Preparation editors retain the workload read for the account budget. Planner
+has no standalone workload card. The generic Recommendation and Decision
+Feedback accordions remain retired.
 
 Guest/demo builds the same conceptual overview from local capture storage. It
 performs no authenticated Today, Supabase, briefing, or preparation request and
@@ -337,9 +360,9 @@ filters `daily_logs.user_id` to that owner, applies
 `entry_date <= displayed_local_date`, orders newest first, and requests at most
 one row. The compact mapper accepts only the existing Dashboard projections;
 malformed or unavailable data is not replaced with demo content. Guest/demo
-selects from local capture storage and makes zero Supabase calls. Its Full-week
-accordion constructs a local seven-day empty projection without building
-authenticated transport or issuing a FastAPI request.
+selects from local capture storage and makes zero Supabase calls. Opening
+`Full week` in guest/demo builds a local seven-day empty projection without
+building authenticated transport or issuing a FastAPI request.
 
 `Full week` is the strict read-only `today-week-agenda-v1` projection from
 `GET /v1/today/week-agenda`. The bearer principal and authoritative profile
@@ -385,17 +408,17 @@ midnight change instead asks for a Full-week reload. All other week Habit rows
 are static. These actions reuse their
 owning Focus, Deadline, Task, and Habit contracts and add no mutation route.
 
-Full week loads only when its accordion opens. Mobile shows two and one-half
-day cards at normal width/text scale and exactly two at the narrow/large-text
-breakpoint; initial position keeps Today visible while clamping Saturday or
-Sunday so two real cards remain. Horizontal movement snaps by one day and
-cannot pass Monday or Sunday. Web switches to seven columns only when all seven
-cards can retain at least 208 logical pixels; otherwise it uses the same
-bounded horizontal strip. Day cards grow with content rather than clipping a
-dense agenda. Full week and Weekly review share Today's 1080-pixel maximum
-content width; Full week uses its existing day pager when seven columns cannot
-fit. Check-in button colors and outlined surfaces are shared across breakpoints,
-while mobile and desktop retain their respective content arrangements.
+`Full week` starts closed. Only opening it with a known local date
+subscribes to the week projection. Loading and retry belong to this
+section alone. The day pager starts on Today and offers previous/next
+arrows, weekday selection and horizontal swipes within Monday through
+Sunday. Each selected day grows with its contents. The empty day message
+is `Nothing scheduled.` when all sources are available. With any unavailable
+source it is `No items from available sources.` and the section names each
+failure.
+The reusable agenda can show all seven days together only when each card
+has at least 208 logical pixels plus room for the gaps. Within Today's
+1080-pixel maximum the pager is used on both mobile and desktop.
 
 The application-level projection coordinator invalidates `Latest check-in`
 after a durable Daily Capture change. Habit outcome/definition, Today Task or
@@ -486,14 +509,12 @@ Undo presentation, and student-facing copy remain UI responsibilities. Task
 creation and editing stay in Planner; the former unreachable duplicate Today
 editor and its inert edit/cancel/postpone callback path are not retained.
 
-The Today surface order is composed from independently testable presentation
-sections with typed state/action inputs: streak/progress/agenda, Tasks, Habits,
-a direct Weekly Review entry, and three independent supporting accordions. The
-latest-check-in inset and each lazy supporting projection fail independently.
-The page does not forward every leaf callback or
-optimistic collection through one large home-widget constructor. This boundary
-changes merge locality and test scope only; it does not add a second read model,
-command bus, or different student-visible order.
+The page composes independently testable sections with typed state and
+action inputs. The summary, Day plan, Task and Habit lists, Exam Plan
+Health and weekly controls share the existing read models and command
+ports. Latest check-in, Health and the lazy Full week read can fail
+independently. The page keeps leaf callbacks and optimistic collections
+within their owning sections.
 
 ## Bounds And Non-Claims
 

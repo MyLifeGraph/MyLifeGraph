@@ -53,6 +53,19 @@ or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
 
+### Today timeline and shared appearance
+
+On the local candidate based on `557c4c88`, Flutter analysis reported no
+issues. A combined run passed 304 tests across Today, capture, routing, shell,
+Planner, Coach, Settings, themes and visual components. Coverage includes
+one revealed timeline row at a time, hover, keyboard and touch, direct
+destinations, reduced motion and responsive metric layouts.
+
+Separately, 26 local capture cases produced 64 Flutter images with fixture
+data, including all five appearances at 390 and 1360 logical pixels and
+Liquid Glass at 320. These are local review images. Browser journeys and
+physical Android devices were not exercised in this check.
+
 ### Settings navigation and Setup editor
 
 On the local candidate based on `4124f582`, guest Flutter captures at 390
