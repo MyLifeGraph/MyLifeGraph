@@ -53,6 +53,17 @@ or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
 
+### Android blocked-app playback
+
+Local changes based on `75aaa292` passed 163 Android JVM tests across
+23 suites and app-scoped debug lint with zero errors and 121 warnings.
+The 29 Flutter files for blocking, Focus Protection and Phone lock passed
+364 tests. Coverage includes superseded window callbacks, missing receivers,
+per-visit handling, countdown continuity and changed browser hosts.
+No connected Android device or configured local emulator was available.
+Reels, background players, browser navigation and Home transitions on Samsung
+remain physical acceptance checks.
+
 ### Today timeline and shared appearance
 
 On the local candidate based on `557c4c88`, Flutter analysis reported no

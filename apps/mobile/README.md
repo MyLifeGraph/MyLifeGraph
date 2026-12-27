@@ -130,6 +130,13 @@ for consent, API/browser support and physical-device verification limits.
 Recognized Samsung Smart Capture and System UI screenshot events keep the
 visible app block and its existing countdown in place.
 
+Android app blocking and Phone lock try to pause the blocked package and
+move it to the background once the overlay appears. This requires a matching
+application window and keeps the Return countdown. A website-only rule uses
+the current tab's local blank page where supported, with no browser-wide media
+key. Apps that support background playback can keep playing. The app does not
+change system volume or require notification access for this behavior.
+
 Check-in-only Insights supports per-pair exploratory/consistent associations
 without Focus sessions. Computable rated-Focus comparisons take precedence
 per pair, unchanged; missing comparisons can use check-ins even when some Focus

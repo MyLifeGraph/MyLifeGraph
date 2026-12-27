@@ -627,6 +627,10 @@ The operation ends after five seconds, cancels on package/window/consent/rule
 changes and retains normal blocking on unsupported/failed actions. API 30+ and
 browser-provided IME support are required for automatic navigation; other cases
 retain the offline page/Home route and do not claim a rewritten tab.
+Below API 30 the offline screen opens immediately without focusing the editor.
+A different visible non-editing host in the same window cancels the previous
+operation and triggers a new rule check. A domain denial sends no media key
+to the entire browser. Replacing the document is what interrupts its playback.
 Real return to MyLifeGraph clears the duplicate-launch guard so a new denied
 browser entry is checked again. Whole-browser app rules still take precedence.
 No VPN/DNS filtering or temporary domain permission is introduced.
@@ -792,6 +796,17 @@ starts the same five-second gate and requires a second action after it arms;
 `ACTION_LONG_CLICK` has no shortcut. The screen scrolls, scales text, and
 exposes accessibility descriptions.
 
+After the real app or Phone lock overlay draws, the service tries to pause
+the denied app and move it behind Home once per foreground visit. It rechecks
+the rule, overlay, interactive/unlocked display, foreground package and the
+single application window ID. A launcher, an expired rule, a pending Return,
+an ambiguous window or a package known only from usage history cannot trigger
+this navigation. A package-scoped pause targets already registered receivers
+only. Media handling is optional in the target app. There is no global media
+key, volume change, audio focus request, notification reader or force-stop.
+Home behind the overlay preserves the current return deadline. The Return
+button still opens MyLifeGraph directly. Preview never initiates this action.
+
 Window events from MyLifeGraph itself (including its notifications) and events
 without a package do not replace the remembered foreground package. The service
 still rechecks the lease on those events. MainActivity reports actual app resume
@@ -919,6 +934,10 @@ Acceptance covers master-off zero effects, selected/unselected/essential apps,
 Flutter-process death, notification visibility without message access,
 alarm/starred/repeated calls, Finish/Abandon/expiry/emergency isolation, access
 revocation, boot, rule override, rotation, gestures, and large text.
+Include a Reel at daily-limit expiry, a scheduled block while playing,
+a denied video tab beside an allowed tab, and an unrelated audio player.
+Check the visible countdown, direct Return, rapid app switches, a call and
+re-entry. Record background playback and PiP separately for each tested app.
 
 ## Foreground daily-budget display and tab gestures
 
