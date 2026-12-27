@@ -776,8 +776,9 @@ limitations remain explicit at consent/setup or inside Limits. Website protectio
 must not claim browser-universal or DNS filtering. Website consent describes
 moving denied tabs to a local blank page through supported address-bar actions;
 unsupported actions retain the offline page/Home route. A return delay never
-grants access to a blocked app. App Return backgrounds the target through Home
-before opening MyLifeGraph; it must not claim force-stopping another app.
+grants access to a blocked app. Describe pausing playback and backgrounding
+the target at block time as best effort. Some audio can continue. Return opens
+MyLifeGraph directly. Never claim force-stopping another app.
 Customize labels non-native surfaces `Approximate preview · native on Android`.
 The Android preview uses `Preview` rather than claiming a live plan countdown;
 its Return replays only its local timer. Native return copy uses compact seconds

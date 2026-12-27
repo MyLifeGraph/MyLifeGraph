@@ -164,6 +164,9 @@ void main() {
         await tester.tap(permission);
         await tester.pumpAndSettle();
         expect(find.text(disclosure), findsOneWidget);
+        if (label == 'Accessibility access') {
+          expect(find.textContaining('pause playback'), findsOneWidget);
+        }
         expect(find.text('Agree and open settings'), findsOneWidget);
         final decline = find.text('Not now');
         await tester.ensureVisible(decline);
@@ -460,6 +463,7 @@ void main() {
     expect(service, contains('android:isAccessibilityTool="false"'));
     expect(manifest, isNot(contains('QUERY_ALL_PACKAGES')));
     expect(manifest, isNot(contains('NotificationListenerService')));
+    expect(manifest, isNot(contains('MEDIA_CONTENT_CONTROL')));
     expect(manifest, isNot(contains('BIND_VPN_SERVICE')));
     expect(manifest, contains('BIND_ACCESSIBILITY_SERVICE'));
     expect(manifest, contains('BIND_CONDITION_PROVIDER_SERVICE'));
@@ -470,6 +474,16 @@ void main() {
     expect(urlService, contains('!plans.websiteObservationEnabled()'));
     expect(urlService, contains('pkg !in BrowserAddressBars.adapters'));
     expect(urlService, contains('BrowserAddressBars.host(root, pkg)'));
+    expect(
+      urlService,
+      contains('Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)'),
+    );
+    expect(urlService, contains('FLAG_RECEIVER_REGISTERED_ONLY'));
+    expect(urlService, contains('KeyEvent.KEYCODE_MEDIA_PAUSE'));
+    expect(urlService, isNot(contains('KEYCODE_MEDIA_PLAY_PAUSE')));
+    expect(urlService, isNot(contains('dispatchMediaKeyEvent')));
+    expect(urlService, isNot(contains('requestAudioFocus')));
+    expect(urlService, isNot(contains('setStreamVolume')));
     final browser = File(
       'android/app/src/main/kotlin/com/mylifegraph/app/BrowserAddressBars.kt',
     ).readAsStringSync();

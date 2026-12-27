@@ -10,12 +10,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Button
+import androidx.core.view.OneShotPreDrawListener
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -34,6 +36,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     private var phoneSystemUi = false
     private val returnDelay = BlockReturnDelay()
     private val returnNavigation = BlockingReturnNavigation()
+    private val mediaExit = BlockingMediaExit()
     private var homePackages: Set<String> = emptySet()
     private var lastForegroundPackage: String? = null
     private var lastForegroundObservedAt = 0L
@@ -100,6 +103,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         ) {
             if (lastForegroundPackage != foregroundPackage) { currentHost = null; lastMeterAt = SystemClock.elapsedRealtime(); lastRedirect = "" }
             lastForegroundPackage = foregroundPackage
+            mediaExit.observe(foregroundPackage, event.windowId)
             lastForegroundObservedAt = System.currentTimeMillis() -
                 (SystemClock.uptimeMillis() - event.eventTime).coerceAtLeast(0)
             budgetForegroundPackage = FocusProtectionDecision.budgetForeground(
@@ -183,7 +187,57 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             return
         }
         if (overlay == null) showOverlay()
+        if (foregroundBlocked) blockScreen?.let { backgroundDeniedApp(it, lastForegroundPackage) }
         updateRemainingTime()
+    }
+
+    // The overlay alone leaves a Reel's Activity resumed. Let Android pause
+    // the underlying Activity only once the real block screen has drawn.
+    private fun backgroundDeniedApp(screen: View, blocked: String?) {
+        val request = mediaExit.next(blocked, homePackages) ?: return
+        OneShotPreDrawListener.add(screen) {
+            screen.post {
+                mediaExit.runIfCurrent(
+                    request, lastForegroundPackage,
+                    eligible = { canBackground(screen, request.pkg) },
+                    topApplication = ::topApplicationWindow,
+                    pausePackage = ::pausePackage,
+                    background = { performGlobalAction(GLOBAL_ACTION_HOME) },
+                )
+            }
+        }
+        screen.invalidate()
+    }
+
+    private fun canBackground(screen: View, pkg: String): Boolean {
+        if (screen !== overlay || !screen.isShown || returnNavigation.source != null ||
+            !getSystemService(android.os.PowerManager::class.java).isInteractive ||
+            getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return false
+        return if (screen === phoneScreen) !phoneSystemUi && phoneBlocked(pkg)
+            else screen === blockScreen && manager.shouldBlock(pkg)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun topApplicationWindow(): Int? = runCatching {
+        val snapshot = windows
+        try {
+            // Metadata only. A call, shade or different app may already be on top.
+            // Home affects the entire display. Skip ambiguous multi-window cases.
+            if (snapshot.any { it.isFocused && it.type != AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    it.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }) return@runCatching null
+            snapshot.singleOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.id
+        } finally { snapshot.forEach { it.recycle() } }
+    }.getOrNull()
+
+    private fun pausePackage(pkg: String) {
+        // Only a live receiver in this package. Never toggle playback, wake a
+        // stopped player, request audio focus, or dispatch a system media key.
+        val now = SystemClock.uptimeMillis()
+        for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(now, now, action, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)))
+        }
     }
 
     private fun showOverlay() {
@@ -427,6 +481,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             lastForegroundObservedAt, observed.first, observed.second, packageName)
         if (recovered == lastForegroundPackage) return false
         lastForegroundPackage = recovered
+        mediaExit.observe(recovered)
         lastForegroundObservedAt = observed.second
         budgetForegroundPackage = recovered
         currentHost = null; budgetHost = null; lastMeterAt = SystemClock.elapsedRealtime()
@@ -474,7 +529,14 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         if (key == lastRedirect && elapsed - lastRedirectAt < 3000) return
         lastRedirect = key; lastRedirectAt = elapsed
         plans.recordAttempt("web:$host")
-        currentHost = null
+        currentHost = null; budgetHost = null
+        // Only the denied tab can be replaced. A browser-wide pause could
+        // interrupt playback in an unrelated tab. On older Android versions
+        // there is no IME submit action, so cover the browser immediately.
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            openWebsiteBlock(host)
+            return
+        }
         neutralBrowser = BrowserNeutralization(pkg, host, windowId, elapsed)
         advanceNeutralBrowser()
     }
@@ -517,9 +579,10 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         } finally { root.recycle() }
         when (action) {
             BrowserNeutralization.Action.WAIT -> handler.postDelayed(neutralTick, 80)
-            BrowserNeutralization.Action.COMPLETE, BrowserNeutralization.Action.ABORT -> {
-                cancelNeutralBrowser(false); currentHost = null; budgetHost = null
-                openWebsiteBlock(pending.host)
+            BrowserNeutralization.Action.OTHER_SITE -> {
+                cancelNeutralBrowser()
+                handler.removeCallbacks(browserTick)
+                handler.post(browserTick)
             }
             else -> { cancelNeutralBrowser(false); openWebsiteBlock(pending.host) }
         }
@@ -533,6 +596,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun hideOverlay(clearAttempt: Boolean = true) {
+        mediaExit.cancel()
         if (clearAttempt) returnDelay.clear()
         handler.removeCallbacks(remainingTick)
         emergencyArmRunnable?.let(handler::removeCallbacks)
@@ -582,6 +646,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             }
         }
         phoneScreen?.update(phoneStore.status())
+        phoneScreen?.let { backgroundDeniedApp(it, lastForegroundPackage) }
         return phoneScreen != null
     }
 
@@ -593,6 +658,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             runningService?.get()?.let { service ->
                 service.phoneSystemUi = false
                 service.lastForegroundPackage = context.packageName
+                service.mediaExit.observe(context.packageName)
                 service.lastForegroundObservedAt = System.currentTimeMillis()
                 service.budgetForegroundPackage = context.packageName
                 service.budgetHost = null

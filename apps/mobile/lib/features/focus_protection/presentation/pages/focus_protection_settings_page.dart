@@ -597,7 +597,7 @@ class _FocusProtectionSettingsPageState
               title: const Text('Privacy & limits'),
               children: const [
                 Text(
-                  'App protection uses foreground app changes. Optional website protection reads only supported browser address bars after separate consent. No messages or page content are read or uploaded. Settings, calls, alarms and uninstall remain available.',
+                  'MyLifeGraph tries to pause blocked apps and move them to the background. Some audio may continue. Website protection reads only supported address bars with separate consent. No messages or page content are read or uploaded. Settings, calls, alarms and uninstall remain available.',
                 ),
               ],
             ),
@@ -695,7 +695,7 @@ class _FocusProtectionSettingsPageState
       final agreed = await _showDisclosure(
         title: 'Allow app blocking?',
         body:
-            'Android access lets MyLifeGraph recognize selected apps and show a block screen. Website address bars require separate consent. No messages or page contents are read or uploaded.',
+            'MyLifeGraph detects blocked apps, shows a block screen and tries to pause playback by sending them to the background. Website address bars require separate consent. No messages or page contents are read or uploaded.',
         agreeLabel: 'Agree and open settings',
       );
       if (agreed != true || !mounted) return;

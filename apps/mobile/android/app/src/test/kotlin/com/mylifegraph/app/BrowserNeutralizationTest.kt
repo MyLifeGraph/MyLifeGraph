@@ -21,6 +21,16 @@ class BrowserNeutralizationTest {
         assertEquals(BrowserNeutralization.Action.WAIT, next(p, editable=true, focused=true, host=null, blank=true))
         assertEquals(BrowserNeutralization.Action.COMPLETE, next(p, host=null, blank=true))
     }
+    @Test fun switchingTabsInTheSameWindowCancelsTheOldBlockEvenAtTimeout() {
+        val p = BrowserNeutralization("browser", "blocked.test", 1, 100)
+        p.performed(BrowserNeutralization.Action.FOCUS, true)
+        assertEquals(BrowserNeutralization.Action.OTHER_SITE, next(p, host="allowed.test"))
+        assertEquals(BrowserNeutralization.Action.OTHER_SITE, next(p, now=5100, host="allowed.test"))
+        assertEquals(BrowserNeutralization.Action.ABORT, next(p, host="allowed.test", eligible=false))
+        p.performed(BrowserNeutralization.Action.SUBMIT, true)
+        assertEquals(BrowserNeutralization.Action.OTHER_SITE, next(p, host="other.test"))
+    }
+
     @Test fun neverReplacesUserInputOrAnotherTabWindow() {
         val p = BrowserNeutralization("browser", "blocked.test", 1, 100)
         assertEquals(BrowserNeutralization.Action.ABORT, next(p, editable=true, focused=true))
