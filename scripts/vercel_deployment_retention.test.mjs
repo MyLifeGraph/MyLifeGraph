@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {inventory,vpsArgs,verifyOperator} from './vercel_deployment_retention.mjs';
+import {requireLive,inventory,vpsArgs,verifyOperator} from './vercel_deployment_retention.mjs';
 import {finalizePublished} from './finalize_published_release.mjs';
 import {TEAM,PROJECTS,POLICY,EXPECTED_DAYS,makePlan,confirmation,executePlan,assertDeletable,policyMatches,childEnvironment} from './vercel_deployment_retention.mjs';
+const source={githubCommitRepoId:'1257634322',githubCommitOrg:'MyLifeGraph',githubCommitRepo:'MyLifeGraph',githubCommitRef:'main'};
 function fixture() {
   return PROJECTS.map((p,i)=>({project:{...p,accountId:TEAM,targets:{production:{id:`dpl_P${i}0`}},
     deploymentExpiration:{...EXPECTED_DAYS,deploymentsToKeep:10}},deployments:Array.from({length:6},(_,j)=>
       ({uid:`dpl_P${i}${j}`,created:100-j,state:'READY',target:'production',
-        meta:{githubCommitSha:String(j+1).repeat(40),githubCommitRef:'main'}}))}));
+        meta:{...source,githubCommitSha:String(j+1).repeat(40),githubCommitRef:'main'}}))}));
 }
 const planOf=(entries=fixture(),aliases=[],refs=[])=>makePlan(entries,aliases,refs);
 test('all retention requests use the fixed ops SSH target and strict host checks',()=>{
@@ -75,12 +76,12 @@ test('confirmation binds exact ids, protected sources and retention',()=>{
   assert.notEqual(confirmation(p),confirmation(copy));
   copy[0].retention.expirationDays=7;assert.notEqual(confirmation(p),confirmation(copy));
 });
-function detail(p,d){return {id:d.id,projectId:p.id,ownerId:TEAM,readyState:d.state,meta:{githubCommitSha:d.sha},alias:[]};}
+function detail(p,d){return {id:d.id,projectId:p.id,ownerId:TEAM,readyState:d.state,meta:{...source,githubCommitSha:d.sha},alias:[]};}
 test('deletion guards reject protected, foreign, changed state/source and custom aliases',()=>{
   const p=planOf()[0],d=p.remove[0],valid=detail(p,d);assertDeletable(p,d,valid);
   assert.throws(()=>assertDeletable(p,p.kept[0],valid),/Protected/);
   for(const change of [{projectId:'foreign'},{ownerId:'foreign'},{readyState:'BUILDING'},
-    {meta:{githubCommitSha:'f'.repeat(40)}},{alias:['live.example.org']},{alias:undefined}])
+    {meta:{...source,githubCommitSha:'f'.repeat(40)}},{alias:['live.example.org']},{alias:undefined}])
     assert.throws(()=>assertDeletable(p,d,{...valid,...change}));
 });
 test('native policy requires all durations and rollback floor',()=>{
@@ -138,6 +139,12 @@ test('native retention update uses its dedicated endpoint and preserves minimum'
   assert.equal(h.calls.filter(c=>c.method==='PATCH').length,2);
   for(const x of e){assert(policyMatches(x.project));assert.equal(x.project.deploymentExpiration.deploymentsToKeep,10);}
 });
+test('automatic cleanup cannot rewrite a drifted provider policy',async()=>{
+  const e=fixture();e[1].project.deploymentExpiration.expirationDays=30;
+  const h=harness(e);
+  await assert.rejects(executePlan(h.snapshot(),{...h,automatic:true}),/policy drift/);
+  assert.equal(h.calls.length,0);
+});
 test('unconfirmed delete stops without claiming success',async()=>{
   const h=harness(),request=h.request;h.request=(path,method,body)=>method==='DELETE'?{state:'ERROR'}:request(path,method,body);
   await assert.rejects(()=>executePlan(h.snapshot(),h),/not confirmed/);
@@ -171,4 +178,26 @@ test('inventory overlaps only independent reads and requires complete pagination
   h.snapshot=()=>inventory([],path=>path.endsWith('&until=2')?{}:read(path));
   await assert.rejects(executePlan(planOf(),h),/Missing inventory page/);
   assert.equal(h.calls.length,0);
+});
+
+test('legacy versions, unknown repo IDs and foreign sources cannot be deleted',()=>{
+  const e=fixture();
+  const ds=e[0].deployments;
+  ds[3].meta.githubCommitRepoId='another';
+  ds[4].meta.githubCommitRef='archive/legacy';
+  delete e[1].deployments[3].meta.githubCommitRepoId;
+  const [app,site]=planOf(e,[{alias:'legacy.vercel.app',deploymentId:ds[5].uid}]);
+  assert.equal(app.remove.length,0);
+  assert(!site.remove.some(d=>d.id===e[1].deployments[3].uid));
+  const p=planOf()[0],d=p.remove[0],valid=detail(p,d);
+  assert.throws(()=>assertDeletable(p,d,{...valid,alias:['legacy.vercel.app']}));
+  for(const field of Object.keys(source)){
+    assert.throws(()=>assertDeletable(p,d,{...valid,meta:{...valid.meta,[field]:undefined}}));
+  }
+});
+test('post-merge retention requires the exact live app SHA, not a rollback',()=>{
+  const p=planOf();
+  requireLive(p,p[0].kept[0].sha);
+  assert.throws(()=>requireLive(p,p[0].kept[1].sha));
+  assert.throws(()=>requireLive(p,''));
 });

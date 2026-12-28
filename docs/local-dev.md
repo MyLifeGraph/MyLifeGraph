@@ -2138,6 +2138,12 @@ the listed screens. Keep manual testing for flows not listed in
 
 ## Vercel Deployment Retention
 
+Use the [shipping workflow](vps-pilot-release-plan.md#release-identity)
+for automatic local and GitHub branch cleanup. A merge through the GitHub UI
+alone cannot clean a workstation. Run `npm run release:ship -- cleanup PR_NUMBER`
+at the verified merge to complete it. Automatic Vercel cleanup requires the
+current GitHub repository ID and leaves the personal legacy site untouched.
+
 After an authorized push/deployment of the two existing MyLifeGraph projects,
 `npm run vercel:cleanup:auto` previews and applies their bounded cleanup with fresh
 live/rollback/preview/alias checks. Vercel also enforces its verified timed native

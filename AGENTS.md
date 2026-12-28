@@ -307,6 +307,26 @@ Report failed/partial cleanup explicitly; do not claim completion. Publication
 authority includes this bounded local step, not unrelated deletions. A request
 to configure retention alone does not authorize GitHub publication or deployment.
 
+### Standing permission for bounded post-merge cleanup
+
+After an authorized PR merge use `npm run release:ship -- merge no-release PR_NUMBER`
+for a non-release change, `docs` for guides or the approved RC tag for a release.
+The owner permanently authorizes the following bounded cleanup without another
+prompt. This does not authorize merges, hosting, new deployments or releases.
+
+- Remove only that same-repository merged working branch on GitHub, locally
+  and from origin tracking. Require protected Main, the identical merged tree
+  and exact reviewed head. Detach the clean shipping checkout at that merge.
+  Never touch other worktrees, protected branches, open PR branches, new work,
+  tags or release assets. No general pruning or force updates.
+- Run the existing two-project Vercel retention below after verified deployment
+  (at finalization for an RC). Never touch the personal legacy/guest project,
+  its domains or its deployments. Unknown or foreign source IDs stay protected.
+  Never change account or project settings as part of automatic cleanup.
+- Stop and report incomplete steps on drift or missing evidence. For an
+  external merge or retry at the exact Main tip use
+  `npm run release:ship -- cleanup PR_NUMBER`. Never republish to retry cleanup.
+
 ### Mandatory Existing Vercel Deployment Retention
 
 After an authorized push/deployment affecting the existing `my-life-graph` or
