@@ -2,9 +2,9 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {cli as localRetention} from './local_release_retention.mjs';
 
-function cleanupVercel() {
+export function cleanupVercel(main) {
   const script = fileURLToPath(new URL('./vercel_deployment_retention.mjs', import.meta.url));
-  execFileSync(process.execPath, [script, 'auto'], {stdio: 'inherit', windowsHide: true});
+  execFileSync(process.execPath, [script, 'auto', ...(main ? [main] : [])], {stdio: 'inherit', windowsHide: true});
 }
 
 // Publishing workstation only. Other machines still use release:finalize-local.

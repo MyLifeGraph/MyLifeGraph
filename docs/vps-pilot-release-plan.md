@@ -879,11 +879,25 @@ against `guidesOnly`. After required checks and merge, the helper stops before
 Main dispatch, tagging or signing even when passed an RC tag for a guides-only
 diff. Bundled Markdown and contract JSON are outside this shortcut.
 
+For other authorized changes without a release use `no-release` instead of
+`docs`. Required checks still apply. Neither mode creates a tag or APK.
+After the merge the operator command validates the reviewed Main parents and
+tree, detaches the clean shipping checkout and removes only the verified
+work branch and its tracking ref. GitHub deletion leases the exact reviewed
+head. Protected refs, open PRs, changed heads and other worktrees block it.
+No global GitHub branch deletion switch is required. Non-release merges then
+wait for Vercel success and the matching live app SHA before automatic cleanup.
+For a manual merge or incomplete cleanup at the same protected tip run
+`npm run release:ship -- cleanup PR_NUMBER` from that branch or the detached
+merge. It cannot merge, tag or publish. Missing evidence stops cleanup.
+The independent personal legacy site stays outside both allowlisted team IDs.
+
 For an authorized release from a clean HTTPS feature checkout run
 `npm run release:ship -- pr TAG "Title"`, inspect the draft and required checks,
 then `npm run release:ship -- merge TAG PR_NUMBER`. The latter also resumes
 a merged PR at the protected tip, dispatches Main verification with exact
-PR evidence and starts the signed tag build. Keep the feature branch checked out.
+PR evidence and starts the signed tag build. After verifying the annotated tag
+it performs branch cleanup. Keep the resulting detached merge checked out.
 Verify the matching Vercel deployment, run the VPS plan and any required
 migration, preparation, promotion and smoke checks below. Only after acceptance
 run `npm run release:ship -- publish TAG PR_NUMBER PRIVATE_OUTPUT_PARENT`.

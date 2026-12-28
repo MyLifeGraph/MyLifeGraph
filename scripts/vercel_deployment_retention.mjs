@@ -25,6 +25,25 @@ export function policyMatches(p) {
 }
 export function confirmation(plan) {return createHash('sha256').update(JSON.stringify(plan)).digest('hex');}
 
+// The independent guest/legacy site is never a cleanup target. Protect
+// imports, old manual builds and unknown sources even inside the team.
+function currentSource(d, projectId) {
+  const m=d.meta;
+  return m?.githubCommitOrg==='MyLifeGraph' && m.githubCommitRepo==='MyLifeGraph' &&
+    (String(m.githubCommitRepoId)==='1257634322' ||
+      (projectId===PROJECTS[1].id && m.githubCommitRepoId==null)) &&
+    /^[a-f0-9]{40}$/.test(m.githubCommitSha??'') && !!m.githubCommitRef &&
+    !/legacy|archive|guest|classic/i.test(m.githubCommitRef);
+}
+const protectedAlias=a=>typeof a!=='string'||!a.endsWith('.vercel.app')||
+  /legacy|archive|guest|classic/i.test(a);
+
+export function requireLive(plan,sha) {
+  const app=plan.find(p=>p.id===PROJECTS[0].id);
+  if(!/^[a-f0-9]{40}$/.test(sha)||!app?.kept.some(d=>d.id===app.live&&d.sha===sha&&d.reasons.includes('live')))
+    throw Error('Expected Main is not live');
+}
+
 export function makePlan(entries,aliases,activeRefs) {
   if(!Array.isArray(aliases)||!Array.isArray(activeRefs))throw Error('Incomplete alias/PR inventory');
   if(entries.length!==PROJECTS.length||new Set(entries.map(e=>e.project.id)).size!==PROJECTS.length)
@@ -44,7 +63,7 @@ export function makePlan(entries,aliases,activeRefs) {
     const seen=new Set([liveRow.meta?.githubCommitSha]);let rollbacks=0;
     for(const d of all) {
       const sha=d.meta?.githubCommitSha;
-      if(d.target!=='production'||d.state!=='READY'||!/^[a-f0-9]{40}$/.test(sha??'')||seen.has(sha))continue;
+      if(d.target!=='production'||d.state!=='READY'||!currentSource(d,p.id)||seen.has(sha))continue;
       protect(d.uid,'rollback');seen.add(sha);if(++rollbacks===2)break;
     }
     // Too little trustworthy history is not permission to discard any output.
@@ -56,13 +75,13 @@ export function makePlan(entries,aliases,activeRefs) {
     for(const d of all.slice(0,3))protect(d.uid,'recent3');
     for(const d of all) {
       if(!['READY','ERROR','CANCELED'].includes(d.state))protect(d.uid,'nonterminal');
-      if(!/^[a-f0-9]{40}$/.test(d.meta?.githubCommitSha??''))protect(d.uid,'unknown source');
+      if(!currentSource(d,p.id)||String(d.meta.githubCommitRepoId)!=='1257634322')protect(d.uid,'unknown source');
       const ref=d.meta?.githubCommitRef;
       if(activeRefs.includes(ref)&&all.find(x=>x.meta?.githubCommitRef===ref)?.uid===d.uid)protect(d.uid,'open PR');
     }
     for(const a of aliases) {
       const id=a.deploymentId??a.deployment?.id;
-      if(a.alias&&!a.alias.endsWith('.vercel.app')&&all.some(d=>d.uid===id))protect(id,'custom domain');
+      if(protectedAlias(a.alias)&&all.some(d=>d.uid===id))protect(id,'custom domain');
     }
     const compact=d=>({id:d.uid,state:d.state,target:d.target??null,sha:d.meta?.githubCommitSha??null,created:d.created});
     return {id:p.id,name:p.name,live,retention:p.deploymentExpiration,
@@ -74,11 +93,13 @@ export function assertDeletable(plan,candidate,detail) {
   if(plan.kept.some(d=>d.id===candidate.id)||!plan.remove.some(d=>d.id===candidate.id))throw Error('Protected/unknown deployment');
   if(detail.id!==candidate.id||detail.projectId!==plan.id||
       (detail.ownerId!==TEAM&&detail.team?.id!==TEAM)||detail.readyState!==candidate.state||
-      detail.meta?.githubCommitSha!==candidate.sha)throw Error('Deployment drift');
-  if(!Array.isArray(detail.alias)||detail.alias.some(a=>typeof a!=='string'||!a.endsWith('.vercel.app')))
+      !currentSource(detail,plan.id)||String(detail.meta.githubCommitRepoId)!=='1257634322'||detail.meta.githubCommitSha!==candidate.sha)throw Error('Deployment drift');
+  if(!Array.isArray(detail.alias)||detail.alias.some(protectedAlias))
     throw Error('Custom/unknown alias protection');
 }
-export async function executePlan(plan,{snapshot,request,log=()=>{}}) {
+export async function executePlan(plan,{snapshot,request,log=()=>{},automatic=false}) {
+  if(automatic && plan.some(p=>!policyMatches({id:p.id,name:p.name,accountId:TEAM,deploymentExpiration:p.retention})))
+    throw Error('Native policy drift; automatic cleanup cannot change settings');
   if(confirmation(await snapshot())!==confirmation(plan))throw Error('Plan drift; preview again');
   const removed=[];
   for(const p of plan) {
@@ -98,7 +119,10 @@ export async function executePlan(plan,{snapshot,request,log=()=>{}}) {
     if(current.targets?.production?.id!==p.live)throw Error('Live target changed');
     if(!Number.isInteger(current.deploymentExpiration?.deploymentsToKeep)||current.deploymentExpiration.deploymentsToKeep<3)
       throw Error('Rollback retention minimum unavailable');
-    if(!policyMatches(current))request(`/v9/projects/${p.id}/deployment-expiration`,'PATCH',POLICY);
+    if(!policyMatches(current)){
+      if(automatic)throw Error('Native policy drift during cleanup');
+      request(`/v9/projects/${p.id}/deployment-expiration`,'PATCH',POLICY);
+    }
     const after=request(`/v9/projects/${p.id}`);
     if(!policyMatches(after)||after.targets?.production?.id!==p.live||
         after.deploymentExpiration.deploymentsToKeep!==current.deploymentExpiration.deploymentsToKeep)
@@ -175,7 +199,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
     verifyOperator(cliRequest);
     const plan=await snapshot(),hash=confirmation(plan);
     console.log(JSON.stringify({dryRun:true,confirmation:hash,plan},null,2));
+    if(mode==='auto'&&process.argv[3]!==undefined)requireLive(plan,process.argv[3]);
     if(mode==='apply'&&process.argv[3]!==hash)throw Error('Exact preview confirmation required');
-    if(mode!=='dry-run')console.log(JSON.stringify(await executePlan(plan,{snapshot,request:cliRequest,log:r=>console.log(JSON.stringify(r))}),null,2));
+    if(mode!=='dry-run')console.log(JSON.stringify(await executePlan(plan,{automatic:mode==='auto',snapshot,request:cliRequest,log:r=>console.log(JSON.stringify(r))}),null,2));
   }catch(error){console.error(error.message);process.exitCode=1;}
 }

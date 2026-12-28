@@ -32,6 +32,12 @@ Published pilot, Supabase, VPS, Vercel and signed-APK evidence is recorded below
 repository definitions alone do not prove any live state. Every new candidate
 must establish its own checks rather than inherit an earlier release's pass.
 
+Run `node --test scripts/release_ship.test.mjs` for merge identity, exact
+branch deletion, dirty or busy worktrees, open PRs, retries and Vercel status.
+After an authorized operator merge verify the exact PR head is in protected
+Main and its local, tracking and remote work refs are absent. A non-release
+merge must not start signing. Check the resulting live app SHA separately.
+
 For Vercel retention, run `node --test scripts/vercel_deployment_retention.test.mjs`
 and `python3 -IB scripts/test_vercel_retention_vps.py` to exercise local guards
 and the adapter with fake responses. On the authorized workstation run
