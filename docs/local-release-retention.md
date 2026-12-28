@@ -18,6 +18,11 @@ platforms/variants remain untouched until their real publication format has a
 reviewed allowlist and tests. Production web/server deployments, SDK caches,
 automatic Main testing APKs and unregistered legacy outputs are not this format.
 
+Each preview and apply streams fresh proofs for at most three registered
+bundles at a time. The four assets of each bundle can be checked in parallel.
+All started reads finish under the store lock. A failed proof stops the operation
+before deletion. The content-bound plan and per-file final checks still apply.
+
 Within that group, retain the oldest and newest **locally registered, verified
 published** bundle, ordered by GitHub publication time and release id, not by
 filenames or filesystem timestamps. Zero, one or two published bundles remove

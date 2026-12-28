@@ -887,8 +887,12 @@ PR evidence and starts the signed tag build. Keep the feature branch checked out
 Verify the matching Vercel deployment, run the VPS plan and any required
 migration, preparation, promotion and smoke checks below. Only after acceptance
 run `npm run release:ship -- publish TAG PR_NUMBER PRIVATE_OUTPUT_PARENT`.
-This downloads the tagged Actions artifact, validates the four files and
-publishes and finalizes. After a published release retry only unfinished
+This downloads the tagged Actions artifact using Python 3 and GitHub CLI,
+verifies its workflow run, commit and archive SHA-256, validates the four
+files and rechecks Main and the tag before publication. Download and upload
+times are logged separately. Independent Vercel inventory reads can overlap
+after local finalization. Each deletion still requires a fresh snapshot and
+serial target checks. After a published release retry only unfinished
 finalization or retention. Never move a tag or overwrite a published asset.
 
 After successful GitHub Release publication, every publishing/build host with

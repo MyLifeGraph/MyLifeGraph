@@ -1444,6 +1444,13 @@ The retained `staging-debug-apk.yml` workflow prepares signed release-mode
 testing APKs only on manual dispatch on protected `main`, using the same Pilot public
 defines and long-lived signing key. Both manual and tagged workflows use
 the full first-parent commit count for the shared Android update sequence.
+The publishing workstation needs `python3` and authenticated `gh` on PATH.
+The release helper selects that same GitHub CLI for HTTPS Git operations
+on github.com within each command. Global credential settings stay unchanged.
+The publish helper fetches the signed Actions ZIP in four concurrent ranges,
+checks its SHA-256 and extracts only the four agreed files. A transport or
+range-length error allows a whole-archive fetch with the same digest gate.
+The ZIP is held in memory. No extra persistent cache is needed.
 Only verified APK/checksum/public-identity files become manual test artifacts;
 private signing material is removed in an always-run cleanup step.
 
@@ -2037,7 +2044,9 @@ eight independent specs and additionally covers `exam-week-outlook`,
 Detailed HTTP, RLS, replay, and database-constraint invariants remain verified
 by pytest and pgTAP; the two restored journeys keep the narrower contract
 checks required to prove their visible Flutter behavior. Each database has a single Playwright worker. GitHub Actions divides the
-full suite across two runners with fresh independent stacks via `E2E_CI_SHARD`.
+full suite across four runners with fresh independent stacks via `E2E_CI_SHARD`.
+The journey manifest groups files by measured duration. The source gate checks
+the workflow matrix for exact coverage with no missing or duplicate journeys.
 Local, smoke and named runs do not set that variable.
 
 This is the normal non-reset path. It requires repository and local database

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import {
   ALL_JOURNEYS,
+  CI_GROUPS,
+  ciFiles,
   SMOKE_JOURNEYS,
   isKnownJourney,
   journeyTagPattern,
@@ -17,6 +19,23 @@ function writeFixture(root, path, contents = '') {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, contents);
 }
+
+test('browser matrix partitions all journeys exactly once, in CI only', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const matrix = workflow.split('\n  browser:')[1].match(/shard: (\[[^\]]+\])/)[1];
+  const ids = JSON.parse(matrix);
+  assert.deepEqual(ids, CI_GROUPS.map((_, i) => i + 1));
+  const env = id => ({ GITHUB_ACTIONS: 'true', E2E_CI_SHARD: String(id) });
+  const files = ids.flatMap(id => ciFiles(env(id), 'full', ''));
+  assert.deepEqual(files.sort(), ALL_JOURNEYS.map(name => '**/' + name + '.spec.mjs').sort());
+  assert.equal(ciFiles({}, 'full', ''), undefined);
+  for (const invalid of ['0', '01', '', '5', 'all']) {
+    assert.throws(() => ciFiles(env(invalid), 'full', ''), /Invalid/);
+  }
+  assert.throws(() => ciFiles({ E2E_CI_SHARD: '1' }, 'full', ''), /Invalid/);
+  assert.throws(() => ciFiles(env(1), 'smoke', ''), /Invalid/);
+  assert.throws(() => ciFiles(env(1), 'full', 'coach'), /Invalid/);
+});
 
 test('journey manifest keeps exact full, smoke, and named selection', () => {
   assert.equal(new Set(ALL_JOURNEYS).size, 8);

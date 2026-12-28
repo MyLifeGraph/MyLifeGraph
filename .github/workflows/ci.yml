@@ -186,9 +186,6 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install pinned Android SDK components
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -208,7 +205,11 @@ jobs:
 
       - name: Resolve Flutter dependencies
         working-directory: apps/mobile
-        run: flutter pub get --enforce-lockfile
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' &
+          sdk_pid=$!
+          flutter pub get --enforce-lockfile
+          wait "$sdk_pid"
 
       - name: Run Android JVM tests and lint
         working-directory: apps/mobile/android
@@ -333,17 +334,19 @@ jobs:
 
       - name: Fetch pinned PostgreSQL compatibility images
         run: |
-          docker pull public.ecr.aws/supabase/postgres:15.8.1.085 || {
+          (docker pull public.ecr.aws/supabase/postgres:15.8.1.085 || {
             docker pull ghcr.io/supabase/postgres:15.8.1.085 &&
               docker tag ghcr.io/supabase/postgres:15.8.1.085 public.ecr.aws/supabase/postgres:15.8.1.085
-          }
-          docker pull public.ecr.aws/supabase/postgres:17.6.1.113 || {
+          }) &
+          pg15=$!
+          (docker pull public.ecr.aws/supabase/postgres:17.6.1.113 || {
             docker pull ghcr.io/supabase/postgres:17.6.1.113 &&
               docker tag ghcr.io/supabase/postgres:17.6.1.113 public.ecr.aws/supabase/postgres:17.6.1.113
-          }
-
-      - name: Fetch the pinned CLI runtime image through authenticated Docker
-        run: docker pull ghcr.io/supabase/postgres:17.6.1.136
+          }) &
+          pg17=$!
+          docker pull ghcr.io/supabase/postgres:17.6.1.136
+          wait "$pg15"
+          wait "$pg17"
 
       - name: Apply the fresh migration chain and run all pgTAP assertions
         run: npm run verify:db
@@ -353,7 +356,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     permissions:
       contents: read
       packages: read
@@ -416,7 +419,7 @@ jobs:
           wait "$postgres"
           wait "$backend"
 
-      - name: Run one serial half of the full browser suite on a fresh database
+      - name: Run one balanced group of browser journeys on a fresh database
         env:
           AI_SERVICE_PYTHON: python
           E2E_CI_SHARD: ${{ matrix.shard }}

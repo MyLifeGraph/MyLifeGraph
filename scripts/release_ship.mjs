@@ -2,13 +2,17 @@
 import {execFileSync} from 'node:child_process';
 import {mkdtempSync, mkdirSync} from 'node:fs';
 import {resolve, join} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {readBundle, REPOSITORY} from './local_release_retention.mjs';
 import {guidesOnly} from './verify_affected.mjs';
 import {finalizePublished} from './finalize_published_release.mjs';
 
 const run = (bin, ...args) => execFileSync(bin, args, {encoding:'utf8', windowsHide:true}).trim();
-const git = (...args) => run('git', '--no-replace-objects', ...args);
+// Use the same signed-in gh executable as the PR and release API calls.
+// Scope the override to this command and host. Never write credential config.
+const git = (...args) => run('git', '--no-replace-objects',
+  '-c','credential.https://github.com.helper=',
+  '-c','credential.https://github.com.helper=!gh auth git-credential', ...args);
 const gh = (...args) => run('gh', ...args, '--repo', REPOSITORY);
 const api = path => JSON.parse(run('gh','api','repos/' + REPOSITORY + '/' + path));
 const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -106,13 +110,20 @@ export async function ship([phase, tag, ref, arg, ...rest]) {
   mkdirSync(dir, {recursive:true, mode:0o700});
   const source = mkdtempSync(join(dir,tag + '-'));
   console.log('Verified candidate location:', source);
-  gh('run','download',String(apk.id),'--name','MyLifeGraph-' + tag + '-signed','--dir',source);
+  const started = performance.now();
+  const downloader = fileURLToPath(new URL('./release_download.py',import.meta.url));
+  run('python3','-IB',downloader,String(apk.id),tag,main,source);
   const assets = await readBundle(source,tag,main);
+  console.log('Verified download seconds:',Math.round((performance.now()-started)/1000));
   check(tip() === main, 'Main drift before publication');
+  check(remoteTag().split('\n').includes(main + '\trefs/tags/' + tag + '^{}'), 'Tag drift before publication');
+  const upload = performance.now();
   gh('release','create',tag,'--verify-tag','--latest','--generate-notes','--title',
     'MyLifeGraph ' + tag.split('-').at(-1).toUpperCase().replace('.', '') + ' - ' + pr.title,
     ...Object.keys(assets).map(name => join(source,name)));
+  console.log('Published',tag,new Date().toISOString(),'upload seconds:',Math.round((performance.now()-upload)/1000));
   await finalizePublished(['--source',source,'--tag',tag,'--sha',main]);
+  console.log('Finalized',tag,new Date().toISOString());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
