@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {vpsArgs,verifyOperator} from './vercel_deployment_retention.mjs';
+import {inventory,vpsArgs,verifyOperator} from './vercel_deployment_retention.mjs';
 import {finalizePublished} from './finalize_published_release.mjs';
 import {TEAM,PROJECTS,POLICY,EXPECTED_DAYS,makePlan,confirmation,executePlan,assertDeletable,policyMatches,childEnvironment} from './vercel_deployment_retention.mjs';
 function fixture() {
@@ -108,21 +108,21 @@ function harness(e=fixture()) {
   };
   return {snapshot,request,calls,setAliases:a=>aliases=a};
 }
-test('exact plan applies once and repetition is a no-op',()=>{
-  const h=harness();assert.equal(executePlan(h.snapshot(),h).removedCount,6);
-  const n=h.calls.filter(c=>c.method==='DELETE').length;assert.equal(executePlan(h.snapshot(),h).removedCount,0);
+test('exact plan applies once and repetition is a no-op',async()=>{
+  const h=harness();assert.equal((await executePlan(h.snapshot(),h)).removedCount,6);
+  const n=h.calls.filter(c=>c.method==='DELETE').length;assert.equal((await executePlan(h.snapshot(),h)).removedCount,0);
   assert.equal(h.calls.filter(c=>c.method==='DELETE').length,n);
 });
-test('plan drift prevents all writes',()=>{
+test('plan drift prevents all writes',async()=>{
   const h=harness(),p=h.snapshot();h.setAliases([{alias:'new.example.org',deploymentId:p[0].remove[0].id}]);
-  assert.throws(()=>executePlan(p,h),/Plan drift/);assert.equal(h.calls.length,0);
+  await assert.rejects(()=>executePlan(p,h),/Plan drift/);assert.equal(h.calls.length,0);
 });
-test('new protection during apply stops subsequent deletions',()=>{
+test('new protection during apply stops subsequent deletions',async()=>{
   const h=harness(),plan=h.snapshot(),original=h.snapshot;let calls=0;
   h.snapshot=()=>{if(++calls>1)h.setAliases([{alias:'new.example.org',deploymentId:plan[0].remove[0].id}]);return original();};
-  assert.throws(()=>executePlan(plan,h),/Protection changed/);assert(!h.calls.some(c=>c.method==='DELETE'));
+  await assert.rejects(()=>executePlan(plan,h),/Protection changed/);assert(!h.calls.some(c=>c.method==='DELETE'));
 });
-test('promotion after inventory is rechecked immediately before deletion',()=>{
+test('promotion after inventory is rechecked immediately before deletion',async()=>{
   const e=fixture(),h=harness(e),p=h.snapshot(),request=h.request;
   h.request=(path,method,body)=>{
     const value=request(path,method,body);
@@ -130,17 +130,17 @@ test('promotion after inventory is rechecked immediately before deletion',()=>{
       e[0].project.targets.production.id=p[0].remove[0].id;
     return value;
   };
-  assert.throws(()=>executePlan(p,h),/target changed/);assert(!h.calls.some(c=>c.method==='DELETE'));
+  await assert.rejects(()=>executePlan(p,h),/target changed/);assert(!h.calls.some(c=>c.method==='DELETE'));
 });
-test('native retention update uses its dedicated endpoint and preserves minimum',()=>{
+test('native retention update uses its dedicated endpoint and preserves minimum',async()=>{
   const e=fixture();for(const x of e)Object.assign(x.project.deploymentExpiration,{expirationDays:30,expirationDaysProduction:30});
-  const h=harness(e);executePlan(h.snapshot(),h);
+  const h=harness(e);await executePlan(h.snapshot(),h);
   assert.equal(h.calls.filter(c=>c.method==='PATCH').length,2);
   for(const x of e){assert(policyMatches(x.project));assert.equal(x.project.deploymentExpiration.deploymentsToKeep,10);}
 });
-test('unconfirmed delete stops without claiming success',()=>{
+test('unconfirmed delete stops without claiming success',async()=>{
   const h=harness(),request=h.request;h.request=(path,method,body)=>method==='DELETE'?{state:'ERROR'}:request(path,method,body);
-  assert.throws(()=>executePlan(h.snapshot(),h),/not confirmed/);
+  await assert.rejects(()=>executePlan(h.snapshot(),h),/not confirmed/);
 });
 test('source gate and mandatory publication workflow include retention checks',()=>{
   assert.match(readFileSync(new URL('../AGENTS.md',import.meta.url),'utf8'),/vercel:cleanup:auto/);
@@ -149,4 +149,26 @@ test('source gate and mandatory publication workflow include retention checks',(
   assert.equal(pkg.scripts['release:finalize-local'],'node scripts/local_release_retention.mjs finalize');
   assert(pkg.scripts['vercel:cleanup:auto']);assert.match(pkg.scripts['verify:vercel-release'],/vercel_deployment_retention\.test\.mjs/);
   assert.match(readFileSync(new URL('./verify_source.sh',import.meta.url),'utf8'),/node --test scripts\/vercel_deployment_retention\.test\.mjs/);
+});
+
+test('inventory overlaps only independent reads and requires complete pagination',async()=>{
+  const entries=fixture();
+  let active=0, peak=0;
+  async function read(path) {
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    if(path.startsWith('/v4/aliases'))return {aliases:[]};
+    const item=entries.find(x=>path.includes(x.project.id));
+    if(path.startsWith('/v9/projects'))return item.project;
+    if(path.endsWith('&until=2'))return {deployments:item.deployments.slice(2)};
+    return {deployments:item.deployments.slice(0,2),pagination:{next:2}};
+  }
+  assert.deepEqual(await inventory([],read),planOf(entries));
+  assert.equal(peak,3);
+  await assert.rejects(inventory([{}],read),/PR inventory/);
+  const h=harness();
+  h.snapshot=()=>inventory([],path=>path.endsWith('&until=2')?{}:read(path));
+  await assert.rejects(executePlan(planOf(),h),/Missing inventory page/);
+  assert.equal(h.calls.length,0);
 });

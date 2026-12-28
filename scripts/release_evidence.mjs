@@ -1,5 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {CI_GROUPS} from '../e2e/web/journey-manifest.mjs';
 
 const repo = 'MyLifeGraph/MyLifeGraph';
 const git = (...args) => execFileSync('git', args, {encoding:'utf8'}).trim();
@@ -29,7 +30,7 @@ export function evidence({sha, base, head, tree}, api = get, now = Date.now()) {
   const verified = ok('Flutter and Android verification');
   const flutter = verified && [0,1,2,3,'analyze'].every(i => ok(`flutter-tests (${i})`));
   const android = verified && ok('android');
-  const browser = ok('Full browser E2E') && [1,2].every(i => ok(`Browser regression (${i})`));
+  const browser = ok('Full browser E2E') && CI_GROUPS.every((_,i) => ok(`Browser regression (${i + 1})`));
   console.error('Verified PR #' + pr.number + ' run ' + run.id + ' tree ' + tree);
   return {mobile:!flutter, android:!android, reuse_browser:Boolean(browser)};
 }

@@ -1,4 +1,5 @@
-import {execFileSync} from 'node:child_process';
+import {promisify} from 'node:util';
+import {execFile,execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
@@ -77,13 +78,13 @@ export function assertDeletable(plan,candidate,detail) {
   if(!Array.isArray(detail.alias)||detail.alias.some(a=>typeof a!=='string'||!a.endsWith('.vercel.app')))
     throw Error('Custom/unknown alias protection');
 }
-export function executePlan(plan,{snapshot,request,log=()=>{}}) {
-  if(confirmation(snapshot())!==confirmation(plan))throw Error('Plan drift; preview again');
+export async function executePlan(plan,{snapshot,request,log=()=>{}}) {
+  if(confirmation(await snapshot())!==confirmation(plan))throw Error('Plan drift; preview again');
   const removed=[];
   for(const p of plan) {
     for(const d of p.remove) {
       // Recompute all protections, including newly opened PRs/aliases, before each deletion.
-      const fresh=snapshot().find(x=>x.id===p.id);
+      const fresh=(await snapshot()).find(x=>x.id===p.id);
       if(fresh?.live!==p.live||!fresh.remove.some(x=>x.id===d.id&&x.sha===d.sha))throw Error('Protection changed');
       assertDeletable(fresh,d,request(`/v13/deployments/${d.id}`));
       const latest=request(`/v9/projects/${p.id}`);assertProject(latest);
@@ -121,18 +122,24 @@ export function vpsArgs(path,method='GET') {
   return ['-l','ops','mylifegraph','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=20',
     `test "$(id -un)" = ops && test "$(hostname -s)" = openclaw-01 && exec /opt/mylifegraph-vercel-cli/retention ${method} '${path}'`];
 }
+const ssh=process.platform==='win32'?join(process.env.SystemRoot??'C:/Windows','System32','OpenSSH','ssh.exe'):'ssh';
+const execRead=promisify(execFile);
+async function inventoryRead(path) {
+  const {stdout}=await execRead(ssh,vpsArgs(path),{encoding:'utf8',windowsHide:true,timeout:110000,
+    maxBuffer:12000000,env:childEnvironment()});
+  return JSON.parse(stdout);
+}
 function cliRequest(path,method='GET',body) {
-  const ssh=process.platform==='win32'?join(process.env.SystemRoot??'C:/Windows','System32','OpenSSH','ssh.exe'):'ssh';
   return JSON.parse(execFileSync(ssh,vpsArgs(path,method),{encoding:'utf8',windowsHide:true,timeout:110000,
     maxBuffer:12000000,input:body?JSON.stringify(body):undefined,env:childEnvironment()}));
 }
 export function verifyOperator(request) {
   if(request('/v2/user')?.username!=='adminmylifegraph-2867')throw Error('Unexpected VPS Vercel account');
 }
-function paged(path,key) {
+async function paged(path,key,read) {
   const result=[],seen=new Set();let next;
   do {
-    const r=cliRequest(path+(next?`&until=${next}`:''));
+    const r=await read(path+(next?`&until=${next}`:''));
     if(!Array.isArray(r[key]))throw Error('Missing inventory page');result.push(...r[key]);
     next=r.pagination?.next;
     if(next&&(!Number.isSafeInteger(next)||seen.has(next)))throw Error('Invalid pagination');
@@ -143,10 +150,21 @@ function paged(path,key) {
 function snapshot() {
   const refs=JSON.parse(execFileSync(process.env.MLG_GH_CLI??'gh',['pr','list','--repo','MyLifeGraph/MyLifeGraph',
     '--state','open','--limit','100','--json','headRefName'],{encoding:'utf8',windowsHide:true,timeout:30000,env:childEnvironment(process.env,true)}));
-  if(!Array.isArray(refs)||refs.length>=100)throw Error('Incomplete PR inventory');
-  return makePlan(PROJECTS.map(p=>({project:cliRequest(`/v9/projects/${p.id}`),
-    deployments:paged(`/v6/deployments?projectId=${p.id}&limit=100`,'deployments')})),
-    paged('/v4/aliases?limit=100','aliases'),refs.map(x=>x.headRefName));
+  return inventory(refs);
+}
+export async function inventory(refs,read=inventoryRead) {
+  if(!Array.isArray(refs)||refs.length>=100||refs.some(x=>!x?.headRefName))throw Error('Incomplete PR inventory');
+  // Only independent GETs overlap. Preserve project order and serial pagination.
+  const [aliases,...entries]=await Promise.all([
+    paged('/v4/aliases?limit=100','aliases',read),
+    ...PROJECTS.map(async p=>{
+      const project=await read(`/v9/projects/${p.id}`);
+      assertProject(project);
+      const deployments=await paged(`/v6/deployments?projectId=${p.id}&limit=100`,'deployments',read);
+      return {project,deployments};
+    }),
+  ]);
+  return makePlan(entries,aliases,refs.map(x=>x.headRefName));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
@@ -155,9 +173,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
     const mode=process.argv[2]??'dry-run';
     if(!['dry-run','apply','auto'].includes(mode))throw Error('Unknown mode');
     verifyOperator(cliRequest);
-    const plan=snapshot(),hash=confirmation(plan);
+    const plan=await snapshot(),hash=confirmation(plan);
     console.log(JSON.stringify({dryRun:true,confirmation:hash,plan},null,2));
     if(mode==='apply'&&process.argv[3]!==hash)throw Error('Exact preview confirmation required');
-    if(mode!=='dry-run')console.log(JSON.stringify(executePlan(plan,{snapshot,request:cliRequest,log:r=>console.log(JSON.stringify(r))}),null,2));
+    if(mode!=='dry-run')console.log(JSON.stringify(await executePlan(plan,{snapshot,request:cliRequest,log:r=>console.log(JSON.stringify(r))}),null,2));
   }catch(error){console.error(error.message);process.exitCode=1;}
 }

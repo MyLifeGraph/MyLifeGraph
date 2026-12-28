@@ -73,6 +73,7 @@ test('dependency caches exclude build products and secrets; signing stays fresh'
     assert.match(workflow, /pub-cache: false/);
     assert.match(workflow, /CI_NO_CACHE/);
     assert.match(workflow, /pub get --enforce-lockfile/);
+    assert.match(workflow, /sdkmanager .*'ndk;28\.2\.13676358' &\s+sdk_pid=\$!\s+flutter pub get --enforce-lockfile\s+wait "\$sdk_pid"/);
     const gradleKey = workflow.split('\n').find(line => line.includes('key: ') && line.includes('android-v1-'));
     assert.match(gradleKey, /android\/\*\*\/\*\.gradle\*/);
     assert.doesNotMatch(gradleKey, /android\/\*\*'|\.github\/workflows/);

@@ -7522,6 +7522,10 @@ compilations and the longest AOT duration. Those compilations can overlap.
 Use the signed build step and complete workflow timestamps for elapsed time.
 The diagnostic report never substitutes for signature or identity checks.
 Both signed jobs wait for Gradle setup and Flutter checks before loading keys.
+The Android jobs prepare the pinned Flutter NDK, SDK and build tools alongside
+locked Pub resolution and wait for both before starting Gradle.
+The database worker fetches its three pinned images concurrently and checks
+all three results before running the migration and pgTAP suite.
 
 Manual verification/on-demand APK workflows accept `no_cache=true`; repository
 variable `CI_NO_CACHE=true` covers all build workflows, including tag builds.
@@ -7546,7 +7550,7 @@ hosted workflow:
 - Manual Main runs default to full. Opt-in `reuse_pr` accepts a recent (under
   six hours), successful, same-repository merged PR for the exact checked-out
   tree. Reuse Flutter only with all four shards plus analysis and Android only with its own
-  successful worker. Both require the mobile aggregate. Browser requires both
+  successful worker. Both require the mobile aggregate. Browser requires all four
   isolated Playwright shards and its aggregate. Missing or ambiguous evidence runs
   the corresponding suites again. No-cache runs bypass reuse. Source, backend,
   database, web build, signing and deployment checks run independently;

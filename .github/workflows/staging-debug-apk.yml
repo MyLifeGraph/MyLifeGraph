@@ -55,9 +55,6 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install pinned Android SDK components
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: 3.44.0
@@ -78,7 +75,10 @@ jobs:
       - name: Resolve Flutter dependencies
         working-directory: apps/mobile
         run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' &
+          sdk_pid=$!
           flutter pub get --enforce-lockfile
+          wait "$sdk_pid"
           git diff --exit-code -- pubspec.yaml pubspec.lock
 
       - name: Verify release configuration

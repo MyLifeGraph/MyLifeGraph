@@ -124,6 +124,14 @@ export function assetDownloadTimeoutMs(expectedSize) {
     Math.ceil(expectedSize / (256 * 1024)) * 1000 + 30_000));
 }
 
+// Drain all started reads before releasing the store lock, even on failure.
+async function finishChecks(checks) {
+  const results = await Promise.allSettled(checks);
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map(result => result.value);
+}
+
 export class GitHubPublicationProof {
   constructor({ fetchImpl = fetch, token = process.env.GITHUB_TOKEN } = {}) {
     this.fetchImpl = fetchImpl;
@@ -212,10 +220,10 @@ export class GitHubPublicationProof {
   async verify(record) {
     const snapshot = await this.snapshot(record);
     if (!snapshot) return null;
-    for (const asset of snapshot.assets) {
+    await finishChecks(snapshot.assets.map(async asset => {
       const downloaded = await this.downloadIdentity(asset.url, asset.size);
       if (!equal(downloaded, record.files[asset.name])) fail('Downloaded SHA-256/size mismatch: ' + asset.name);
-    }
+    }));
     if (!equal(snapshot, await this.snapshot(record))) fail('Publication changed during verification');
     return snapshot;
   }
@@ -368,6 +376,7 @@ export class LocalReleaseStore {
 
   async plan() {
     const protectedEntries = [], published = [], pruned = [];
+    const candidates = [];
     const group = path.join(this.root, GROUP.platform, GROUP.variant);
     ancestors(group);
     for (const tag of fs.readdirSync(group).sort()) {
@@ -385,9 +394,17 @@ export class LocalReleaseStore {
       if (!present.length) { pruned.push(tag); continue; }
       if (present.length !== names.length) fail('Incomplete registered bundle; no cleanup: ' + tag);
       if (!equal(await readBundle(directory, tag, record.sha), record.files)) fail('Local artifact changed: ' + tag);
-      const proof = await this.proof.verify(record);
-      if (!proof) { protectedEntries.push({ tag, reason: 'unpublished' }); continue; }
-      published.push({ record, proof });
+      candidates.push(record);
+    }
+    // Bound network pressure even for a store with many pinned releases.
+    for (let i = 0; i < candidates.length; i += 3) {
+      const batch = candidates.slice(i, i + 3);
+      const proofs = await finishChecks(batch.map(record => this.proof.verify(record)));
+      for (const [index, record] of batch.entries()) {
+        const proof = proofs[index];
+        if (!proof) protectedEntries.push({ tag: record.tag, reason: 'unpublished' });
+        else published.push({ record, proof });
+      }
     }
     published.sort((a, b) => Date.parse(a.proof.publishedAt) - Date.parse(b.proof.publishedAt) || a.proof.id - b.proof.id);
     const retained = new Set([published[0]?.record.tag, published.at(-1)?.record.tag]);

@@ -364,6 +364,27 @@ test('exclusive store lock refuses concurrent operations and stale locks', async
   assert.equal(fs.readFileSync(path.join(e.store.root, 'operation.lock'), 'utf8'), 'stale lock');
 });
 
+test('bounded checks read fresh bytes in both phases and drain failures under lock', async t => {
+  const e = environment(t);
+  for (let n = 1; n <= 5; n++) await e.stage(n);
+  const verify = e.store.proof.verify.bind(e.store.proof);
+  let active = 0, peak = 0, checks = 0;
+  e.store.proof.verify = async record => {
+    peak = Math.max(peak, ++active);
+    checks++;
+    try { return await verify(record); } finally { active--; }
+  };
+  const plan = await e.store.plan();
+  assert.equal(peak, 3);
+  assert.equal(checks, 5);
+  e.bodies.delete(e.releases.get(tagFor(1)).assets[0].browser_download_url);
+  await assert.rejects(e.store.locked(() => e.store.apply(plan.confirmation)), /404/);
+  assert.equal(active, 0);
+  assert.equal(checks, 8);
+  assert.ok(fs.existsSync(path.join(e.store.directory(tagFor(2)), 'SHA256SUMS')));
+  assert.equal(e.requests.filter(r => r.url.endsWith('.apk')).length, 8);
+});
+
 test('no API credentials are forwarded to streamed asset downloads', async t => {
   const e = environment(t); await e.stage(1); await e.store.plan();
   for (const request of e.requests.filter(x => !x.url.startsWith('https://api.github.com/'))) {

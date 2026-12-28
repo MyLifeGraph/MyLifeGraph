@@ -15,11 +15,12 @@ function fixture() {
     path:'.github/workflows/ci.yml'};
   const jobs = ['Classify changed paths','Docs and visual contracts','Flutter and Android verification',
     'flutter-tests (0)','flutter-tests (1)','android','Full browser E2E',
-    'Browser regression (1)','Browser regression (2)','flutter-tests (2)','flutter-tests (3)','flutter-tests (analyze)']
+    'Browser regression (1)','Browser regression (2)','Browser regression (3)','Browser regression (4)',
+    'flutter-tests (2)','flutter-tests (3)','flutter-tests (analyze)']
     .map(name => ({name,conclusion:'success'}));
   jobs[0].steps = [{name:'Checked tree ' + tree,conclusion:'success'}];
   const api = path => path.startsWith('commits/') ? [pr] : path.includes('/runs?')
-    ? {workflow_runs:[run]} : {jobs,total_count:12};
+    ? {workflow_runs:[run]} : {jobs,total_count:14};
   return {pr,run,jobs,read:() => evidence({sha,head,base,tree},api,now)};
 }
 test('only identical merged and fully verified PR suites are eligible', () => {
@@ -48,7 +49,7 @@ test('skipped or missing workers cannot be reused', () => {
   jobs[5].conclusion='skipped';
   assert.deepEqual(read(),{mobile:false,android:true,reuse_browser:true});
   jobs[5].conclusion='success';
-  for (const index of [6,7,8]) {
+  for (const index of [6,7,8,9,10]) {
     jobs[index].conclusion='skipped';
     assert.deepEqual(read(),{mobile:false,android:false,reuse_browser:false});
     jobs[index].conclusion='success';
