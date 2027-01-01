@@ -15,6 +15,12 @@ a save. If usage access is missing, a retained daily budget can cover the
 original targets or a subset. Remove the budget or restore access to add new
 targets. Corrections stay in the same draft.
 
+In the plan editor and Block now, **Websites → Enable websites** opens the
+website disclosure. **Rules → Allow usage access** opens the budget disclosure
+and, if needed, Android usage settings. **Set up protection** opens Permissions
+& limits. Returning refreshes access on the same tab. Consent applies to the
+device immediately. Only Save writes the plan.
+
 ## No limit Focus
 
 Manual Focus supports `focus-open-end-v1` with a true elapsed stopwatch and manual
@@ -96,8 +102,9 @@ separate. Exam settings separate rhythm, limits and availability. Weekly
 assignments show the first deadline, workload and planning rules across
 three steps. Creating a preview still reserves no time.
 
-Tasks can be saved immediately without scheduling. `Plan time` opens timing
-inputs through Continue. Back keeps the draft. The `Repeat *` selector shows
+Tasks can be reviewed with no deadline, a day or an exact due time. Only
+`Plan for me` opens automatic scheduling. Appointments use start and end
+times. `No fixed time` offers a task instead. The `Repeat *` selector shows
 all three Habit cadences without preselecting one. Descriptions and locations
 open on request unless already populated. Calendar import groups read-only/no-sync status and uses
 event-local date badges, readable dates and explicit exclusive all-day ends.
@@ -269,7 +276,10 @@ The Android-only shared header shield and Settings entry open App blocking:
 Plans / Strict / Insights / Customize. The dedicated route owns its navigation;
 the main shell bar is hidden there. Flutter reuses the existing four themes and
 tokens. Named plans combine Focus, weekly windows, timers, Always and daily
-budgets. Targets can be apps or explicitly consented website domains. Native
+budgets. Targets can be apps or explicitly consented website domains and
+visible path prefixes. Customize > Delay also configures a separate Emergency
+release method. An in-place APK update reschedules saved protection and checks
+system grants on return. Native
 Strict guards, local usage charts and block-screen customization remain entirely
 on-device. Permissions retains the existing master and independent Focus DND
 controls; named plans own app/domain selections after migration.
@@ -456,7 +466,8 @@ Back or Escape to dismiss. Long explanations scroll; there is no reading timer.
 Today puts the progress count, streak in days and available check-in values
 above the day plan. A previous check-in carries an explicit date. For today's
 values the date is available via tap, tooltip and accessibility label.
-Today Task/Habit outcomes respond immediately with a small Saving indicator;
+Today supports confirmed deletion of ordinary tasks via long press or details.
+Task/Habit outcomes and the progress count respond immediately,
 unconfirmed failure restores the prior display, but a saved write survives a
 failed reload. Conflicting actions remain locked until reconciliation finishes.
 Light, Dark, Space, Liquid Glass and Liquid Glass Legacy use the same structure.
@@ -1132,8 +1143,15 @@ again. No saved profile alone grants access.
 
 Today and Planner still load on tab entry. While waiting, the tab pager can
 show a read-only snapshot from this session and profile day if it was captured
-less than 45 seconds ago. The snapshot is memory-only. Initial progress bars
-for restoration, Today, Planner and Insights wait 260 ms before appearing.
+less than 45 seconds ago. The snapshot is memory-only and invalidated by
+related writes. Begin the selected tab's own reads in the routing frame.
+Short loads avoid flashing spinners, including Coach. Slow supplementary
+Insights reads need not delay the overview.
+
+The Windows x64 preview uses this Flutter UI in a local WebView2 host.
+It is a separate guest profile with local app and visible website blocking
+while open. Pick Always, Timer or a weekly window. It does not expose Android
+permissions, budgets, Phone lock or Discipline. See [local setup](../../docs/local-dev.md).
 
 The saved theme loads alongside SDK initialization. A completed preference
 read supplies the first frame directly. If it is still pending, startup

@@ -72,6 +72,13 @@ class _UpdatesSettingsDialogState
                 UpdateCheck.available => 'Available: ${state.update!.name}',
                 _ => 'Could not check. Try again.',
               }),
+            if (state.update != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                appUpdateInstallHint,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (_downloadFailed)
               const Text('Could not open download. Try again.'),
           ],

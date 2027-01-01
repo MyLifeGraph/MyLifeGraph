@@ -104,98 +104,145 @@ class _ObservedApp extends MapView<dynamic, dynamic> {
 }
 
 void main() {
-  testWidgets('catalog presets are indexed once and use the first package row', (
+  testWidgets(
+    'catalog presets are indexed once and use the first package row',
+    (tester) async {
+      final catalog = [
+        for (final app in _catalog) _ObservedApp(app),
+        _ObservedApp({
+          'packageName': 'com.instagram.android',
+          'label': 'Duplicate',
+          'category': 'Games',
+        }),
+      ];
+      int reads() => catalog.fold(0, (sum, app) => sum + app.categoryReads);
+      await _pumpEditor(tester, loadCatalog: () async => catalog);
+      await tester.tap(_toggle);
+      await tester.pumpAndSettle();
+      final initial = reads();
+      final games = find.widgetWithText(FilterChip, 'Games');
+      await tester.ensureVisible(games);
+      await tester.tap(games);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(games).selected, isTrue);
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'Instagram'),
+            )
+            .value,
+        isFalse,
+      );
+      expect(find.text('Duplicate'), findsNothing);
+      final game = find.widgetWithText(CheckboxListTile, 'Example game');
+      await tester.tap(game);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(games).selected, isFalse);
+      expect(
+        reads(),
+        initial,
+        reason: 'Selection must reuse the catalog index',
+      );
+      expect(initial, _catalog.length);
+    },
+  );
+
+  testWidgets('a new downward pull at the top dismisses without saving', (
     tester,
   ) async {
-    final catalog = [
-      for (final app in _catalog) _ObservedApp(app),
-      _ObservedApp({
-        'packageName': 'com.instagram.android',
-        'label': 'Duplicate',
-        'category': 'Games',
-      }),
-    ];
-    int reads() => catalog.fold(0, (sum, app) => sum + app.categoryReads);
-    await _pumpEditor(tester, loadCatalog: () async => catalog);
-    await tester.tap(_toggle);
-    await tester.pumpAndSettle();
-    final initial = reads();
-    final games = find.widgetWithText(FilterChip, 'Games');
-    await tester.ensureVisible(games);
-    await tester.tap(games);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(games).selected, isTrue);
-    expect(
-      tester.widget<CheckboxListTile>(
-        find.widgetWithText(CheckboxListTile, 'Instagram'),
-      ).value,
-      isFalse,
-    );
-    expect(find.text('Duplicate'), findsNothing);
-    final game = find.widgetWithText(CheckboxListTile, 'Example game');
-    await tester.tap(game);
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(games).selected, isFalse);
-    expect(reads(), initial, reason: 'Selection must reuse the catalog index');
-    expect(initial, _catalog.length);
-  });
-
-  testWidgets('a new downward pull at the top dismisses without saving', (tester) async {
     var saves = 0;
     await _pumpEditor(tester, modal: true, save: (_) async => saves++);
-    await tester.drag(find.byKey(const ValueKey('blocking-editor-scroll')), const Offset(0, 220));
+    await tester.drag(
+      find.byKey(const ValueKey('blocking-editor-scroll')),
+      const Offset(0, 220),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(BlockingPlanEditor), findsNothing);
     expect(saves, 0);
   });
-  testWidgets('catalog failure can retry without losing current selections or draft', (tester) async {
-    var reads = 0;
-    await _pumpEditor(tester, loadCatalog: () async {
-      if (++reads == 1) throw StateError('Unavailable');
-      return _catalog;
-    });
-    await tester.enterText(find.widgetWithText(TextField, 'Study'), 'Kept');
-    await tester.tap(find.byKey(const ValueKey('blocking-editor-tab-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Could not load apps. Try again.'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
-    expect(find.text('Could not load apps. Try again.'), findsNothing);
-    expect(find.widgetWithText(TextField, 'Kept'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('blocking-app-example.app99'))).value, isTrue);
-  });
-  testWidgets('scrolled app list blocks dismissal until a fresh pull from its top', (tester) async {
-    await _pumpEditor(tester, modal: true);
-    await tester.tap(find.byKey(const ValueKey('blocking-editor-tab-1')));
-    await tester.pumpAndSettle();
-    final apps = find.byKey(const ValueKey('blocking-app-list'));
-    final position = tester.state<ScrollableState>(find.descendant(of: apps, matching: find.byType(Scrollable)).first).position;
-    position.jumpTo(120);
-    await tester.pumpAndSettle();
-    await tester.drag(find.byKey(const ValueKey('blocking-editor-scroll')), const Offset(0, 250));
-    await tester.pumpAndSettle();
-    expect(find.byType(BlockingPlanEditor), findsOneWidget);
-    position.jumpTo(120);
-    await tester.pumpAndSettle();
-    await tester.drag(apps, const Offset(0, 800));
-    await tester.pumpAndSettle();
-    expect(find.byType(BlockingPlanEditor), findsOneWidget);
-    expect(position.pixels, closeTo(position.minScrollExtent, 1));
-    await tester.drag(apps, const Offset(0, 220));
-    await tester.pumpAndSettle();
-    expect(find.byType(BlockingPlanEditor), findsNothing);
-  });
-  testWidgets('returning from a scrolled section cannot dismiss the editor', (tester) async {
+  testWidgets(
+    'catalog failure can retry without losing current selections or draft',
+    (tester) async {
+      var reads = 0;
+      await _pumpEditor(
+        tester,
+        loadCatalog: () async {
+          if (++reads == 1) throw StateError('Unavailable');
+          return _catalog;
+        },
+      );
+      await tester.enterText(find.widgetWithText(TextField, 'Study'), 'Kept');
+      await tester.tap(find.byKey(const ValueKey('blocking-editor-tab-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not load apps. Try again.'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not load apps. Try again.'), findsNothing);
+      expect(find.widgetWithText(TextField, 'Kept'), findsOneWidget);
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('blocking-app-example.app99')),
+            )
+            .value,
+        isTrue,
+      );
+    },
+  );
+  testWidgets(
+    'scrolled app list blocks dismissal until a fresh pull from its top',
+    (tester) async {
+      await _pumpEditor(tester, modal: true);
+      await tester.tap(find.byKey(const ValueKey('blocking-editor-tab-1')));
+      await tester.pumpAndSettle();
+      final apps = find.byKey(const ValueKey('blocking-app-list'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: apps, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+      position.jumpTo(120);
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const ValueKey('blocking-editor-scroll')),
+        const Offset(0, 250),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BlockingPlanEditor), findsOneWidget);
+      position.jumpTo(120);
+      await tester.pumpAndSettle();
+      await tester.drag(apps, const Offset(0, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(BlockingPlanEditor), findsOneWidget);
+      expect(position.pixels, closeTo(position.minScrollExtent, 1));
+      await tester.drag(apps, const Offset(0, 220));
+      await tester.pumpAndSettle();
+      expect(find.byType(BlockingPlanEditor), findsNothing);
+    },
+  );
+  testWidgets('returning from a scrolled section cannot dismiss the editor', (
+    tester,
+  ) async {
     await _pumpEditor(tester, width: 320, scale: 2, modal: true);
     final position = tester.state<ScrollableState>(_outer).position;
     expect(position.maxScrollExtent, greaterThan(0));
     position.jumpTo(position.maxScrollExtent.clamp(0, 120));
     await tester.pumpAndSettle();
-    final height = tester.getSize(find.byKey(const ValueKey('blocking-editor-scroll'))).height;
-    await tester.drag(find.byKey(const ValueKey('blocking-editor-scroll')), const Offset(0, 1000));
+    final height = tester
+        .getSize(find.byKey(const ValueKey('blocking-editor-scroll')))
+        .height;
+    await tester.drag(
+      find.byKey(const ValueKey('blocking-editor-scroll')),
+      const Offset(0, 1000),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(BlockingPlanEditor), findsOneWidget);
-    expect(tester.getSize(find.byKey(const ValueKey('blocking-editor-scroll'))).height, closeTo(height, 1));
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('blocking-editor-scroll')))
+          .height,
+      closeTo(height, 1),
+    );
     expect(_save.hitTestable(), findsOneWidget);
   });
   for (final setting in [
@@ -327,7 +374,7 @@ void main() {
       await tester.tap(_save);
       await tester.pumpAndSettle();
       expect(find.text('Try again'), findsOneWidget);
-      expect(find.text('1 apps · 1 sites'), findsOneWidget);
+      expect(find.text('1 app · 1 site'), findsOneWidget);
       await tester.tap(_save);
       await tester.pump();
       expect(

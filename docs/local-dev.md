@@ -1,5 +1,17 @@
 # Local Development
 
+## Windows preview
+
+On Windows x64, resolve Flutter packages in `apps/mobile` first. From the
+project root run `powershell.exe -NoProfile -File apps/windows/build.ps1`.
+Use the installed x64 .NET Framework compiler and Evergreen WebView2 runtime.
+The build checks a pinned WebView2 SDK package and Microsoft signatures, builds
+the Flutter guest bundle without a CDN, then runs the native rule tests.
+Keep `MyLifeGraph.exe`, the three DLLs, `LICENSE.txt` and `ui` together in
+`apps/mobile/build/windows-local`. Run the EXE from that folder. Its own profile
+lives under `%LOCALAPPDATA%\MyLifeGraph\Windows`. Do not distribute profiles,
+test results or screenshots. Use `-SkipFlutter` only for local host iteration.
+
 ## Coach Sol profile
 
 On Linux, use the reviewed manifest version and a checksum-verified CLI.

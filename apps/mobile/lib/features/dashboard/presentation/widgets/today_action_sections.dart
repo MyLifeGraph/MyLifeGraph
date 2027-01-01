@@ -28,6 +28,7 @@ class TodayTaskActions {
     required this.onOpenPlanner,
     required this.onComplete,
     required this.onRestore,
+    this.onDelete,
     required this.onStartFocus,
     required this.onToggleAll,
     required this.onToggleCompleted,
@@ -37,6 +38,7 @@ class TodayTaskActions {
   final VoidCallback onOpenPlanner;
   final ValueChanged<PlanItem> onComplete;
   final ValueChanged<PlanItem> onRestore;
+  final ValueChanged<PlanItem>? onDelete;
   final ValueChanged<PlanItem> onStartFocus;
   final VoidCallback onToggleAll;
   final VoidCallback onToggleCompleted;
@@ -90,7 +92,11 @@ class _TodayTaskSectionsState extends State<TodayTaskSections> {
         ? _TaskGroups(snapshot.allTasks, commands)
         : null;
     final selectedTasks = snapshot.isTodayOverview
-        ? snapshot.todayTasks
+        ? commands.removedTaskId == null
+              ? snapshot.todayTasks
+              : snapshot.todayTasks
+                    .where((t) => t.id != commands.removedTaskId)
+                    .toList()
         : history!.active;
 
     final emptyDay = _bothListsEmpty(snapshot);
@@ -247,6 +253,7 @@ bool _cancelled(PlanItem task, TodayCommandState commands) =>
 class _TaskGroups {
   _TaskGroups(List<PlanItem> tasks, TodayCommandState commands) {
     for (final item in tasks) {
+      if (item.id == commands.removedTaskId) continue;
       final done = _completed(item, commands);
       final cancelledNow = _cancelled(item, commands);
       if (!done && !cancelledNow) active.add(item);
@@ -400,6 +407,9 @@ class _TaskRow extends StatelessWidget {
     final available = isUpdating ? null : actions;
     return _ActivityRow(
       title: task.title,
+      onDelete: managed || available?.onDelete == null
+          ? null
+          : () => available!.onDelete!(task),
       status: isCancelled
           ? _Status.cancelled
           : isCompleted
@@ -540,6 +550,7 @@ class _ActivityRow extends StatelessWidget {
     required this.toggle,
     required this.links,
     this.managed = false,
+    this.onDelete,
     this.overdue = false,
   });
 
@@ -552,6 +563,7 @@ class _ActivityRow extends StatelessWidget {
   final _Action? toggle;
   final List<_Action> links;
   final bool managed;
+  final VoidCallback? onDelete;
   final bool overdue;
 
   @override
@@ -574,6 +586,7 @@ class _ActivityRow extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.sm),
                 onTap: updating ? null : () => _showDetails(context),
+                onLongPress: onDelete,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -667,12 +680,12 @@ class _ActivityRow extends StatelessWidget {
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: updating
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    semanticsLabel: 'Saving',
-                  ),
+              ? Semantics(
+                  key: ValueKey('pending-$title'),
+                  liveRegion: true,
+                  label: '${status.label} · Saving',
+                  excludeSemantics: true,
+                  child: icon,
                 )
               : icon,
         ),
@@ -736,13 +749,24 @@ class _ActivityRow extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 Text(description!),
               ],
-              if (primary != null || links.isNotEmpty) ...[
+              if (primary != null || links.isNotEmpty || onDelete != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   alignment: WrapAlignment.end,
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
+                    if (onDelete != null)
+                      TextButton(
+                        onPressed: () => Navigator.pop(
+                          modal,
+                          _Action('Delete', 'Delete task', onDelete!),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: context.visualTokens.danger,
+                        ),
+                        child: const Text('Delete'),
+                      ),
                     for (final action in links)
                       if (action.label != primary?.label)
                         TextButton(

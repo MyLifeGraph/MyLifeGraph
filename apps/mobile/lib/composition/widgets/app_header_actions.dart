@@ -13,6 +13,7 @@ import '../../features/coach/application/coach_turn_notice.dart';
 import '../../features/coach/presentation/providers/coach_providers.dart';
 import '../../core/capabilities/app_surface_capabilities.dart';
 import '../../features/focus_protection/application/focus_protection_gateway.dart';
+import '../../features/focus_protection/application/windows_blocking.dart';
 
 class AppHeaderActions extends ConsumerStatefulWidget {
   const AppHeaderActions({
@@ -76,10 +77,11 @@ class _AppHeaderActionsState extends ConsumerState<AppHeaderActions> {
             constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             icon: const Icon(AppIcons.inboxOutlined),
           ),
-          if (ref.watch(focusProtectionPlatformSupportedProvider) &&
-              ref
-                  .watch(appSurfaceCapabilitiesProvider)
-                  .canUseDeviceFocusProtection)
+          if (windowsBlockingAvailable ||
+              ref.watch(focusProtectionPlatformSupportedProvider) &&
+                  ref
+                      .watch(appSurfaceCapabilitiesProvider)
+                      .canUseDeviceFocusProtection)
             IconButton(
               key: const ValueKey('global-header-blocking'),
               tooltip: 'App blocking',

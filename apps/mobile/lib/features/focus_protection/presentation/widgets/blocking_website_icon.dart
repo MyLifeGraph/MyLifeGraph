@@ -5,7 +5,7 @@ import 'blocking_website_marks.dart';
 
 /// Bundled brand paths only; no user's domain is sent to an icon service.
 Widget blockingWebsiteIcon(String domain) {
-  final host = domain.toLowerCase();
+  final host = domain.split('/').first.toLowerCase();
   String? mark;
   for (final entry in blockingWebsiteMarks.entries) {
     if (host == entry.key || host.endsWith('.${entry.key}')) {

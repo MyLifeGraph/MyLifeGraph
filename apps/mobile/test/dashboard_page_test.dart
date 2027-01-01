@@ -991,6 +991,55 @@ void main() {
     },
   );
 
+  testWidgets(
+    'delayed completion shows the check and progress immediately, failure restores both',
+    (tester) async {
+      final commands = _RecordingTaskCommands()..gate = Completer<void>();
+      await _pumpDashboard(tester, taskCommands: commands);
+      await tester.tap(find.byTooltip('Complete task Due task'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('pending-Due task')), findsOneWidget);
+      expect(find.text('5/7 completed'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is CircularProgressIndicator && w.value == null,
+        ),
+        findsNothing,
+      );
+      expect(find.byTooltip('Restore task Due task'), findsNothing);
+      commands.gate!.completeError(const TaskCommandException('Not saved'));
+      await tester.pumpAndSettle();
+      expect(find.text('4/7 completed'), findsOneWidget);
+      expect(find.byTooltip('Complete task Due task'), findsOneWidget);
+      expect(find.text('Not saved'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'long press deletes only after confirmation and preserves the deletion on failed reload',
+    (tester) async {
+      final commands = _RecordingTaskCommands();
+      await _pumpDashboard(
+        tester,
+        taskCommands: commands,
+        dashboardRepository: _FailOnceDashboardRepository(_todaySnapshot()),
+      );
+      await tester.longPress(find.text('Due task'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete task?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(commands.removed, isEmpty);
+      await tester.longPress(find.text('Due task'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(commands.removed, [_todaySnapshot().todayTasks.first.id]);
+      expect(find.text('Due task'), findsNothing);
+      expect(find.text('Reload Today'), findsOneWidget);
+    },
+  );
+
   testWidgets('dashboard load error never substitutes example content', (
     tester,
   ) async {
@@ -1333,11 +1382,20 @@ TodaySourceStates _sourceStates({
 
 class _RecordingTaskCommands implements TodayTaskCommandPort {
   final completedTaskIds = <String>[];
+  final removed = <String>[];
+  Completer<void>? gate;
+
+  @override
+  Future<void> deleteTask(PlanItem task) async {
+    removed.add(task.id);
+  }
+
   int get completeCalls => completedTaskIds.length;
 
   @override
   Future<TaskUndoToken> completeTask(String taskId) async {
     completedTaskIds.add(taskId);
+    await gate?.future;
     return TaskUndoToken(
       taskId: taskId,
       status: ExecutableTaskStatus.todo,

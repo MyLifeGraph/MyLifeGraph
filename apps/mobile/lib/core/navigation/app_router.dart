@@ -11,24 +11,25 @@ import '../../features/auth/presentation/pages/password_recovery_page.dart';
 import '../../features/auth/presentation/pages/pilot_participation_page.dart';
 import '../../features/auth/presentation/pages/pilot_privacy_notice_page.dart';
 import 'package:my_life_graph/composition/auth_providers.dart';
-import '../../composition/profile_local_date_providers.dart';
+import '../../composition/projection_refresh_providers.dart';
+import '../../composition/root_tab_reads.dart';
 import '../../features/calendar_integration/presentation/pages/calendar_integration_page.dart';
 import '../../features/coach/presentation/pages/coach_page.dart';
 import '../../features/deadline_plans/domain/deadline_plan.dart';
 import '../../features/deadline_plans/presentation/pages/deadline_plans_page.dart';
-import '../../features/dashboard/domain/entities/dashboard_snapshot.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/focus/domain/focus_session.dart';
 import '../../features/focus/presentation/pages/focus_session_page.dart';
 import '../../features/focus_protection/application/focus_protection_gateway.dart';
 import '../../features/focus_protection/presentation/pages/blocking_page.dart';
+import '../../features/focus_protection/application/windows_blocking.dart';
+import '../../features/focus_protection/presentation/pages/windows_blocking_page.dart';
 import '../../features/focus_protection/presentation/pages/phone_lock_page.dart';
 import '../../features/focus_protection/domain/phone_lock.dart';
 import '../../features/insights/presentation/pages/insights_page.dart';
 import '../../features/learning/presentation/pages/personal_learning_page.dart';
 import '../../features/notifications/presentation/pages/notifications_page.dart';
 import '../../features/notifications/presentation/pages/notification_settings_page.dart';
-import '../../features/planner/domain/planner.dart';
 import '../../features/planner/presentation/pages/planner_page.dart';
 import '../../features/quick_action/presentation/pages/habit_completion_page.dart';
 import '../../features/quick_action/presentation/pages/habit_management_page.dart';
@@ -43,7 +44,6 @@ import '../../features/shell/presentation/main_shell.dart';
 import '../../features/weekly_review/presentation/pages/weekly_review_page.dart';
 import 'app_routes.dart';
 import 'root_tab_pager.dart';
-import 'tab_preview.dart';
 
 const _postAuthContinuationParameter = 'continue';
 const _postAuthContinuationPaths = <String>{
@@ -217,12 +217,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const UltraQuickCheckInPage(),
       ),
       ShellRoute(
-        builder: (context, state, child) =>
-            MainShell(
-              currentPath: state.uri.path,
-              usesRootPager: true,
-              child: child,
-            ),
+        builder: (context, state, child) => MainShell(
+          currentPath: state.uri.path,
+          usesRootPager: true,
+          child: child,
+        ),
         routes: [
           GoRoute(
             path: AppRoutes.dashboard,
@@ -251,13 +250,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.focusProtection,
             redirect: (context, state) {
+              if (windowsBlockingAvailable) return null;
               final capabilities = ref.read(appSurfaceCapabilitiesProvider);
               return capabilities.canUseDeviceFocusProtection &&
                       ref.read(focusProtectionPlatformSupportedProvider)
                   ? null
                   : AppRoutes.settings;
             },
-            builder: (context, state) => const BlockingPage(),
+            builder: (context, state) => windowsBlockingAvailable
+                ? const WindowsBlockingPage()
+                : const BlockingPage(),
           ),
           GoRoute(
             path: AppRoutes.phoneLock,
@@ -416,7 +418,9 @@ Page<void> _rootTabPage(BuildContext context, Ref ref, GoRouterState state) {
   Widget pageFor(String path) => switch (path) {
     AppRoutes.dashboard => const DashboardPage(),
     AppRoutes.insights => const InsightsPage(),
-    AppRoutes.planner => PlannerPage(openCommitment: state.extra == AppRoutes.addPlannerCommitment),
+    AppRoutes.planner => PlannerPage(
+      openCommitment: state.extra == AppRoutes.addPlannerCommitment,
+    ),
     _ => const CoachPage(),
   };
   // GoRouter gives imperative pushes a distinct page identity. Preserve those
@@ -436,21 +440,24 @@ Page<void> _rootTabPage(BuildContext context, Ref ref, GoRouterState state) {
   ];
   return MaterialPage<void>(
     key: const ValueKey('root-tabs'),
-    child: Consumer(builder: (context, ref, _) {
-      final tabs = ref.watch(_rootTabs);
-      if (tabs == null) return const SizedBox.shrink();
-      return RootTabPager(
-        key: ValueKey(tabs.owner),
-        index: paths.indexOf(state.uri.path),
-        count: paths.length,
-        onSettled: (index) => context.go(paths[index]),
-        pageBuilder: (context, index) => switch (paths[index]) {
-          AppRoutes.dashboard => tabs.today,
-          AppRoutes.planner => tabs.planner,
-          final path => pageFor(path),
-        },
-      );
-    }),
+    child: Consumer(
+      builder: (context, ref, _) {
+        final tabs = ref.watch(_rootTabs);
+        if (tabs == null) return const SizedBox.shrink();
+        watchRootTabReads(ref, state.uri.path);
+        return RootTabPager(
+          key: ValueKey(tabs.owner),
+          index: paths.indexOf(state.uri.path),
+          count: paths.length,
+          onSettled: (index) => context.go(paths[index]),
+          pageBuilder: (context, index) => switch (paths[index]) {
+            AppRoutes.dashboard => tabs.today,
+            AppRoutes.planner => tabs.planner,
+            final path => pageFor(path),
+          },
+        );
+      },
+    ),
   );
 }
 
@@ -460,14 +467,15 @@ final _rootTabs = Provider.autoDispose((ref) {
   // the configurations and both read-only previews.
   final auth = ref.watch(authControllerProvider);
   final session = auth.asData?.value;
-  if (session == null || session.isDeletionRecovery || session.requiresOnboarding) {
+  if (session == null ||
+      session.isDeletionRecovery ||
+      session.requiresOnboarding) {
     return null;
   }
-  final dates = ref.watch(profileLocalDateSourceProvider);
   return (
     owner: (session.profile.id, session.isGuestSession),
-    today: DashboardPage(preview: TabPreview<DashboardSnapshot>(dates.today)),
-    planner: PlannerPage(preview: TabPreview<PlannerOverview>(dates.today)),
+    today: DashboardPage(preview: ref.watch(todayTabPreviewProvider)),
+    planner: PlannerPage(preview: ref.watch(plannerTabPreviewProvider)),
   );
 });
 

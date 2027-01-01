@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../composition/planner_view_preferences.dart';
 import '../../../../core/constants/app_radii.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/time/profile_timezone.dart';
 import '../../../../core/theme/app_category_visuals.dart';
@@ -399,10 +400,7 @@ class PlannerExamWeekOutlookSection extends StatelessWidget {
       key: ValueKey('planner-exam-week-outlook-loading'),
       child: Row(
         children: [
-          SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
+          TabProgress.circular(dimension: 20),
           SizedBox(width: AppSpacing.md),
           Expanded(child: Text('Checking the next exam window…')),
         ],
@@ -868,10 +866,7 @@ class PlannerNeedsAttentionSection extends StatelessWidget {
           if (healthLoading)
             const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              leading: TabProgress.circular(dimension: 20),
               title: Text('Checking Exam capacity…'),
             )
           else if (healthError)
@@ -998,6 +993,8 @@ class PlannerSevenDaySection extends ConsumerStatefulWidget {
     required this.days,
     required this.timezone,
     required this.onItemTap,
+    this.dueTasks = const [],
+    this.onDue,
     this.onImportCalendar,
     this.onAdd,
     this.showAddButton = false,
@@ -1007,6 +1004,8 @@ class PlannerSevenDaySection extends ConsumerStatefulWidget {
   final List<PlannerDay> days;
   final String timezone;
   final ValueChanged<PlannerDayItem> onItemTap;
+  final List<PlannerUnscheduledTask> dueTasks;
+  final ValueChanged<PlannerUnscheduledTask>? onDue;
   final VoidCallback? onImportCalendar;
   final VoidCallback? onAdd;
   final bool showAddButton;
@@ -1033,11 +1032,16 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
   void initState() {
     super.initState();
     _page = _initialPage(widget.days);
+    _indexDeadlines();
   }
 
   @override
   void didUpdateWidget(PlannerSevenDaySection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.dueTasks != oldWidget.dueTasks ||
+        widget.timezone != oldWidget.timezone) {
+      _indexDeadlines();
+    }
     if (oldWidget.days.length != widget.days.length ||
         (widget.days.isNotEmpty &&
             oldWidget.days.first.localDate != widget.days.first.localDate)) {
@@ -1213,23 +1217,84 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
     );
   }
 
-  Widget _dayCard(PlannerDay day, {required bool showDate}) =>
-      AppScheduleDayCard(
-        timelineStyle: true,
-        localDate: day.localDate,
-        showDate: showDate,
-        items: day.items
-            .map(
-              (item) => _plannerDayItemView(
-                item,
-                enabled: widget.enabled,
-                timezone: widget.timezone,
-              ),
-            )
-            .toList(growable: false),
-        emptyLabel: 'No planned or fixed items.',
-        onItemTap: (view) => widget.onItemTap(view.payload! as PlannerDayItem),
+  // A deadline is a point in the agenda. Never invent a reserved interval.
+  Map<String, List<(DateTime, PlannerUnscheduledTask)>> _deadlines = {};
+  void _indexDeadlines() {
+    _deadlines = {};
+    for (final task in widget.dueTasks) {
+      if (task.deadlineAt == null) continue;
+      final local = profileDateTimeAt(
+        instant: task.deadlineAt!,
+        timezoneName: widget.timezone,
       );
+      (_deadlines[_dateKey(local)] ??= []).add((local, task));
+    }
+  }
+
+  String _dateKey(DateTime day) => '${day.year}-${day.month}-${day.day}';
+
+  Widget _dayCard(PlannerDay day, {required bool showDate}) {
+    final deadlines = _deadlines[_dateKey(day.localDate)];
+    final entries = [
+      for (final item in day.items)
+        _plannerDayItemView(
+          item,
+          enabled: widget.enabled,
+          timezone: widget.timezone,
+        ),
+    ];
+    if (deadlines != null) {
+      for (final (date, task) in deadlines) {
+        final due = date.hour == 23 && date.minute == 59
+            ? 'Due by end of day'
+            : 'Due ${DateFormat.Hm().format(date)}';
+        entries.add(
+          AppScheduleDayItem(
+            id: 'due-${task.id}',
+            title: task.title,
+            detail: due,
+            category: AppCategory.task,
+            icon: AppIcons.taskAltOutlined,
+            actionable: widget.enabled && widget.onDue != null,
+            payload: task,
+          ),
+        );
+      }
+      DateTime? time(AppScheduleDayItem entry) => switch (entry.payload) {
+        PlannerUnscheduledTask task => task.deadlineAt,
+        PlannerDayItem item => item.startsAt,
+        _ => null,
+      };
+      // Insert deadlines into the existing order, including equal-time ties.
+      final order = entries.indexed.map((pair) => MapEntry(pair.$2, pair.$1));
+      final index = Map.fromEntries(order);
+      entries.sort((a, b) {
+        final left = time(a);
+        final right = time(b);
+        final byTime = left == null
+            ? (right == null ? 0 : -1)
+            : right == null
+            ? 1
+            : left.compareTo(right);
+        return byTime == 0 ? index[a]!.compareTo(index[b]!) : byTime;
+      });
+    }
+    return AppScheduleDayCard(
+      timelineStyle: true,
+      localDate: day.localDate,
+      showDate: showDate,
+      items: entries,
+      emptyLabel: 'No planned or fixed items.',
+      onItemTap: (view) {
+        final item = view.payload;
+        if (item is PlannerUnscheduledTask) {
+          widget.onDue?.call(item);
+        } else if (item is PlannerDayItem) {
+          widget.onItemTap(item);
+        }
+      },
+    );
+  }
 
   Widget _sevenDayList() {
     if (widget.days.isEmpty) return const _EmptyAgenda();
@@ -1377,7 +1442,9 @@ class _PlannerSevenDaySectionState extends ConsumerState<PlannerSevenDaySection>
           },
           child: _dayViewport(
             context,
-            child: day.items.isEmpty
+            child:
+                day.items.isEmpty &&
+                    !_deadlines.containsKey(_dateKey(day.localDate))
                 ? const _EmptyAgenda()
                 : _dayCard(day, showDate: false),
           ),
@@ -1648,6 +1715,8 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
     this.onComplete,
     this.onRemove,
     this.updatingIds = const {},
+    this.removingIds = const {},
+    this.timezone,
   });
 
   final List<PlannerUnscheduledTask> items;
@@ -1657,6 +1726,8 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
   final ValueChanged<PlannerUnscheduledTask>? onComplete;
   final ValueChanged<PlannerUnscheduledTask>? onRemove;
   final Set<String> updatingIds;
+  final Set<String> removingIds;
+  final String? timezone;
 
   @override
   Widget build(BuildContext context) => AppCard(
@@ -1691,10 +1762,17 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: updatingIds.contains(item.id)
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                  ? SizedBox.square(
+                      dimension: 48,
+                      child: Icon(
+                        removingIds.contains(item.id)
+                            ? AppIcons.cancelOutlined
+                            : AppIcons.checkCircle,
+                        color: removingIds.contains(item.id)
+                            ? context.visualTokens.textSecondary
+                            : context.visualTokens.success,
+                        semanticLabel: 'Saving',
+                      ),
                     )
                   : IconButton(
                       tooltip: 'Complete task',
@@ -1704,7 +1782,7 @@ class PlannerUnscheduledTasksSection extends StatelessWidget {
                           : null,
                     ),
               title: Text(item.title),
-              subtitle: Text(_reason(item)),
+              subtitle: Text(_reason(item, timezone)),
               trailing: PopupMenuButton<String>(
                 tooltip: 'Task actions',
                 enabled: enabled && !updatingIds.contains(item.id),
@@ -1917,14 +1995,25 @@ _BlockVisual _visual(String kind) => switch (kind) {
   _ => const _BlockVisual(AppIcons.calendarMonthOutlined, AppCategory.calendar),
 };
 
-String _reason(PlannerUnscheduledTask task) {
+String _reason(PlannerUnscheduledTask task, String? timezone) {
+  if (task.deadlineAt != null &&
+      timezone != null &&
+      task.reason == 'missing_scheduling_inputs') {
+    final date = profileDateTimeAt(
+      instant: task.deadlineAt!,
+      timezoneName: timezone,
+    );
+    return date.hour == 23 && date.minute == 59
+        ? 'Due ${DateFormat.yMMMd().format(date)}'
+        : 'Due ${DateFormat.yMMMd().add_Hm().format(date)}';
+  }
   if (task.reason == 'missing_scheduling_inputs') {
     final missing = [
       if (task.estimatedMinutes == null) 'duration',
       if (task.deadlineAt == null) 'deadline',
       if (task.preferredSessionMinutes == null) 'session length',
     ];
-    if (missing.length == 3) return 'Set duration, deadline and session length';
+    if (missing.length == 3) return 'No date';
     return 'Set ${missing.join(' and ')}';
   }
   return switch (task.reason) {

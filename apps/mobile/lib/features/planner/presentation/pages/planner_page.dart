@@ -103,6 +103,7 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
   bool _addMenuOpen = false;
   bool _handledCommitment = false;
   final Set<String> _updatingTaskIds = {};
+  final Set<String> _removingTaskIds = {};
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +125,10 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     final examPlanHealth = ref.watch(examPlanHealthProvider);
     final controller = ref.read(plannerControllerProvider.notifier);
     final current = state.overview;
-    if (widget.openCommitment && !_handledCommitment && current != null && state.canMutate) {
+    if (widget.openCommitment &&
+        !_handledCommitment &&
+        current != null &&
+        state.canMutate) {
       _handledCommitment = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
@@ -365,6 +369,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       PlannerSevenDaySection(
         key: _sevenDayKey,
         days: overview.days,
+        dueTasks: overview.unscheduledTasks,
+        onDue: (item) => _openUnscheduledTask(item, overview),
         timezone: overview.timezone,
         onItemTap: (item) => _openDayItem(item, overview),
         onAdd: state.canMutate
@@ -416,6 +422,8 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         onComplete: (item) => _finishUnscheduledTask(item, remove: false),
         onRemove: (item) => _finishUnscheduledTask(item, remove: true),
         updatingIds: _updatingTaskIds,
+        removingIds: _removingTaskIds,
+        timezone: overview.timezone,
         enabled: state.canMutate,
       ),
     );
@@ -638,7 +646,14 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     }
     final refresh = ref.read(projectionRefreshCoordinatorProvider);
     final controller = ref.read(plannerControllerProvider.notifier);
-    setState(() => _updatingTaskIds.add(taskId));
+    if (!identical(state, ref.read(plannerControllerProvider)) ||
+        _updatingTaskIds.contains(taskId)) {
+      return;
+    }
+    setState(() {
+      _updatingTaskIds.add(taskId);
+      if (remove) _removingTaskIds.add(taskId);
+    });
     bool saved = false;
     try {
       if (remove) {
@@ -670,7 +685,12 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _updatingTaskIds.remove(taskId));
+      if (mounted) {
+        setState(() {
+          _updatingTaskIds.remove(taskId);
+          _removingTaskIds.remove(taskId);
+        });
+      }
     }
   }
 
@@ -722,6 +742,11 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
       ),
     );
     if (!mounted || draft == null) return;
+    await _submitTask(draft);
+  }
+
+  Future<void> _submitTask(PlannerTaskDraft draft) async {
+    if (!ref.read(plannerControllerProvider).canMutate) return;
     _retainTaskDraft(draft);
     if (_taskUsesAutomaticPlanning(draft) &&
         !await _confirmAvailabilityForAutomaticPlanning()) {
@@ -1137,7 +1162,11 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
         if (!mounted) return saved;
         if (_mutationProjectionIsCurrent()) {
           _showMessage(
-            plan.pendingRevision?.plannedMinutes == 0
+            plan.pendingRevision?.targetTaskDraft?.deadlineAt != null &&
+                    plan.pendingRevision?.plannedMinutes == 0 &&
+                    plan.pendingRevision?.unscheduledMinutes == 0
+                ? 'Task saved with due date.'
+                : plan.pendingRevision?.plannedMinutes == 0
                 ? 'Saved under Unscheduled.'
                 : 'Plan confirmed. Times are now reserved.',
           );
@@ -1455,14 +1484,24 @@ class _PlannerPageState extends ConsumerState<PlannerPage> {
     }
     late PlannerCommitmentDraft draft;
     while (true) {
+      PlannerTaskDraft? untimed;
       final result = await showDialog<PlannerCommitmentDraft>(
         context: context,
         builder: (_) => PlannerCommitmentDialog(
           initial: _newCommitmentDraft,
           timezone: overview.timezone,
+          onUntimed: _retainedNewTaskDraft == null
+              ? (value) => untimed = value
+              : null,
         ),
       );
-      if (!mounted || result == null) return;
+      if (!mounted) return;
+      if (untimed != null) {
+        _newCommitmentDraft = null;
+        await _submitTask(untimed!);
+        return;
+      }
+      if (result == null) return;
       draft = result;
       _newCommitmentDraft = draft;
       final conflicts = _overlappingTitles(draft, overview);

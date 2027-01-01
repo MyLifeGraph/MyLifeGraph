@@ -67,7 +67,9 @@ class InsightsPage extends ConsumerWidget {
         : null;
     Future<void> retry() => _refreshInsights(ref);
 
-    if (!insights.hasValue || !report.hasValue) {
+    // Account notes belong to Discovered. Never hold a ready study or sleep
+    // card behind that separate read, or claim a pending notes list is empty.
+    if (!report.hasValue || (showExampleSkillset && !insights.hasValue)) {
       final failed =
           (insights.hasError && !insights.hasValue) ||
           (report.hasError && !report.hasValue);
@@ -90,7 +92,7 @@ class InsightsPage extends ConsumerWidget {
     }
 
     return _InsightsHome(
-      insights: insights.requireValue,
+      insights: insights,
       report: report.requireValue,
       skillset: skillset,
       personalPatterns: personalPatterns,
@@ -112,7 +114,7 @@ class _InsightsHome extends ConsumerStatefulWidget {
     required this.readFailed,
   });
 
-  final List<Insight> insights;
+  final AsyncValue<List<Insight>> insights;
   final CorrelationReport report;
   final AsyncValue<SkillsetProfile>? skillset;
   final AsyncValue<PersonalPatterns?> personalPatterns;
@@ -391,10 +393,15 @@ class _InsightsHomeState extends ConsumerState<_InsightsHome> {
         _AdvancedPane.skillset => _skillsetCard(),
         _AdvancedPane.past => const PeriodComparisonCard(),
         _AdvancedPane.matrix => _correlationMatrixCard(isMobile: isMobile),
-        _AdvancedPane.discovered => _DiscoveredPatternsCard(
-          insights: widget.insights,
-          isMobile: isMobile,
-        ),
+        _AdvancedPane.discovered =>
+          widget.insights.hasValue
+              ? _DiscoveredPatternsCard(
+                  insights: widget.insights.requireValue,
+                  isMobile: isMobile,
+                )
+              : widget.insights.hasError
+              ? const SizedBox.shrink() // The page already exposes Retry.
+              : const TabProgress(),
       },
       if (pane == _AdvancedPane.topPatterns)
         if (_watchCard(windowDays, showBars: true) case final card?) card,

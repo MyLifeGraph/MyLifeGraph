@@ -80,6 +80,8 @@ class FocusProtectionManager(private val context: Context) {
 
         return mapOf(
             "platformSupported" to true,
+            "nativeEmergency" to true,
+            "emergencyAllowed" to (!blockingPlans.strict().optBoolean("enabled") && !PhoneLockStore(context).active()),
             "accessibilityEnabled" to accessibilityEnabled,
             "notificationPolicyGranted" to policyGranted,
             "blockingTimerChannel" to BlockingTimerNotifications.channelStatus(
@@ -300,21 +302,16 @@ class FocusProtectionManager(private val context: Context) {
         return readStatus()
     }
 
-    fun emergencyRelease(sessionId: String): Map<String, Any?> {
-        BlockingEditPolicy.requireEmergencyAllowed(blockingPlans.strict().optBoolean("enabled"))
-        val normalized = sessionId.trim()
-        require(normalized.isNotEmpty()) { "Missing session id." }
-        val lease = store.readLease()
-        if (lease?.sessionId == normalized) {
-            if (!store.saveEmergencyRelease(lease)) {
-                store.setNativeFailure(true)
-                return readStatus()
-            }
-            zenController.deactivate()
-            cancelExpiryAlarm()
-            FocusBlockAccessibilityService.refreshOverlayIfRunning(context)
+    private fun emergencyRelease(sessionId: String) {
+        val lease = activeLease()
+        check(lease != null && lease.sessionId == sessionId) { "Focus changed." }
+        if (!store.saveEmergencyRelease(lease)) {
+            store.setNativeFailure(true)
+            error("Could not release protection.")
         }
-        return readStatus()
+        zenController.deactivate()
+        cancelExpiryAlarm()
+        FocusBlockAccessibilityService.refreshOverlayIfRunning(context)
     }
 
     fun expireIfNeeded() {
@@ -401,13 +398,25 @@ class FocusProtectionManager(private val context: Context) {
             }
     }
 
-    fun releaseAppBlocking() {
-        check(!PhoneLockStore(context).active()) { "Phone lock remains active until its timer or NFC release." }
-        BlockingEditPolicy.requireEmergencyAllowed(blockingPlans.strict().optBoolean("enabled"))
-        if (blockingMode() == "focus") {
-            activeLease()?.let { emergencyRelease(it.sessionId) }
+    fun confirmEmergency(attempt: EmergencyAttempt) {
+        BlockingEditPolicy.requireEmergencyAllowed(
+            blockingPlans.strict().optBoolean("enabled"), PhoneLockStore(context).active())
+        val now = android.os.SystemClock.elapsedRealtime()
+        check(attempt.matches(blockingPlans.emergency(), blockingPlans.revision(), activeLease()?.sessionId)) {
+            "Protection changed. Try again."
+        }
+        check(blockingPlans.releaseReady(attempt.method, attempt.remaining(now), attempt.proof(now))) {
+            "Check the selected conditions."
+        }
+        val releaseFocus = attempt.releasesFocus(blockingMode(), attempt.app?.let(::shouldBlock) == true)
+        attempt.consume(now)
+        if (releaseFocus) {
+            emergencyRelease(checkNotNull(attempt.session))
         } else {
-            if (!store.disableAppBlocking()) store.setNativeFailure(true)
+            if (!store.disableAppBlocking()) {
+                store.setNativeFailure(true)
+                error("Could not release protection.")
+            }
             FocusBlockAccessibilityService.refreshOverlayIfRunning(context)
         }
     }

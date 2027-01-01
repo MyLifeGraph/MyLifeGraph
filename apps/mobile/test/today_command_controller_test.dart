@@ -488,6 +488,11 @@ class _FakeTaskCommands implements TodayTaskCommandPort {
   }
 
   @override
+  Future<void> deleteTask(PlanItem task) async {
+    calls.add('delete:${task.id}');
+  }
+
+  @override
   Future<TaskUndoToken> cancelTask(String taskId) async {
     calls.add('cancel:$taskId');
     return _undoToken(taskId);

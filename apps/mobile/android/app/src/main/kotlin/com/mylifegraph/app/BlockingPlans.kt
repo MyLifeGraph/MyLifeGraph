@@ -46,6 +46,44 @@ class BlockingPlans(private val context: Context) {
     }
     private fun settings(key: String) = JSONObject(prefs.getString(key, "{}") ?: "{}")
     fun custom() = settings("custom")
+    fun emergency() = EmergencyMethod.from(custom().optJSONObject("emergency"))
+    fun revision() = prefs.getLong("revision", 0)
+
+    // Keep the bound SSID out of previews, Flutter payloads and unrelated plan saves.
+    private fun validateEmergency(appearance: JSONObject, editor: android.content.SharedPreferences.Editor) {
+        if (!appearance.has("emergency")) {
+            // Older editors and unrelated plan updates cannot silently remove a saved condition.
+            custom().optJSONObject("emergency")?.let { appearance.put("emergency", it) }
+            return
+        }
+        val previous = emergency()
+        val raw = appearance.getJSONObject("emergency")
+        val next = EmergencyMethod.from(raw)
+        val bind = raw.optBoolean("bindWifi")
+        if (previous != next || bind) {
+            BlockingEditPolicy.requireEmergencyAllowed(strict().optBoolean("enabled"))
+            require(!next.nfc || nfcTags().isNotEmpty()) { "Set up NFC first." }
+            if (next.wifi && (bind || !previous.wifi)) {
+                val network = currentWifi()
+                require(network.isNotBlank()) { "Connect to Wi-Fi and allow access first." }
+                editor.putString("emergency_wifi", network)
+            } else if (!next.wifi) editor.remove("emergency_wifi")
+        }
+        raw.remove("bindWifi")
+    }
+
+    private fun pluggedIn(): Boolean {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
+    fun acceptsTag(hash: String?) = hash != null && nfcTags().any { it.hash == hash }
+    fun releaseReady(method: EmergencyMethod, remaining: Long, hash: String?): Boolean {
+        val network = if (method.wifi) currentWifi() else ""
+        return BlockingUnlockPolicy.ready(remaining, method.power, method.power && pluggedIn(),
+            method.wifi, network.isNotEmpty() && network == prefs.getString("emergency_wifi", null),
+            method.nfc, method.nfc && acceptsTag(hash))
+    }
     fun strict() = settings("strict")
     // Preserve already-enabled legacy protection; new/off configurations default to background.
     fun stayOnScreen(): Boolean = strict().let {
@@ -107,16 +145,21 @@ class BlockingPlans(private val context: Context) {
     /** Meter foreground website seconds only; caller supplies elapsed time, not wall-clock time. */
     private var meteredSites: JSONObject? = null
     private var lastSiteFlush = 0L
+    private fun websiteRules(budgetsOnly: Boolean): Sequence<String> {
+        val all = plans()
+        return (0 until all.length()).asSequence().map(all::getJSONObject)
+            .filter { !budgetsOnly || it.optInt("budgetMinutes") > 0 }
+            .flatMap { strings(it.getJSONArray("sites")).asSequence() }
+    }
+    fun selectedWebsite(address: String): String? =
+        if (websiteConsent()) BlockingDomains.selectedTarget(address, websiteRules(false)) else null
+
     fun meterSite(host: String, browser: String, milliseconds: Long) {
         if (!BlockingConsentPolicy.siteUsageAllowed(websiteConsent(), usageGranted()) ||
             milliseconds !in 1..5000) return
-        val selected = plans()
-        if (!(0 until selected.length()).any { index ->
-                val p = selected.getJSONObject(index)
-                p.optInt("budgetMinutes") > 0 && strings(p.getJSONArray("sites")).any { BlockingDomains.matches(host, it) }
-            }) return
+        val bucket = WebsiteBudget.bucket(host, websiteRules(true)) ?: return
         val values = meteredSites ?: settings("web_usage").also { meteredSites = it }
-        val key = "${day()}|$browser|$host"
+        val key = "${day()}|$browser|$bucket"
         values.put(key, values.optLong(key) + milliseconds)
         // Keep at most 32 days; never retain URL paths or query strings.
         val cutoff = now() - 32L * 86400000
@@ -187,7 +230,7 @@ class BlockingPlans(private val context: Context) {
         for (key in web.keys()) {
             val parts = key.split('|')
             if (parts.size == 3 && parts[0] == date && parts[1] !in apps &&
-                sites.any { BlockingDomains.matches(parts[2], it) }) total += web.getLong(key)
+                sites.any { WebsiteBudget.includes(parts[2], it) }) total += web.getLong(key)
         }
         return total
     }
@@ -309,7 +352,7 @@ class BlockingPlans(private val context: Context) {
             val previousApps = previous?.let { strings(it.getJSONArray("apps")).toSet() } ?: emptySet()
             require(apps.size <= 500 && apps.all { BlockingMigrationPolicy.appAllowed(it, previousApps) && it !in essential })
             val sites = strings(p.getJSONArray("sites"))
-            require(sites.size <= 500 && sites.all { BlockingDomains.host(it) == it })
+            require(sites.size <= 500 && sites.all(BlockingDomains::validRule))
             require(apps.isNotEmpty() || sites.isNotEmpty())
             val previousSites = previous?.let { strings(it.getJSONArray("sites")).toSet() } ?: emptySet()
             require(BlockingConsentPolicy.sitesAllowed(sites.toSet(), previousSites, websiteConsent())) {
@@ -337,7 +380,9 @@ class BlockingPlans(private val context: Context) {
         require(appearance.optString("icon", "shield") in setOf("shield", "work", "games", "social", "sleep", "study"))
         require(appearance.optString("accent", "theme") in setOf("theme", "mint", "blue", "violet", "rose"))
         require(appearance.optString("layout", "balanced") in setOf("compact", "balanced", "spacious"))
-        commit(prefs.edit().putString("plans", values.toString()).putString("custom", appearance.toString())
+        val editor = prefs.edit()
+        validateEmergency(appearance, editor)
+        commit(editor.putString("plans", values.toString()).putString("custom", appearance.toString())
             .putLong("revision", prefs.getLong("revision", 0) + 1))
         FocusBlockAccessibilityService.refreshOverlayIfRunning(context)
         return status()
@@ -415,8 +460,7 @@ class BlockingPlans(private val context: Context) {
         }
         val s = strict()
         val remaining = status()["remainingMs"] as Long
-        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val power = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val power = pluggedIn()
         val verified = prefs.getLong("nfc_verified", -1)
         val nfcOk = prefs.getInt("nfc_boot", -2) == boot() && verified >= 0 &&
             SystemClock.elapsedRealtime() - verified in 0..60000
@@ -478,7 +522,8 @@ class BlockingPlans(private val context: Context) {
     fun removeNfcTag(id: String, revision: Number?): Map<String, Any?> {
         requireNotNull(revision) { "Missing settings revision." }
         requireNfcRevision(revision)
-        saveNfcTags(BlockingNfcTags.remove(nfcTags(), id, strict().optBoolean("enabled") && strict().optBoolean("nfc")))
+        saveNfcTags(BlockingNfcTags.remove(nfcTags(), id, emergency().nfc ||
+            (strict().optBoolean("enabled") && strict().optBoolean("nfc"))))
         return status()
     }
     fun acceptNfc(hash: String, enroll: Boolean, name: String = "Main chip", revision: Number? = null,
@@ -492,7 +537,7 @@ class BlockingPlans(private val context: Context) {
             if (next != old) saveNfcTags(next)
         }
         else {
-            check(locked() && nfcTags().any { it.hash == hash }) { "This is not your saved tag." }
+            check(locked() && acceptsTag(hash)) { "This is not your saved tag." }
             check(unlockStarted()) { "Start unlocking first." }
             commit(prefs.edit().putLong("nfc_verified", SystemClock.elapsedRealtime()).putInt("nfc_boot", boot()))
         }

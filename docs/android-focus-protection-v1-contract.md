@@ -165,15 +165,18 @@ V1 device-zone/DST, overnight/start-day and exclusive-end semantics. Focus
 uses only the existing real lease; no synthetic session is created.
 
 Native writes validate targets/rules, exclude essential packages and reject
-stale revisions. Editors keep their opening revision. Cancel writes nothing.
+stale revisions. A plan editor starts with its opening revision. It advances
+that expectation only for its own confirmed website or usage consent when the
+native reply increments it by exactly one. A refresh never advances it.
+Cancelling discards the plan draft and leaves separately granted access intact.
 Opening Edit from a retained detail resolves its ID against the current status
-snapshot; removed IDs cannot be recreated. The resolved definition and revision
-remain paired while the catalog loads and throughout saving.
+snapshot; removed IDs cannot be recreated. The resolved definitions stay fixed
+while the catalog loads and throughout saving.
 After catalog consent, the editor opens without awaiting installed-app enumeration.
 Its existing Rules/name/site draft stays usable while Apps loads asynchronously;
 failure exposes Retry inside Apps and does not erase selected package IDs or drafts.
-Late catalog success/failure after closing is ignored. The editor retains its
-opening native revision and all persistence/Strict/Focus guards.
+Late catalog success/failure after closing is ignored. The editor retains all
+persistence/Strict/Focus guards.
 The modal uses a fixed 92% height and ordinary section/target scrolling. A deliberate
 100px downward pull may dismiss only when the gesture starts with both the active
 target list and section at their top. Returning to the top during the same gesture
@@ -231,8 +234,16 @@ Android's limits apply independently to apps and websites
 draft editable. When usage access has been revoked, a retained budget can
 only cover previously saved targets. New ones require access or removing
 the budget. Android still rechecks the grant and revision on save.
-Missing categories are not guessed. Domains match exact host or subdomain boundaries;
-optional category suggestions never silently select websites. The editor snapshots
+Missing categories are not guessed. Domains match exact host or subdomain boundaries.
+Existing bare hosts retain whole-site behavior. The editor accepts known site
+names and offers a whole host, section or more specific path for pasted URLs.
+The selected path matches that case-sensitive segment and its descendants.
+For example, /shorts also matches /shorts/abc but never /shortstuff. Queries
+and fragments do not participate. Narrowing a covering rule replaces it only
+in the edited plan, with one notice before selection. Path rules require a
+visible supported browser address, and do not target the native video app.
+The existing local site list holds the chosen targets, never a browsing log.
+Optional category suggestions never silently select websites. The editor snapshots
 selected targets first immediately after every selection, preserving the original
 catalog/domain order inside both groups. Deselecting returns a target to that
 order. Apps and websites share visible-row anchoring: a mid-list selection or
@@ -270,6 +281,10 @@ Rules uses separate Time windows and Shared daily budget toggles. Existing saved
 rules reopen enabled; unused rules start disabled. Disabled controls hide their
 details and Save omits those rules, while switching back on restores their draft.
 Explicitly enabling a new budget suggests 45 minutes; it is persisted only on Save.
+Websites and Rules offer the same separate disclosure flows as Plans. Usage
+settings open only after consent if Android access is still missing. Returning
+refreshes the grants without replacing the draft or enabling a budget. Missing
+base protection links to Permissions & limits. These paths include Block now.
 Revoked usage access still permits retaining/reducing an existing budget, never
 increasing it. Revoked website access permits retaining/reducing saved domains,
 never adding new ones. Block now remains in Rules below a thin divider; Focus,
@@ -375,8 +390,10 @@ distinguished by this public API. Histories remain on-device.
 Website budget time measures only observable foreground time for selected
 budget domains **since both website and usage consent/access**, not reconstructed historical or universal
 browser usage. Hidden/unsupported address bars cannot be metered. When a browser
-is an app target, its site time is not added again. Only selected budget
-domains are stored, without paths/queries, for at most thirty-two days. Site
+is an app target, its site time is not added again. Usage buckets cover only
+configured targets for at most thirty-two days. A configured path can have
+its own bucket. Never persist visited links, query strings or fragments as
+usage data. Matching overlapping rules must not double-charge time. Site
 persistence batches at five seconds and flushes on service interruption or
 destruction; abrupt process death may lose the last unflushed interval.
 Returning to MyLifeGraph clears browser meter state. Attempts count blocking
@@ -619,8 +636,10 @@ a bounded current-browser/current-window operation attempts to navigate the
 denied tab to `about:blank`, a local browser document with no server/network
 destination. Only allowlisted address-bar/editor IDs are queried. It clicks an
 unfocused bar, requires a focused editable field still naming the denied host
-(or the empty/hint-only editor the browser opened after our own focus)
-and advertised IME submit support before setting the fixed neutral address,
+(or the empty/hint-only editor the browser opened after our own focus
+for a whole-domain rule). Path rules require the denied path to still match.
+The operation requires
+advertised IME submit support before setting the fixed neutral address,
 then submits and verifies a non-editing neutral address. No arbitrary URL,
 keyboard injection, page-content query, tab enumeration or broad click traversal.
 The operation ends after five seconds, cancels on package/window/consent/rule
@@ -790,7 +809,7 @@ handlers are always allowed and not selectable where Android can resolve them.
 
 A selected foreground package during its configured active blocking mode gets an API-owned
 `TYPE_ACCESSIBILITY_OVERLAY` with Focus remaining time or a weekly/always status, Return to MyLifeGraph,
-and a five-second press-and-hold emergency control followed by confirmation.
+and, by default, a five-second emergency hold followed by confirmation.
 Lifting the original hold never confirms release. Accessibility `ACTION_CLICK`
 starts the same five-second gate and requires a second action after it arms;
 `ACTION_LONG_CLICK` has no shortcut. The screen scrolls, scales text, and
@@ -878,6 +897,16 @@ unconfirmed state. A failed initial channel read represents unknown
 configuration and is never rendered as a known switched-off setting.
 
 ## Emergency Release
+
+Customize > Delay separates Return from Emergency release. The latter reuses
+the Discipline method choices with independent settings in the optional
+local customization field `emergency`. Old configurations default to a
+five-second hold. Other supported waits, charging, Wi-Fi and enrolled NFC
+conditions still need explicit confirmation. Both the Focus page and the
+overlay go through native checks for the current plan revision, active target,
+Discipline and Phone lock. A stale attempt cannot authorize a different
+session. NFC evidence is short-lived. Editing the Return delay never changes
+the emergency challenge. Emergency calling stays separate.
 
 Emergency release changes only native state. The synced Focus session remains
 active. Native state retains that released session id and

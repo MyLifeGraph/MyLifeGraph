@@ -148,6 +148,7 @@ class BlockingScreenPreview extends StatelessWidget {
     custom['accent'],
     custom['layout'],
     custom['waitSeconds'],
+    custom['emergency'],
     counters['today'],
     counters['total'],
     counters['attemptsToday'],

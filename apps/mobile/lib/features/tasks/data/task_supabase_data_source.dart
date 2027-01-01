@@ -8,10 +8,8 @@ import '../domain/executable_task.dart';
 typedef TaskNowProvider = DateTime Function();
 
 class TaskSupabaseDataSource {
-  TaskSupabaseDataSource(
-    this._client, {
-    TaskNowProvider? nowProvider,
-  }) : _nowProvider = nowProvider ?? DateTime.now;
+  TaskSupabaseDataSource(this._client, {TaskNowProvider? nowProvider})
+    : _nowProvider = nowProvider ?? DateTime.now;
 
   static const _columns =
       'id,title,description,status,priority,deadline,estimated_minutes,'
@@ -99,6 +97,56 @@ class TaskSupabaseDataSource {
     );
   }
 
+  Future<void> deleteTask({
+    required String taskId,
+    required String expectedTitle,
+    required String expectedStatus,
+    required DateTime? expectedDeadline,
+    required String expectedPriority,
+    required String? expectedDescription,
+    required int? expectedMinutes,
+  }) async {
+    final owner = await AppUserResolver(_client).resolveUserId();
+    final row = await _client
+        .from(SupabaseTables.tasks)
+        .select('$_columns,source')
+        .eq('user_id', owner)
+        .eq('id', taskId)
+        .maybeSingle();
+    const changed = TaskCommandException('Task changed. Reload Today first.');
+    if (row == null || row['source'] == 'deadline-plan-v1') throw changed;
+    final task = ExecutableTask.fromRow(row);
+    if (task.title != expectedTitle ||
+        task.status.code != expectedStatus ||
+        task.priority.code != expectedPriority ||
+        task.description != expectedDescription ||
+        task.estimatedMinutes != expectedMinutes ||
+        (task.deadline == null
+            ? expectedDeadline != null
+            : expectedDeadline == null ||
+                  !task.deadline!.isAtSameMomentAs(expectedDeadline))) {
+      throw changed;
+    }
+    try {
+      final deleted = await _client
+          .from(SupabaseTables.tasks)
+          .delete()
+          .eq('user_id', owner)
+          .eq('id', taskId)
+          .eq('updated_at', _timestamp(task.updatedAt))
+          .select('id');
+      if (deleted.length != 1 || deleted.single['id'] != taskId) throw changed;
+    } on PostgrestException catch (error) {
+      if (error.code == '23503') {
+        throw const TaskCommandException(
+          'Linked history protects this task. You can still complete it.',
+        );
+      }
+      if (error.code == 'PT409') throw changed;
+      rethrow;
+    }
+  }
+
   Future<TaskUndoToken> completeTask(String taskId) async {
     final task = await _requireOwnedTask(taskId);
     if (task.status == ExecutableTaskStatus.done) {
@@ -184,9 +232,7 @@ class TaskSupabaseDataSource {
       throw const TaskCommandException('This task cannot be postponed.');
     }
     if (task.deadline == newDeadline) {
-      throw const TaskCommandException(
-        'This task already has that deadline.',
-      );
+      throw const TaskCommandException('This task already has that deadline.');
     }
     validateTaskPostpone(
       currentDeadline: task.deadline,
@@ -276,10 +322,7 @@ class TaskSupabaseDataSource {
     try {
       final rows = await _client
           .from(SupabaseTables.tasks)
-          .update({
-            ...values,
-            'updated_at': _timestamp(mutationAt),
-          })
+          .update({...values, 'updated_at': _timestamp(mutationAt)})
           .eq('id', taskId)
           .eq('user_id', userId)
           .eq('updated_at', _timestamp(expectedUpdatedAt))

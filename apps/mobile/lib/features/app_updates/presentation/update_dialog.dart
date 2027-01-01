@@ -5,6 +5,9 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_icons.dart';
 import '../application/app_updates.dart';
 
+const appUpdateInstallHint =
+    'Choose Update in Android to keep your settings. Leave the existing app installed.';
+
 Future<bool> openAppUpdate(AppUpdate update) async {
   try {
     return await launchUrl(update.url, mode: LaunchMode.externalApplication);
@@ -39,6 +42,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(widget.update.name),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            appUpdateInstallHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           if (_failed) ...[
             const SizedBox(height: AppSpacing.sm),
             const Text('Could not open download. Try again.'),

@@ -30,7 +30,7 @@ object BrowserAddressBars {
             }
             val action = pending.next(now, root.packageName?.toString(), root.windowId, true,
                 node.isVisibleToUser, node.isEditable, node.isFocused,
-                BlockingBrowserAddress.host(pending.packageName, node.text?.toString().orEmpty()),
+                BlockingBrowserAddress.target(pending.packageName, node.text?.toString().orEmpty()),
                 BlockingBrowserAddress.isNeutral(pending.packageName, node.text?.toString().orEmpty()), canSubmit,
                 node.text.isNullOrBlank() || Build.VERSION.SDK_INT >= 26 &&
                     node.hintText != null && node.text?.toString() == node.hintText?.toString())
@@ -47,7 +47,7 @@ object BrowserAddressBars {
         } finally { nodes.forEach { it.recycle() } }
     }
     @Suppress("DEPRECATION")
-    fun host(root: AccessibilityNodeInfo?, packageName: String): String? {
+    fun target(root: AccessibilityNodeInfo?, packageName: String): String? {
         if (root == null || root.packageName?.toString() != packageName) return null
         val ids = adapters[packageName] ?: return null
         for (id in ids) {
@@ -56,7 +56,7 @@ object BrowserAddressBars {
                 for (node in nodes) {
                     // Never treat a search/query currently being typed as a visited website.
                     if (!node.isVisibleToUser || node.isFocused && node.isEditable) continue
-                    BlockingBrowserAddress.host(packageName, node.text?.toString().orEmpty())?.let { return it }
+                    BlockingBrowserAddress.target(packageName, node.text?.toString().orEmpty())?.let { return it }
                 }
             } finally { nodes.forEach { it.recycle() } }
         }

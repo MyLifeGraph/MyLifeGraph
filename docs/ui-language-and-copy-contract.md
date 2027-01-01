@@ -26,9 +26,9 @@ A Focus confirmation invalidated by session replacement or pending/failed refres
 says `Focus changed or is refreshing. Review it and try again.` It must not imply
 that an abandoned session or emergency release was committed.
 
-Task scheduling uses `Plan time` and `Preview before reserving time`.
-`Continue` opens the time inputs and `Preview plan`. Leaving scheduling off
-keeps `Save as unscheduled`. Habit cadence uses `Repeat *` with `Daily`,
+Tasks offer `Add date`, optional time and `Review task`. Choose `Plan for me`
+to open the scheduling inputs. `No fixed time` identifies an untimed entry
+as a task. Habit cadence uses `Repeat *` with `Daily`,
 `Pick days` and `Times/week`. The longer `Selected weekdays` and `Times per week`
 labels remain available to assistive technology and in the stacked layout.
 Calendar status groups `Read-only · No sync`; exact all-day exclusivity remains
@@ -90,6 +90,10 @@ resolve a budget without usage access. Permanent Any rule explanatory copy
 is omitted. Category suggestions are `Social media` and `Video` and do not
 silently check website targets.
 Editor sections are `Rules`, `Apps` and `Websites` with current selection counts.
+Missing grants offer `Enable websites` in Websites and `Allow usage access`
+in Rules. `Set up protection` opens `Permissions & limits`. Keep the separate
+Plans shortcuts and explicit disclosures. Use singular footer counts for one
+app or one site.
 `Plan icon` opens the existing six choices. Customize sections are `Content`,
 `Style` and `Delay`, with `Expand preview` / `Close preview`; field labels,
 limits and saved meanings remain unchanged. The small delay illustration is

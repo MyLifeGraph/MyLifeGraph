@@ -26,26 +26,34 @@ class TabPreview<T extends Object> {
 
   void clear() {
     _value = null;
+    _date = null;
     _age.stop();
   }
 
   T? get current {
-    if (_value == null ||
-        _date == null ||
-        _age.elapsed >= const Duration(seconds: 45)) {
-      return null;
-    }
+    if (_value == null) return null;
     try {
-      return DateUtils.isSameDay(_date, _today()) ? _value : null;
+      if (_date != null &&
+          _age.elapsed < const Duration(seconds: 45) &&
+          DateUtils.isSameDay(_date, _today())) {
+        return _value;
+      }
     } on ProfileTimezoneException {
-      return null;
+      // An unknown profile day cannot authorize a preview.
     }
+    clear();
+    return null;
   }
 }
 
 /// Do not flash a progress animation during a short read or page transition.
 class TabProgress extends StatefulWidget {
-  const TabProgress({super.key});
+  const TabProgress({super.key}) : dimension = null;
+
+  const TabProgress.circular({required double dimension, super.key})
+    : dimension = dimension;
+
+  final double? dimension;
 
   @override
   State<TabProgress> createState() => _TabProgressState();
@@ -69,9 +77,19 @@ class _TabProgressState extends State<TabProgress> {
   }
 
   @override
-  Widget build(BuildContext context) => _timer == null
-      ? const LinearProgressIndicator()
-      : const SizedBox(height: 4);
+  Widget build(BuildContext context) {
+    if (widget.dimension case final size?) {
+      return SizedBox.square(
+        dimension: size,
+        child: _timer == null
+            ? const CircularProgressIndicator(strokeWidth: 2)
+            : null,
+      );
+    }
+    return _timer == null
+        ? const LinearProgressIndicator()
+        : const SizedBox(height: 4);
+  }
 }
 
 class TabReadGuard extends StatelessWidget {

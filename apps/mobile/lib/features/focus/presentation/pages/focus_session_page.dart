@@ -106,13 +106,15 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       _wasBackgrounded = true;
     } else if (state == AppLifecycleState.resumed) {
       _controller.tick();
       final revalidate = _wasBackgrounded;
       _wasBackgrounded = false;
-      if (revalidate && !ref.read(focusSessionControllerProvider(_launch)).isSaving) {
+      if (revalidate &&
+          !ref.read(focusSessionControllerProvider(_launch)).isSaving) {
         unawaited(_load());
       }
     }
@@ -146,15 +148,13 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
         else if (state.loadError != null)
           _FocusLoadErrorCard(message: state.loadError!, onRetry: _load)
         else if (state.active != null) ...[
-          if (_phoneLockError != null && _pendingPhoneSessionId == state.active!.id)
+          if (_phoneLockError != null &&
+              _pendingPhoneSessionId == state.active!.id)
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(_phoneLockError!),
-                  ),
+                  Semantics(liveRegion: true, child: Text(_phoneLockError!)),
                   TextButton(
                     onPressed: _startingPhoneFocus || state.isLoading
                         ? null
@@ -234,35 +234,40 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
                 !ref.watch(focusProtectionPlatformSupportedProvider)
                 ? null
                 : ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                      leading: const AppMenuIcon(AppIcons.deviceMobile),
-                      minLeadingWidth: 22,
-                      horizontalTitleGap: AppSpacing.sm,
-                      title: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSpacing.sm,
-                        children: [
-                          const Text('Phone lock'),
-                          Text(
-                            _phoneLockOptions == null
-                                ? 'Off'
-                                : _phoneLockOptions!.mode == 'nfc'
-                                ? 'NFC chip'
-                                : state.openEnded
-                                ? '${_phoneLockOptions!.minutes} min · Separate timer'
-                                : '${state.plannedMinutes} min · Session timer',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: context.visualTokens.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: const AppMenuIcon.end(),
-                      onTap: state.isSaving || _startingPhoneFocus
-                          ? null
-                          : () => _configurePhoneLock(state.openEnded ? null : state.plannedMinutes),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
                     ),
+                    leading: const AppMenuIcon(AppIcons.deviceMobile),
+                    minLeadingWidth: 22,
+                    horizontalTitleGap: AppSpacing.sm,
+                    title: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        const Text('Phone lock'),
+                        Text(
+                          _phoneLockOptions == null
+                              ? 'Off'
+                              : _phoneLockOptions!.mode == 'nfc'
+                              ? 'NFC chip'
+                              : state.openEnded
+                              ? '${_phoneLockOptions!.minutes} min · Separate timer'
+                              : '${state.plannedMinutes} min · Session timer',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: context.visualTokens.textSecondary,
+                              ),
+                        ),
+                      ],
+                    ),
+                    trailing: const AppMenuIcon.end(),
+                    onTap: state.isSaving || _startingPhoneFocus
+                        ? null
+                        : () => _configurePhoneLock(
+                            state.openEnded ? null : state.plannedMinutes,
+                          ),
+                  ),
           ),
         ],
         if (!state.isLoading && state.loadError == null)
@@ -307,10 +312,8 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
         : (maximum < 25 ? maximum : 25);
     final selected = await showDialog<int>(
       context: context,
-      builder: (context) => _DurationDialog(
-        initialMinutes: initialMinutes,
-        maximum: maximum,
-      ),
+      builder: (context) =>
+          _DurationDialog(initialMinutes: initialMinutes, maximum: maximum),
     );
     if (selected != null && mounted) {
       _controller.setPlannedMinutes(selected);
@@ -412,11 +415,15 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
       final phone = await ref
           .read(phoneLockGatewayProvider)
           .start(
-            active.plannedMinutes == null ? options : options.copyWith(minutes: active.plannedMinutes),
+            active.plannedMinutes == null
+                ? options
+                : options.copyWith(minutes: active.plannedMinutes),
             'focus-${active.id}',
-            focusEndsAt: active.plannedMinutes == null ? null : active.startedAt.add(
-              Duration(minutes: active.plannedMinutes!),
-            ),
+            focusEndsAt: active.plannedMinutes == null
+                ? null
+                : active.startedAt.add(
+                    Duration(minutes: active.plannedMinutes!),
+                  ),
           );
       if (!phone.active) {
         throw const FormatException('Phone lock did not start.');
@@ -527,7 +534,8 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
       builder: (context) => AppConfirmationDialog(
         title: 'Abandon focus session?',
         icon: AppIcons.timerOffOutlined,
-        message: 'Elapsed time will be kept, but this block will be marked abandoned.',
+        message:
+            'Elapsed time will be kept, but this block will be marked abandoned.',
         cancelLabel: 'Keep focusing',
         confirmLabel: 'Abandon session',
         destructive: true,
@@ -562,12 +570,13 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
     final state = ref.read(focusSessionControllerProvider(_launch));
     if (state.active == null || state.isChangingProtection) return;
     final confirmed =
-        await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const _EmergencyReleaseDialog(),
-        ) ??
-        false;
+        state.protectionStatus?.nativeEmergency == true ||
+        (await showDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => const _EmergencyReleaseDialog(),
+            ) ??
+            false);
     if (!confirmed || !mounted || !_canConfirmActiveSession(state.active!.id)) {
       return;
     }
@@ -602,7 +611,8 @@ class _FocusSessionPageState extends ConsumerState<FocusSessionPage>
     }
     await _openReflection(
       session,
-      recoveryRunning: session.recoveryMinutes > 0 &&
+      recoveryRunning:
+          session.recoveryMinutes > 0 &&
           state.recoveryEndsAt?.isAfter(state.clockNow) == true,
     );
   }
@@ -901,7 +911,9 @@ class _StartFocusCard extends ConsumerWidget {
                     DropdownMenuItem<String?>(
                       value: null,
                       child: Text(
-                        visibleSelectedTarget == null ? 'Link task or habit' : 'Remove link',
+                        visibleSelectedTarget == null
+                            ? 'Link task or habit'
+                            : 'Remove link',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1034,7 +1046,9 @@ class _DurationDialogState extends State<_DurationDialog> {
           labelText: 'Minutes',
           helperText: _invalid ? null : range,
           helperMaxLines: 3,
-          errorText: _invalid ? 'Enter 5–${widget.maximum} whole minutes.' : null,
+          errorText: _invalid
+              ? 'Enter 5–${widget.maximum} whole minutes.'
+              : null,
           errorMaxLines: 3,
         ),
       ),
@@ -1064,57 +1078,72 @@ class _MobileDurationGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final presetSelected = !openEnded && presets.contains(plannedMinutes);
-    return LayoutBuilder(builder: (context, constraints) {
-      final minWidth = 78 * MediaQuery.textScalerOf(context).scale(14) / 14;
-      final columns = ((constraints.maxWidth + AppSpacing.sm) / (minWidth + AppSpacing.sm)).floor().clamp(1, 3);
-      final width = (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
-      final colors = Theme.of(context).colorScheme;
-      Widget choice(Widget child) => ChipTheme(
-        data: ChipTheme.of(context).copyWith(
-          selectedColor: colors.primary,
-          backgroundColor: Color.alphaBlend(
-            context.visualTokens.textPrimary.withValues(alpha: .055),
-            colors.surface,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final minWidth = 78 * MediaQuery.textScalerOf(context).scale(14) / 14;
+        final columns =
+            ((constraints.maxWidth + AppSpacing.sm) /
+                    (minWidth + AppSpacing.sm))
+                .floor()
+                .clamp(1, 3);
+        final width =
+            (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
+        final colors = Theme.of(context).colorScheme;
+        Widget choice(Widget child) => ChipTheme(
+          data: ChipTheme.of(context).copyWith(
+            selectedColor: colors.primary,
+            backgroundColor: Color.alphaBlend(
+              context.visualTokens.textPrimary.withValues(alpha: .055),
+              colors.surface,
+            ),
+            side: MediaQuery.highContrastOf(context) ? null : BorderSide.none,
+            secondaryLabelStyle: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: colors.onPrimary),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           ),
-          side: MediaQuery.highContrastOf(context) ? null : BorderSide.none,
-          secondaryLabelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.onPrimary),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        ),
-        child: SizedBox(width: width, child: child),
-      );
-      return Wrap(
-      spacing: AppSpacing.sm,
-      runSpacing: 0,
-      children: [
-        for (final minutes in presets)
-          choice(ChoiceChip(
-            key: ValueKey('focus-duration-$minutes'),
-            showCheckmark: false,
-            selected: presetSelected && plannedMinutes == minutes,
-            label: Center(child: Text('$minutes min')),
-            onSelected: isSaving
-                ? null
-                : (selected) {
-                    if (selected) onDurationChanged(minutes);
-                  },
-          )),
-        if (onOpenEnd != null)
-          choice(ChoiceChip(
-            key: const ValueKey('focus-duration-open-end'),
-            showCheckmark: false,
-            selected: openEnded,
-            label: const Center(child: Text('No limit')),
-            onSelected: isSaving ? null : (_) => onOpenEnd!(),
-          )),
-        choice(ChoiceChip(
-          showCheckmark: false,
-          selected: !openEnded && !presetSelected,
-          label: const Center(child: Text('Custom')),
-          onSelected: isSaving ? null : (_) => onCustomDuration(),
-        )),
-      ],
+          child: SizedBox(width: width, child: child),
+        );
+        return Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: 0,
+          children: [
+            for (final minutes in presets)
+              choice(
+                ChoiceChip(
+                  key: ValueKey('focus-duration-$minutes'),
+                  showCheckmark: false,
+                  selected: presetSelected && plannedMinutes == minutes,
+                  label: Center(child: Text('$minutes min')),
+                  onSelected: isSaving
+                      ? null
+                      : (selected) {
+                          if (selected) onDurationChanged(minutes);
+                        },
+                ),
+              ),
+            if (onOpenEnd != null)
+              choice(
+                ChoiceChip(
+                  key: const ValueKey('focus-duration-open-end'),
+                  showCheckmark: false,
+                  selected: openEnded,
+                  label: const Center(child: Text('No limit')),
+                  onSelected: isSaving ? null : (_) => onOpenEnd!(),
+                ),
+              ),
+            choice(
+              ChoiceChip(
+                showCheckmark: false,
+                selected: !openEnded && !presetSelected,
+                label: const Center(child: Text('Custom')),
+                onSelected: isSaving ? null : (_) => onCustomDuration(),
+              ),
+            ),
+          ],
+        );
+      },
     );
-    });
   }
 }
 
@@ -1185,44 +1214,48 @@ class _ActiveFocusCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plannedEnd = session.plannedMinutes == null ? null : session.startedAt.add(
-      Duration(minutes: session.plannedMinutes!),
-    );
+    final plannedEnd = session.plannedMinutes == null
+        ? null
+        : session.startedAt.add(Duration(minutes: session.plannedMinutes!));
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(builder: (context, constraints) {
-            final heading = <Widget>[
-              Icon(
-                AppIcons.timerOutlined,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Focus active',
-                  style: Theme.of(context).textTheme.titleLarge,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final heading = <Widget>[
+                Icon(
+                  AppIcons.timerOutlined,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
-              ),
-            ];
-            const badge = Chip(
-              label: Text('No limit'),
-              visualDensity: VisualDensity.compact,
-            );
-            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            if (session.isOpenEnded && constraints.maxWidth < 240 * scale) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: heading),
-                  const SizedBox(height: AppSpacing.sm),
-                  const Align(alignment: Alignment.centerRight, child: badge),
-                ],
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Focus active',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ];
+              const badge = Chip(
+                label: Text('No limit'),
+                visualDensity: VisualDensity.compact,
               );
-            }
-            return Row(children: [...heading, if (session.isOpenEnded) badge]);
-          }),
+              final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+              if (session.isOpenEnded && constraints.maxWidth < 240 * scale) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: heading),
+                    const SizedBox(height: AppSpacing.sm),
+                    const Align(alignment: Alignment.centerRight, child: badge),
+                  ],
+                );
+              }
+              return Row(
+                children: [...heading, if (session.isOpenEnded) badge],
+              );
+            },
+          ),
           const SizedBox(height: AppSpacing.md),
           Text(
             _focusBlockDisplayLabel(session.label ?? target?.title),
@@ -1242,7 +1275,9 @@ class _ActiveFocusCard extends ConsumerWidget {
             launch: launch,
             startedAt: session.startedAt,
             plannedEnd: plannedEnd,
-            endLabel: plannedEnd == null ? null : 'Ends at ${_focusClock(ref, plannedEnd)}',
+            endLabel: plannedEnd == null
+                ? null
+                : 'Ends at ${_focusClock(ref, plannedEnd)}',
           ),
           const SizedBox(height: AppSpacing.lg),
           Wrap(
@@ -1290,7 +1325,9 @@ class _FocusTimerDisplay extends ConsumerWidget {
       focusSessionControllerProvider(launch).select((s) => s.clockNow),
     );
     final end = plannedEnd;
-    final elapsed = now.isAfter(startedAt) ? now.difference(startedAt) : Duration.zero;
+    final elapsed = now.isAfter(startedAt)
+        ? now.difference(startedAt)
+        : Duration.zero;
     final reached = end != null && !end.isAfter(now);
     final time = end == null
         ? _focusTimerText(elapsed)
@@ -1319,8 +1356,10 @@ class _FocusTimerDisplay extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
           LinearProgressIndicator(
             borderRadius: BorderRadius.circular(AppRadii.pill),
-            value: (elapsed.inMilliseconds / end.difference(startedAt).inMilliseconds)
-                .clamp(0, 1),
+            value:
+                (elapsed.inMilliseconds /
+                        end.difference(startedAt).inMilliseconds)
+                    .clamp(0, 1),
           ),
         ],
       ],
@@ -1426,7 +1465,7 @@ class _ActiveFocusProtectionCard extends StatelessWidget {
                 child: Text('• ${_focusProtectionWarningText(warning)}'),
               ),
           ],
-          if (leaseActive) ...[
+          if (leaseActive && status.emergencyAllowed) ...[
             const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
               key: const ValueKey('focus-protection-emergency-release'),
@@ -1606,7 +1645,9 @@ class _RecoveryCard extends ConsumerWidget {
           Consumer(
             builder: (context, ref, _) {
               final now = ref.watch(
-                focusSessionControllerProvider(launch).select((s) => s.clockNow),
+                focusSessionControllerProvider(
+                  launch,
+                ).select((s) => s.clockNow),
               );
               final label = _focusTimerText(endsAt.difference(now));
               return Semantics(
@@ -1708,26 +1749,39 @@ class _FocusHistoryCard extends ConsumerWidget {
         children: [
           for (final (index, session) in terminal.indexed) ...[
             if (index > 0) const Divider(height: AppSpacing.lg),
-            _historyRow(context, session, _focusClock(ref, session.startedAt, includeDate: true)),
+            _historyRow(
+              context,
+              session,
+              _focusClock(ref, session.startedAt, includeDate: true),
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _historyRow(BuildContext context, FocusSession session, String started) {
+  Widget _historyRow(
+    BuildContext context,
+    FocusSession session,
+    String started,
+  ) {
     final completed = session.status == FocusSessionStatus.completed;
     final theme = Theme.of(context);
     final details = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppMenuIcon(completed ? AppIcons.checkCircleOutline : AppIcons.cancelOutlined),
+        AppMenuIcon(
+          completed ? AppIcons.checkCircleOutline : AppIcons.cancelOutlined,
+        ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(session.label ?? 'Focus session', style: theme.textTheme.titleSmall),
+              Text(
+                session.label ?? 'Focus session',
+                style: theme.textTheme.titleSmall,
+              ),
               Text(started, style: theme.textTheme.bodySmall),
               Text(
                 '${session.actualMinutes ?? 0} min · ${session.status.code}',

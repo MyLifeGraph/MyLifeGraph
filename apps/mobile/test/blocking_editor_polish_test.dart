@@ -141,6 +141,8 @@ void main() {
       await tester.tap(find.byTooltip('Add website'));
       await tester.pumpAndSettle();
       expect(find.text('Enter a domain, e.g. instagram.com'), findsNothing);
+      await tester.tap(find.text('Entire website'));
+      await tester.pumpAndSettle();
       await tester.tap(_save);
       await tester.pumpAndSettle();
       expect(saved!.sites, {..._plan.sites, valid});
@@ -496,6 +498,8 @@ void main() {
       await _reveal(tester, domain);
       await tester.enterText(domain, 'https://NEW.example./path');
       await tester.tap(find.byTooltip('Add website'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Entire website'));
       await tester.pumpAndSettle();
       await tester.enterText(domain, 'new.example');
       await tester.tap(find.byTooltip('Add website'));

@@ -1,5 +1,12 @@
 # Android app updates
 
+Install the signed APK over the existing installation. Keep the application
+ID and signing identity stable. Uninstalling first or clearing app storage
+loses local data. On MY_PACKAGE_REPLACED the native boot receiver reconciles
+the persisted protection lease, Phone lock, Focus, Discipline and plan timers.
+Android controls Accessibility and Usage access. Recheck their actual status
+and offer the relevant setup action if missing. An update cannot grant access.
+
 ## Authority and release selection
 
 Android Settings > Account & app > About MyLifeGraph exposes `Updates` with installed version, manual `Check`, and

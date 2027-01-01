@@ -1,5 +1,15 @@
 # Architecture
 
+## Windows guest preview
+
+The x64 desktop build serves the same Flutter guest bundle from a private
+WebView2 virtual origin. Only that top-level local page can use the native
+status, catalog and save bridge. The host checks a foreground process or the
+supported browser's address control locally. It minimizes selected windows or
+covers the browser content area, leaving the address bar and tabs accessible.
+This is voluntary protection while the host is running. It needs no elevated
+service and has no account, cloud, boot or Android enforcement authority.
+
 ## Optional Streak Push extension
 
 The existing API lifespan/FCM path additionally reads Streak catch-up evidence.

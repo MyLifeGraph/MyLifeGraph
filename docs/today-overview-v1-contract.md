@@ -485,8 +485,10 @@ reload so an automatic provider rebuild cannot consume or obscure the explicit
 stale-after-mutation result.
 
 Task complete/restore and Habit complete/skip/undo update their local display
-immediately, before awaiting the command port. A small Saving indicator and
-the existing global action lock distinguish pending work. An unconfirmed write
+immediately, including the progress count, before awaiting the command port.
+Pending semantics and the global action lock protect the transition. A long
+press or the task detail action allows confirmed permanent deletion of an
+eligible ordinary task. Do not remove it optimistically. An unconfirmed write
 failure restores only the provisional overlay and reports the failure. A proven
 write is never rolled back because a later projection refresh fails. Manual
 reload is blocked during a write; external invalidations wait for it to finish.

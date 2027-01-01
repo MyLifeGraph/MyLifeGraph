@@ -10,6 +10,7 @@ import '../../../../core/theme/app_visual_tokens.dart';
 import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/navigation/root_tab_pager.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_motion_tokens.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -551,10 +552,7 @@ class _CapabilityCard extends StatelessWidget {
       return const AppCard(
         child: Row(
           children: [
-            SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            TabProgress.circular(dimension: 20),
             SizedBox(width: AppSpacing.sm),
             Expanded(child: Text('Loading Coach …')),
           ],
