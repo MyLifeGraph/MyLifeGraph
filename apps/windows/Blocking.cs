@@ -75,8 +75,12 @@ namespace MyLifeGraph {
         [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr handle,int command);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr handle);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
+        internal static bool IsForeground(IntPtr window) {
+            return window!=IntPtr.Zero && window==GetForegroundWindow() && IsWindowVisible(window) && !IsIconic(window);
+        }
         static readonly HashSet<string> Excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "MyLifeGraph","explorer","SystemSettings","Taskmgr","winlogon","consent","LockApp","LogonUI",
+            "MyLifeGraph","my_life_graph","MyLifeGraph.Auth","MyLifeGraph.Blocking","MyLifeGraph-Windows-x64-Setup",
+            "explorer","SystemSettings","Taskmgr","winlogon","consent","LockApp","LogonUI",
             "dwm","SearchHost","StartMenuExperienceHost","TextInputHost","ShellExperienceHost","ApplicationFrameHost",
             "SecurityHealthSystray","CredentialUIBroker","WindowsSecurity","msedgewebview2","Narrator","osk","Magnify",
             "RuntimeBroker","System","ctfmon","sihost","phoneexperiencehost","SecHealthUI","smartscreen"
@@ -177,7 +181,7 @@ namespace MyLifeGraph {
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out Edges bounds);
         public static Rectangle SiteBounds(IntPtr window,int top) {
             Edges rect;
-            if(window==IntPtr.Zero || window!=GetForegroundWindow() || IsIconic(window) ||
+            if(!IsForeground(window) ||
                 !GetWindowRect(window,out rect) || top<=rect.Top || top>=rect.Bottom) return Rectangle.Empty;
             return Rectangle.FromLTRB(rect.Left,top,rect.Right,rect.Bottom);
         }
@@ -241,7 +245,7 @@ namespace MyLifeGraph {
                 var active=snapshot.plans.Where(p=>p.Active(now)).ToArray();
                 if (active.Length==0) return;
                 var window=GetForegroundWindow();
-                if(window==IntPtr.Zero || IsIconic(window) || !IsWindowVisible(window))return;
+                if(!IsForeground(window))return;
                 int id;
                 GetWindowThreadProcessId(window,out id);
                 if (id==Current || id<=0)return;
@@ -259,7 +263,7 @@ namespace MyLifeGraph {
                     int still;
                     GetWindowThreadProcessId(window,out still);
                     if (denied && id==still && preferences==snapshot && !process.HasExited &&
-                        window==GetForegroundWindow() && (DateTimeOffset.Now-now).TotalMilliseconds<900)
+                        IsForeground(window) && (DateTimeOffset.Now-now).TotalMilliseconds<900)
                     {
                         if(checkSite && !DenyApp(active,app)) covered=window;
                         else ShowWindowAsync(window,6);

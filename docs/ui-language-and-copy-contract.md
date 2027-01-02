@@ -3,7 +3,8 @@
 Windows uses **Account** for the synced app, **Guest** for the separate
 offline profile and **App blocking** for this PC. During Google sign-in,
 show **Continue in your browser** with **Cancel sign-in**. A failed
-connection offers **Reload** and never implies that guest data is synced.
+account startup offers **Try again**. Guest offers only the local demo.
+Explain that confirmation and reset links open on this PC within three minutes.
 
 Today uses `Morning check-in` and `Evening check-in` on the timeline.
 Accessible labels retain the action, check-in type and known saved state

@@ -109,10 +109,9 @@ class AppConfig {
         releaseMode: kReleaseMode,
         explicitValue: coachSurfaceOverride,
       ),
-      learnedFocusPlanningPilotEnabled: learnedFocusPlanningPilotEnabled &&
-          !{'pilot', 'production'}.contains(
-            environment.trim().toLowerCase(),
-          ),
+      learnedFocusPlanningPilotEnabled:
+          learnedFocusPlanningPilotEnabled &&
+          !{'pilot', 'production'}.contains(environment.trim().toLowerCase()),
     );
   }
 
@@ -153,10 +152,10 @@ class AppConfig {
   }
 
   String get supabaseClientKey => resolveSupabaseClientKey(
-        environment: environment,
-        publishableKey: supabasePublishableKey,
-        legacyAnonKey: supabaseAnonKey,
-      );
+    environment: environment,
+    publishableKey: supabasePublishableKey,
+    legacyAnonKey: supabaseAnonKey,
+  );
 
   String get supabaseProjectRef {
     if (environment == 'staging') return stagingSupabaseProjectRef;
@@ -249,6 +248,13 @@ class AppConfig {
     final releaseTag = RegExp(
       r'^v[0-9]+\.[0-9]+\.[0-9]+-pilot\.[0-9]+(?:-rc\.[0-9]+)?$',
     ).hasMatch(appReleaseTag);
+    if (const bool.fromEnvironment('MYLIFEGRAPH_WINDOWS') &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.windows &&
+        environment == 'pilot' &&
+        RegExp(r'^windows-v[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(appReleaseTag)) {
+      return;
+    }
     final expectedChannel = environment == 'pilot' ? 'main' : 'preview';
     if (!releaseTag &&
         (sourceIdentity == null ||
@@ -262,10 +268,7 @@ class AppConfig {
 
   void validateAiServiceConfiguration() {
     validateEnvironmentConfiguration();
-    _rejectSurroundingWhitespace(
-      'AI_SERVICE_BASE_URL',
-      aiServiceBaseUrl,
-    );
+    _rejectSurroundingWhitespace('AI_SERVICE_BASE_URL', aiServiceBaseUrl);
     final uri = Uri.tryParse(aiServiceBaseUrl);
     if (uri == null ||
         !uri.hasAuthority ||
@@ -303,8 +306,12 @@ class AppConfig {
 }
 
 void validateAppEnvironment(String environment) {
-  if (!const {'development', 'test', 'staging', 'pilot'}
-      .contains(environment)) {
+  if (!const {
+    'development',
+    'test',
+    'staging',
+    'pilot',
+  }.contains(environment)) {
     throw StateError(
       'APP_ENV must be exactly development, test, staging, or pilot.',
     );
@@ -317,10 +324,7 @@ String resolveSupabaseClientKey({
   String legacyAnonKey = '',
 }) {
   validateAppEnvironment(environment);
-  _rejectSurroundingWhitespace(
-    'SUPABASE_PUBLISHABLE_KEY',
-    publishableKey,
-  );
+  _rejectSurroundingWhitespace('SUPABASE_PUBLISHABLE_KEY', publishableKey);
   _rejectSurroundingWhitespace('SUPABASE_ANON_KEY', legacyAnonKey);
   if (publishableKey.isNotEmpty &&
       !publishableKey.startsWith('sb_publishable_')) {

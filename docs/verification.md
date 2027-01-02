@@ -2,13 +2,17 @@
 
 ## Local Windows and blocking checks
 
-Use the [Windows build](local-dev.md#windows-preview) and launch the portable
-EXE separately with `--smoke`, `--smoke-blocking`, `--smoke-account` and
-`--smoke-auth` from isolated writable test folders. Check the exit code and
-`smoke-result.txt`. The first pair verifies the offline view and local status.
-The second pair loads the production welcome page in a fresh profile, checks
-bridge isolation, API reachability, the verification popup and the Google button.
-An intercepted synthetic PKCE exchange never authenticates a real account.
+Use the [Windows build](local-dev.md#windows-preview) and an empty workspace.
+Run the setup EXE with `--smoke` to extract and verify the signed manifest
+without installing shortcuts. Use the extracted `MyLifeGraph.exe` with
+`--smoke`, `--smoke-account` and `--smoke-blocking` in separate fresh
+directories. Check `ready.txt`, the actual `windows-smoke.png` and
+`smoke-result.txt`. These isolated runs use empty preferences, no user
+session and no real device rules. Test `MyLifeGraph.Auth.exe --smoke`
+separately. In `apps/mobile` run `flutter test --no-pub --dart-define=MYLIFEGRAPH_WINDOWS=true --dart-define=WINDOWS_BLOCKING_TEST_HOST=<absolute-helper-path> test/windows_shell_test.dart test/windows_auth_test.dart test/windows_blocking_native_test.dart`.
+The normal host suite runs without those defines. Verify the setup, update,
+rollback and tamper fixtures with the offline installer tests.
+
 For full acceptance, use the same test account on Windows and a phone, check
 a saved change in both directions, restart Windows and verify sign-out.
 Also run `windows_blocking_test.dart`
@@ -77,7 +81,18 @@ or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
 
-### Windows account EXE
+### Native Windows release
+
+From `791b6d4698a9f67471dc18cddc09460becccbe08`, Windows runner build
+`53299472300` and local release AOT compilation succeeded. Flutter analysis,
+173 shared tests and 17 native-configured tests passed. The packaged client
+rendered the account, guest and device views. The isolated .NET tests covered
+a signed version change, damaged transfers and fallback. Production checks
+reached the API health endpoint, the hosted challenge and a Google redirect.
+Mocked provider responses tested session exchange and restoration. No real
+user sign-in, phone round trip or live app minimization was exercised.
+
+### Prior Windows account EXE
 
 From `78a432e8c7a68e02affd3ac1817bb8029b3ab17b`, Flutter analysis,
 136 targeted Flutter tests, native rule and loopback tests and four portable

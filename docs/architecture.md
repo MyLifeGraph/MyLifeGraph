@@ -2,27 +2,32 @@
 
 ## Windows account and device boundaries
 
-The x64 client opens the existing production Flutter app at
-`https://my-life-graph.vercel.app/` in a persistent WebView2 account profile.
-The web app owns authentication, session restoration and all account reads
-and writes. The account view and its same-origin verification popup have no
-native messages, host objects or local file mappings. A connection error
-offers retry. Only an explicit switch opens the offline guest profile.
+The Windows x64 client runs the shared Flutter UI, routers, repositories and
+network clients as local AOT code. Account initializes the regular Supabase
+and authenticated FastAPI paths. Guest has its own provider scope, no
+Supabase client, no recovery state or automatic check-in import. Account
+startup failure leaves Guest and App blocking available through explicit tabs.
+Old WebView profiles stay untouched. Sign in once in the new client.
 
-Google uses the system browser. The host accepts a Google PKCE request from
-the production app for the configured Supabase project, preserves the SDK
-challenge and substitutes a per-attempt URL under the approved loopback
-origin. The listener binds exclusively to 127.0.0.1:7357 for up to three
-minutes. Only a matching host, path and one-time code can resume the app.
-Flutter exchanges the code in the original profile. The native bridge never
-receives a password, CAPTCHA response, PKCE verifier or session token.
+The SDK owns PKCE and stores the project-scoped session with Windows secure
+storage. Google opens in the default browser. Confirmation and recovery links
+also use a one-use path under `http://127.0.0.1:7357/windows/` on this PC.
+Bind the exclusive listener before requesting a link and close after one
+callback, cancellation or three minutes. The verifier stays in memory. An
+isolated WebView2 helper handles the hosted Turnstile page for email only.
+Passwords, account data and blocking commands never cross that boundary.
 
-The local guest and App blocking views use the offline bundle at a private
-virtual origin. Only those top-level pages can request device status, a
-program catalog or an explicitly confirmed plan change. Device rules apply
-while the host runs, across both modes. Selected windows are minimized and
+A native .NET helper under the Flutter process reads the existing device
+rules through the Windows user profile. The private command pipe accepts
+status, catalog and revision-checked save. Selected apps are minimized and
 matching browser content is covered while the address bar and tabs remain
-usable. No elevated service, cloud rule upload or Android permissions are involved.
+usable. The helper exits with Flutter. Rules stay local across updates.
+
+The per-user launcher verifies a signed installation manifest before opening
+the newest valid version. A separate worker checks the public GitHub
+Windows release channel after startup. It verifies the version-bound setup
+signature before staging another version for next launch. Web deployments,
+Android APK updates and Windows updates have independent lifecycles.
 
 ## Optional Streak Push extension
 

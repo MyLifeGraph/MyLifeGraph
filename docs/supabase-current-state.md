@@ -611,6 +611,11 @@ Supabase local auth config allows:
 - `http://localhost:7357`
 - `com.mylifegraph.app://login-callback/`
 
+The native Windows client uses the existing loopback redirect with a unique
+path under `http://127.0.0.1:7357/windows/` for Google, confirmation and reset.
+It requires that path to be allowed on the pilot project. The verifier stays
+in the originating process. This introduces no schema or grant changes.
+
 The two pilot web returns are `https://my-life-graph.vercel.app/` and
 `https://my-life-graph-my-life-graph-s-projects.vercel.app/`. Keep both in
 Auth redirects and both hostnames on the Turnstile widget while the alias is

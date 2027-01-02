@@ -31,6 +31,22 @@ class _WindowsBlockingPageState extends State<WindowsBlockingPage>
   String? _error;
   Timer? _expiry;
 
+  bool? _wasVisible;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_wasVisible == false &&
+        visible &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      // The settings route and the Windows tab share device rules. Refresh
+      // when returning, without replacing an editor that still owns a draft.
+      _update();
+    }
+    _wasVisible = visible;
+  }
+
   @override
   void initState() {
     super.initState();

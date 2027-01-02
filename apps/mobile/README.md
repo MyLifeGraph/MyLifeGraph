@@ -1148,14 +1148,15 @@ related writes. Begin the selected tab's own reads in the routing frame.
 Short loads avoid flashing spinners, including Coach. Slow supplementary
 Insights reads need not delay the overview.
 
-The Windows x64 EXE starts in **Account**. The production Flutter web app
-uses the same account and synced records as the phone. Sign in with Google
-or email. **Guest** keeps the original offline profile separate. **App blocking**
-opens device rules directly in either mode, even before onboarding.
-The Windows-only entry point `lib/main_windows.dart` serves these two local
-views. Pick Always, Timer or a weekly window. Windows plans stay on this PC
-and apply while open. Android permissions, budgets, Phone lock and Discipline
-are device-specific. See [local setup](../../docs/local-dev.md#windows-preview).
+The installed Windows x64 client starts in **Account**. The native Flutter
+entry point `lib/main_windows.dart` shares the phone's authenticated data
+paths. Sign in once with Google or email. **Guest** opens a separate local
+workspace. Previous browser profiles remain untouched. **App blocking**
+opens device rules directly before or after sign-in. Pick Always, Timer or a
+weekly window. Windows plans stay on this PC and apply while the app runs.
+Phone lock, Android budgets, Discipline and permissions are device-specific.
+Use the Start menu or desktop shortcut to receive signed Windows updates on
+the next launch. See [local setup](../../docs/local-dev.md#windows-preview).
 
 The saved theme loads alongside SDK initialization. A completed preference
 read supplies the first frame directly. If it is still pending, startup

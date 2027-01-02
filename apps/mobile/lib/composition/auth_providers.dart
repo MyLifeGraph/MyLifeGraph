@@ -43,14 +43,10 @@ final authRepositoryProvider = Provider<AuthRepository?>((ref) {
               .requiresPilotParticipation,
           isHostedEnvironment: ref.watch(appConfigProvider).isHostedEnvironment,
           requiresAuthCaptcha: ref.watch(appConfigProvider).requiresAuthCaptcha,
-          pendingAccountDeletionResolver: ({
-            required userId,
-            required accessToken,
-          }) =>
-              ref.read(accountDeletionCoordinatorProvider).resume(
-                    userId: userId,
-                    accessToken: accessToken,
-                  ),
+          pendingAccountDeletionResolver:
+              ({required userId, required accessToken}) => ref
+                  .read(accountDeletionCoordinatorProvider)
+                  .resume(userId: userId, accessToken: accessToken),
           guestCheckInMigrator: (userId) async {
             final prefs = await SharedPreferences.getInstance();
             if (!prefs.containsKey(GuestQuickCheckInDataSource.storageKey)) {
@@ -66,10 +62,7 @@ final authRepositoryProvider = Provider<AuthRepository?>((ref) {
               if (entry.evening == null && entry.morning == null) {
                 return;
               }
-              await remote.mergeEntryForUser(
-                userId: userId,
-                entry: entry,
-              );
+              await remote.mergeEntryForUser(userId: userId, entry: entry);
             }
             await prefs.remove(GuestQuickCheckInDataSource.storageKey);
           },
@@ -90,18 +83,18 @@ class AuthNotice {
 
 final authControllerProvider =
     StateNotifierProvider<AuthController, AsyncValue<AppSession?>>((ref) {
-  final repository = ref.watch(authRepositoryProvider);
-  return AuthController(
-    repository,
-    clearCoachCredentials: () =>
-        ref.read(coachCredentialStoreProvider).deleteAllCoachCredentials(),
-    cancelCoachResponse: () =>
-        ref.read(coachResponseCancellationAuthorityProvider).cancel(),
-    onPasswordRecoveryStateChanged: (active) {
-      ref.read(passwordRecoveryActiveProvider.notifier).state = active;
-    },
-  );
-});
+      final repository = ref.watch(authRepositoryProvider);
+      return AuthController(
+        repository,
+        clearCoachCredentials: () =>
+            ref.read(coachCredentialStoreProvider).deleteAllCoachCredentials(),
+        cancelCoachResponse: () =>
+            ref.read(coachResponseCancellationAuthorityProvider).cancel(),
+        onPasswordRecoveryStateChanged: (active) {
+          ref.read(passwordRecoveryActiveProvider.notifier).state = active;
+        },
+      );
+    });
 
 class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
   AuthController(
@@ -109,10 +102,10 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
     void Function(bool active)? onPasswordRecoveryStateChanged,
     Future<void> Function()? clearCoachCredentials,
     void Function()? cancelCoachResponse,
-  })  : _onPasswordRecoveryStateChanged = onPasswordRecoveryStateChanged,
-        _clearCoachCredentials = clearCoachCredentials ?? _noSecretCleanup,
-        _cancelCoachResponse = cancelCoachResponse ?? _noCoachCancellation,
-        super(const AsyncValue.loading()) {
+  }) : _onPasswordRecoveryStateChanged = onPasswordRecoveryStateChanged,
+       _clearCoachCredentials = clearCoachCredentials ?? _noSecretCleanup,
+       _cancelCoachResponse = cancelCoachResponse ?? _noCoachCancellation,
+       super(const AsyncValue.loading()) {
     unawaited(_load());
     _subscription = _repository?.authStateChanges.listen(
       _handleAuthChange,
@@ -225,9 +218,7 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
   Future<void> signInWithGoogle({bool confirmed18OrOlder = false}) async {
     _authGeneration += 1;
     final repository = _requireRepository();
-    await repository.signInWithGoogle(
-      confirmed18OrOlder: confirmed18OrOlder,
-    );
+    await repository.signInWithGoogle(confirmed18OrOlder: confirmed18OrOlder);
   }
 
   Future<void> acceptCurrentPilotParticipation() async {
@@ -236,8 +227,8 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
       throw StateError('A synced account session is required.');
     }
     final generation = ++_authGeneration;
-    final profile =
-        await _requireRepository().acceptCurrentPilotParticipation();
+    final profile = await _requireRepository()
+        .acceptCurrentPilotParticipation();
     if (_canCommit(generation)) {
       state = AsyncValue.data(AppSession.authenticated(profile));
     }
@@ -331,10 +322,7 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
     _authGeneration += 1;
     state = AsyncValue.data(
       AppSession.authenticated(
-        session.profile.withDailyPreparationBudget(
-          minutes,
-          revision: revision,
-        ),
+        session.profile.withDailyPreparationBudget(minutes, revision: revision),
       ),
     );
   }
@@ -421,10 +409,7 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
     state = AsyncValue.data(
       AppSession.deletionRecovery(
         session.profile,
-        AccountDeletionRecovery(
-          deletionId: result.deletionId,
-          result: result,
-        ),
+        AccountDeletionRecovery(deletionId: result.deletionId, result: result),
       ),
     );
   }
@@ -441,7 +426,11 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
 
   bool _canCommit(int generation) => mounted && generation == _authGeneration;
 
+  bool get _windowsGuest =>
+      const bool.fromEnvironment('MYLIFEGRAPH_WINDOWS') && _repository == null;
+
   Future<void> _restorePasswordRecoveryState() async {
+    if (_windowsGuest) return;
     try {
       final preferences = await SharedPreferences.getInstance();
       final active =
@@ -463,13 +452,11 @@ class AuthController extends StateNotifier<AsyncValue<AppSession?>> {
   }
 
   Future<bool> _persistPasswordRecoveryActive(bool active) {
+    if (_windowsGuest) return Future.value(true);
     final operation = _recoveryWriteTail.then((_) async {
       try {
         final preferences = await SharedPreferences.getInstance();
-        return preferences.setBool(
-          passwordRecoveryActivePreferenceKey,
-          active,
-        );
+        return preferences.setBool(passwordRecoveryActivePreferenceKey, active);
       } catch (_) {
         return false;
       }
