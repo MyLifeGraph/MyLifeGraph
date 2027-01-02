@@ -1,0 +1,52 @@
+name: Windows native runner
+on:
+  push:
+    tags: ['windows-engine-*']
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+          flutter-version: '3.44.0'
+      - name: Compile Flutter runner and locked Windows plugins
+        shell: pwsh
+        working-directory: apps/mobile
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The signed release gets its AOT code and assets on the publishing PC.
+          'import "package:flutter/widgets.dart"; void main() => runApp(const SizedBox.shrink());' | Set-Content lib/engine_only.dart
+          flutter build windows --release --no-pub --target=lib/engine_only.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $runner = "build/windows/x64/runner/Release"
+          $out = "$env:GITHUB_WORKSPACE/windows-engine"
+          New-Item "$out/data" -ItemType Directory -Force | Out-Null
+          Copy-Item "$runner/my_life_graph.exe" $out
+          Get-ChildItem $runner -File -Filter '*.dll' | Copy-Item -Destination $out
+          Copy-Item "$runner/data/icudtl.dat" "$out/data/"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC" -Recurse -Filter msvcp140.dll | Where-Object FullName -Match '\\x64\\Microsoft.VC143.CRT\\' | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$crt) { throw 'MSVC runtime not found' }
+          foreach ($dll in @('msvcp140.dll', 'msvcp140_atomic_wait.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            Copy-Item (Join-Path $crt.DirectoryName $dll) $out
+          }
+          $version = flutter --version --machine | ConvertFrom-Json
+          $version.frameworkRevision | Set-Content "$out/flutter-revision.txt"
+          git rev-parse HEAD | Set-Content "$out/runner-revision.txt"
+          Get-ChildItem $out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-engine
+          path: windows-engine
+          if-no-files-found: error
+          retention-days: 1
