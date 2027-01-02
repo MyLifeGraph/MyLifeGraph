@@ -13,10 +13,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
-        with:
-          channel: stable
-          flutter-version: '3.44.0'
+      - name: Fetch pinned Flutter SDK
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch 3.44.0 https://github.com/flutter/flutter.git $sdk
+          if ((git -C $sdk rev-parse HEAD) -ne '559ffa3f75e7402d65a8def9c28389a9b2e6fe42') { throw 'Wrong Flutter revision' }
+          "$sdk/bin" >> $env:GITHUB_PATH
       - name: Compile Flutter runner and locked Windows plugins
         shell: pwsh
         working-directory: apps/mobile
