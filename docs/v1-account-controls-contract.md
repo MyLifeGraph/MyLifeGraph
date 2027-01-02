@@ -1,5 +1,12 @@
 # Account Controls Contract
 
+Windows **Account** uses native Flutter with the same account, sign-out and
+data controls as the phone. The SDK restores a secure Windows session after
+the first sign-in. **Guest** is a separate offline profile.
+Switching tabs keeps the account session open. Use Settings to sign out
+before sharing the PC. Guest data and device blocking rules are never
+imported into an account by switching tabs or signing in.
+
 Settings starts with a compact profile summary. Account details and timezone
 controls open in a separate view on phones and beside the menu on wide layouts.
 Back returns to Settings on phones. Privacy & data contains notices,

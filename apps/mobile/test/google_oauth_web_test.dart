@@ -51,8 +51,12 @@ void main() {
         expect(uri.path, '/auth/v1/authorize');
         expect(uri.queryParameters['provider'], 'google');
         expect(uri.queryParameters['redirect_to'], origin);
+        expect(uri.queryParameters['flow_type'], 'pkce');
         expect(uri.queryParameters['code_challenge_method'], 's256');
-        expect(uri.queryParameters['code_challenge'], isNotEmpty);
+        expect(
+          uri.queryParameters['code_challenge'],
+          matches(RegExp(r'^[A-Za-z0-9_-]{43}$')),
+        );
         expect(storage._items, hasLength(1));
         expect(url, isNot(contains(storage._items.values.single)));
         web.window.dispatchEvent(web.Event('pagehide'));

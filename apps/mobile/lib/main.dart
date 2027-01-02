@@ -22,18 +22,18 @@ Future<void> main() async {
     _e2eSemanticsHandles.add(SemanticsBinding.instance.ensureSemantics());
   }
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(config),
-        plannerOwnerProvider.overrideWith(
-          (ref) => ref.watch(skillsetPreferenceScopeProvider),
-        ),
-        appThemeSelectionProvider.overrideWith(
-          () => AppThemeSelectionController(startup: theme),
-        ),
-      ],
-      child: const PersonalOptimizationApp(),
-    ),
-  );
+  runApp(applicationScope(config, theme));
 }
+
+Widget applicationScope(AppConfig config, StartupTheme theme) => ProviderScope(
+  overrides: [
+    appConfigProvider.overrideWithValue(config),
+    plannerOwnerProvider.overrideWith(
+      (ref) => ref.watch(skillsetPreferenceScopeProvider),
+    ),
+    appThemeSelectionProvider.overrideWith(
+      () => AppThemeSelectionController(startup: theme),
+    ),
+  ],
+  child: const PersonalOptimizationApp(),
+);

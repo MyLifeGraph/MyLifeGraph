@@ -1,12 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 import '../time/profile_timezone.dart';
+import 'windows_auth_storage.dart';
 
 class AppBootstrap {
   const AppBootstrap._();
 
-  static Future<void> initialize(AppConfig config) async {
+  static Future<void> initialize(
+    AppConfig config, {
+    bool isolatedWindowsProfile = false,
+  }) async {
     config.validateEnvironmentConfiguration();
     config.validateAiServiceConfiguration();
     config.validateSupabaseConfiguration();
@@ -24,6 +29,12 @@ class AppBootstrap {
       // belong in Authorization. The value may still be a legacy anon JWT
       // during the bounded staging transition.
       publishableKey: config.supabaseClientKey,
+      authOptions: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+          ? windowsAuthOptions(
+              Uri.parse(config.supabaseUrl),
+              isolated: isolatedWindowsProfile,
+            )
+          : const FlutterAuthClientOptions(),
     );
     // Let SDK storage I/O start before decoding the timezone database.
     initializeProfileTimeZones();

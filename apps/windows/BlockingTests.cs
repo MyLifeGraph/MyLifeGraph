@@ -1,13 +1,64 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Web.Script.Serialization;
 
 namespace MyLifeGraph {
     static class BlockingTests {
+        static readonly JavaScriptSerializer json=new JavaScriptSerializer();
         static void Expect(bool ok,[System.Runtime.CompilerServices.CallerLineNumber] int line=0) {
             if(!ok) throw new Exception("Windows blocking assertion failed at line "+line+".");
         }
+        static string Request(int id,string name,string data="{}") {
+            return json.Serialize(new {id=id,name=name,data=data});
+        }
+        static Dictionary<string,object> Result(string line,int id) {
+            var message=json.Deserialize<Dictionary<string,object>>(line);
+            Expect((int)message["id"]==id);
+            return (Dictionary<string,object>)message["result"];
+        }
+        static Process StartWithPipes(string path,string args) {
+            return Process.Start(new ProcessStartInfo(path,args) {
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+            });
+        }
+        static Dictionary<string,object> Exchange(Process child,int id,string name) {
+            child.StandardInput.WriteLine(Request(id,name));
+            var answer=child.StandardOutput.ReadLineAsync();
+            Expect(answer.Wait(8000));
+            return Result(answer.Result,id);
+        }
+        static void CheckPipes(string helper) {
+            using(var child=StartWithPipes(helper,"--smoke-blocking "+Process.GetCurrentProcess().Id)) {
+                try {
+                    var status=Exchange(child,1,"status");
+                    Expect(!(bool)status["enabled"] && (int)status["revision"]==0);
+                    var apps=(System.Collections.ICollection)Exchange(child,2,"catalog")["apps"];
+                    Expect(apps.Count==0);
+                    Expect((bool)Exchange(child,3,"save")["error"]);
+                    child.StandardInput.Close();
+                    Expect(child.WaitForExit(8000) && child.ExitCode==0);
+                    Expect(child.StandardOutput.ReadToEnd()=="");
+                } finally {if(!child.HasExited)child.Kill();}
+            }
+            // Hold the helper pipe open while the simulated Flutter process exits.
+            using(var parent=StartWithPipes(Process.GetCurrentProcess().MainModule.FileName,"--lifetime-fixture"))
+            using(var child=StartWithPipes(helper,"--smoke-blocking "+parent.Id)) {
+                try {
+                    Expect(!(bool)Exchange(child,1,"status")["enabled"]);
+                    parent.StandardInput.Close();
+                    Expect(parent.WaitForExit(8000) && parent.ExitCode==0);
+                    Expect(child.WaitForExit(8000) && child.ExitCode==0);
+                } finally {
+                    if(!parent.HasExited)parent.Kill();
+                    if(!child.HasExited)child.Kill();
+                }
+            }
+        }
         static void Main(string[] args) {
+            if(args.Length==1 && args[0]=="--lifetime-fixture"){Console.ReadLine();return;}
+            CheckPipes(args[1]);
             var rule=new WindowRule{weekdays=new[]{7},startMinute=1380,endMinute=60};
             Expect(rule.Active(new DateTime(2026,1,4,23,00,00)));
             Expect(rule.Active(new DateTime(2026,1,5,0,45,00)));
@@ -35,17 +86,25 @@ namespace MyLifeGraph {
             Expect(Blocking.Matches("example.com/shorts%2fother","example.com/shorts%2Fother"));
             Expect(!Blocking.Matches("example.com/shorts%252Fother","example.com/shorts%2Fother"));
             Expect(Blocking.SiteBounds(IntPtr.Zero,45).IsEmpty);
-            foreach(var name in new[]{"explorer","MyLifeGraph","SystemSettings","Taskmgr","winlogon","C:\\bad"})
+            foreach(var name in new[]{"explorer","MyLifeGraph","my_life_graph","MyLifeGraph.Auth","MyLifeGraph.Blocking",
+                "MyLifeGraph-Windows-x64-Setup","SystemSettings","Taskmgr","winlogon","C:\\bad"})
                 Expect(!Blocking.Safe(name));
             string dir=Directory.CreateDirectory(Path.Combine(args[0],"test-"+Guid.NewGuid().ToString("N"))).FullName;
             string file=Path.Combine(dir,"plans.json");
-            var payload=new JavaScriptSerializer().Serialize(new Preferences{enabled=true,plans=plans});
+            var payload=json.Serialize(new Preferences{enabled=true,plans=plans});
             using(var rules=new Blocking(dir)){
+                bool approved=false;
+                int hidden=0;
+                var protocol=new BlockingProtocol(rules,()=>approved,()=>hidden++);
                 Expect(!rules.Status().enabled);
-                try {rules.Save(payload,()=>false);throw new Exception();}catch(OperationCanceledException){}
-                Expect(!rules.Status().enabled && !File.Exists(file));
-                Expect(rules.Save(payload,()=>true).revision==1);
-                try {rules.Save(payload,()=>true);throw new Exception();}catch(InvalidOperationException){}
+                Expect((bool)Result(protocol.Reply(Request(1,"save",payload)),1)["cancelled"]);
+                Expect(!rules.Status().enabled && !File.Exists(file) && hidden==0);
+                approved=true;
+                Expect((int)Result(protocol.Reply(Request(2,"save",payload)),2)["revision"]==1);
+                Expect((bool)Result(protocol.Reply(Request(3,"save",payload)),3)["error"]);
+                Expect((bool)Result(protocol.Reply(Request(4,"unknown")),4)["error"]);
+                Expect((bool)Result(protocol.Reply("invalid"),0)["error"]);
+                Expect((bool)Result(protocol.Reply(Request(5,"status")),5)["enabled"] && hidden==1);
             }
             using(var rules=new Blocking(dir)){
                 Expect(rules.Status().enabled && rules.Status().plans[0].sites[0]=="youtube.com/shorts");
@@ -57,7 +116,7 @@ namespace MyLifeGraph {
             }
             File.Delete(file);
             Directory.Delete(dir);
-            Console.WriteLine("OK - Windows plans, times, processes, paths, permission, concurrent save and restore");
+            Console.WriteLine("OK - Windows pipes, smoke isolation, plans, times, processes, paths, permission, stale save and restore");
         }
     }
 }

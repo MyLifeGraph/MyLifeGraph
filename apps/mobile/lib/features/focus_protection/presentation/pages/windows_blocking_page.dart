@@ -12,27 +12,61 @@ import '../../domain/blocking_plan.dart';
 import 'blocking_page.dart';
 
 class WindowsBlockingPage extends StatefulWidget {
-  const WindowsBlockingPage({super.key, this.command = windowsBlockingCommand});
+  const WindowsBlockingPage({
+    super.key,
+    this.command = windowsBlockingCommand,
+    this.standalone = false,
+  });
+  final bool standalone;
   final Future<Map> Function(String, [Map?]) command;
   @override
   State<WindowsBlockingPage> createState() => _WindowsBlockingPageState();
 }
 
-class _WindowsBlockingPageState extends State<WindowsBlockingPage> {
+class _WindowsBlockingPageState extends State<WindowsBlockingPage>
+    with WidgetsBindingObserver {
   List<BlockingPlan>? _plans;
   int _revision = 0;
   bool _enabled = false, _busy = false;
   String? _error;
   Timer? _expiry;
 
+  bool? _wasVisible;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_wasVisible == false &&
+        visible &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      // The settings route and the Windows tab share device rules. Refresh
+      // when returning, without replacing an editor that still owns a draft.
+      _update();
+    }
+    _wasVisible = visible;
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _update();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Both local views edit the same device rules. Never replace an open draft
+    // or its revision if a plan changed while this view was in the background.
+    if (state == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _update();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _expiry?.cancel();
     super.dispose();
   }
@@ -189,7 +223,7 @@ class _WindowsBlockingPageState extends State<WindowsBlockingPage> {
         MediaQuery.textScalerOf(context).scale(16) >= 24;
     return AppPage(
       title: 'App blocking',
-      backFallback: AppRoutes.settings,
+      backFallback: widget.standalone ? null : AppRoutes.settings,
       maxWidth: 720,
       children: [
         if (_error != null)

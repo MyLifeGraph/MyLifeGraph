@@ -11,6 +11,7 @@ import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_liquid_glass.dart';
 import '../../../../core/widgets/app_brand_mark.dart';
 import '../../../../core/widgets/app_surface.dart';
+import '../../application/desktop_auth_links.dart';
 import '../../domain/auth_failure.dart';
 import '../../domain/auth_captcha.dart';
 import '../captcha/auth_captcha_challenge.dart';
@@ -49,9 +50,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   String? _accountHelpMessage;
   bool _accountHelpFailed = false;
   bool _adultPilotConfirmed = false;
+  DesktopAuthLinks? _links;
 
   @override
   void dispose() {
+    _links?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -79,6 +82,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     }
     final config = ref.watch(appConfigProvider);
     final authNotice = ref.watch(authNoticeProvider);
+    _links = ref.watch(authRepositoryProvider)?.desktopLinks;
     final isBusy = _submitting || authState.isLoading;
     final profileUnavailable =
         authState.error is MissingProfileInvariantException;
@@ -98,7 +102,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     void back() => _open(inbox ? _Access.register : _Access.welcome);
     final showEmail = !welcome && !inbox;
     final help = _accountHelpMessage;
-    return PopScope(
+    final form = PopScope(
       canPop: welcome,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !isBusy && !welcome) back();
@@ -174,7 +178,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
               if (config.requiresPilotParticipation && !inbox)
                 const SizedBox(height: 16),
-              if (welcome) ...[
+              if (welcome &&
+                  const bool.fromEnvironment('MYLIFEGRAPH_WINDOWS') &&
+                  config.useMockData) ...[
+                _GuestAction(onTap: isBusy ? null : _continueAsGuest),
+              ] else if (welcome) ...[
                 JourneyButton(
                   'Continue with Google',
                   leading: CustomPaint(
@@ -298,6 +306,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           ),
         ),
       ),
+    );
+    final links = _links;
+    if (links == null) return form;
+    return ValueListenableBuilder<DesktopAuthStep?>(
+      valueListenable: links,
+      child: form,
+      builder: (_, step, child) => step == null
+          ? child!
+          : _DesktopSignIn(step: step, cancel: links.cancel),
     );
   }
 
@@ -512,6 +529,65 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   }
 }
 
+class _DesktopSignIn extends StatelessWidget {
+  const _DesktopSignIn({required this.step, required this.cancel});
+
+  final DesktopAuthStep step;
+  final VoidCallback cancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, message) = switch (step) {
+      DesktopAuthStep.browser => (
+        'Continue in your browser',
+        'Finish signing in with Google, then return to MyLifeGraph.',
+      ),
+      DesktopAuthStep.confirmation => (
+        'Check your inbox',
+        'Keep this window open and open the confirmation link on this PC within 3 minutes.',
+      ),
+      DesktopAuthStep.recovery => (
+        'Check your inbox',
+        'If your account exists, open the reset link on this PC within 3 minutes. Keep this window open.',
+      ),
+      DesktopAuthStep.exchanging => (
+        'Finishing sign-in',
+        'Keep this window open while we check your account.',
+      ),
+      DesktopAuthStep.expired => (
+        'Sign-in timed out',
+        'Start again to get a new link.',
+      ),
+      DesktopAuthStep.failed => (
+        'Sign-in failed',
+        'Check your connection and start again.',
+      ),
+    };
+    final failed =
+        step == DesktopAuthStep.expired || step == DesktopAuthStep.failed;
+    return Scaffold(
+      body: JourneyFrame(
+        title: title,
+        phase: .36,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            JourneyNotice(message: message, isError: failed),
+            const SizedBox(height: AppSpacing.lg),
+            if (step == DesktopAuthStep.exchanging)
+              const LinearProgressIndicator()
+            else
+              OutlinedButton(
+                onPressed: cancel,
+                child: Text(failed ? 'Back' : 'Cancel sign-in'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _PilotPreSignupNotice extends StatelessWidget {
   const _PilotPreSignupNotice({
     required this.contactEmail,
@@ -639,8 +715,9 @@ class _GuestAction extends StatelessWidget {
   const _GuestAction({required this.onTap});
 
   static const title = 'Continue as guest';
-  static const subtitle =
-      'Local demo. Setup stays here; check-ins may transfer on sign-in.';
+  static const subtitle = bool.fromEnvironment('MYLIFEGRAPH_WINDOWS')
+      ? 'Local demo. Your data stays separate from your account.'
+      : 'Local demo. Setup stays here; check-ins may transfer on sign-in.';
   final VoidCallback? onTap;
 
   @override

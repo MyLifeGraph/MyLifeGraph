@@ -2,9 +2,20 @@
 
 ## Local Windows and blocking checks
 
-Use the [Windows build](local-dev.md#windows-preview) and run the output EXE
-with `--smoke` from its folder. A separate profile checks Flutter rendering
-and local status without enabling real blocking. Also run `windows_blocking_test.dart`
+Use the [Windows build](local-dev.md#windows-preview) and an empty workspace.
+Run the setup EXE with `--smoke` to extract and verify the signed manifest
+without installing shortcuts. Use the extracted `MyLifeGraph.exe` with
+`--smoke`, `--smoke-account` and `--smoke-blocking` in separate fresh
+directories. Check `ready.txt`, the actual `windows-smoke.png` and
+`smoke-result.txt`. These isolated runs use empty preferences, no user
+session and no real device rules. Test `MyLifeGraph.Auth.exe --smoke`
+separately. In `apps/mobile` run `flutter test --no-pub --dart-define=MYLIFEGRAPH_WINDOWS=true --dart-define=WINDOWS_BLOCKING_TEST_HOST=<absolute-helper-path> test/windows_shell_test.dart test/windows_auth_test.dart test/windows_blocking_native_test.dart`.
+The normal host suite runs without those defines. Verify the setup, update,
+rollback and tamper fixtures with the offline installer tests.
+
+For full acceptance, use the same test account on Windows and a phone, check
+a saved change in both directions, restart Windows and verify sign-out.
+Also run `windows_blocking_test.dart`
 and `blocking_plan_setup_test.dart`. Native rule checks do not prove browser
 address visibility, actual app minimization or OEM accessibility behavior.
 On Android check a signed upgrade in place, whole-site and path-only rules,
@@ -69,6 +80,26 @@ preflights. Reject the guest archive and unrelated origins. A provider redirect
 or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
+
+### Native Windows release
+
+From `791b6d4698a9f67471dc18cddc09460becccbe08`, Windows runner build
+`53299472300` and local release AOT compilation succeeded. Flutter analysis,
+173 shared tests and 17 native-configured tests passed. The packaged client
+rendered the account, guest and device views. The isolated .NET tests covered
+a signed version change, damaged transfers and fallback. Production checks
+reached the API health endpoint, the hosted challenge and a Google redirect.
+Mocked provider responses tested session exchange and restoration. No real
+user sign-in, phone round trip or live app minimization was exercised.
+
+### Prior Windows account EXE
+
+From `78a432e8c7a68e02affd3ac1817bb8029b3ab17b`, Flutter analysis,
+136 targeted Flutter tests, native rule and loopback tests and four portable
+EXE scenarios passed. The separate Flutter browser test runner stalled
+while loading the OAuth suite on Windows. The EXE exercised the production
+Google button and the SDK exchange with a synthetic code intercepted locally.
+No live user session or cross-device write was used.
 
 ### Android blocked-app playback
 

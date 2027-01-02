@@ -2,15 +2,41 @@
 
 ## Windows preview
 
-On Windows x64, resolve Flutter packages in `apps/mobile` first. From the
-project root run `powershell.exe -NoProfile -File apps/windows/build.ps1`.
-Use the installed x64 .NET Framework compiler and Evergreen WebView2 runtime.
-The build checks a pinned WebView2 SDK package and Microsoft signatures, builds
-the Flutter guest bundle without a CDN, then runs the native rule tests.
-Keep `MyLifeGraph.exe`, the three DLLs, `LICENSE.txt` and `ui` together in
-`apps/mobile/build/windows-local`. Run the EXE from that folder. Its own profile
-lives under `%LOCALAPPDATA%\MyLifeGraph\Windows`. Do not distribute profiles,
-test results or screenshots. Use `-SkipFlutter` only for local host iteration.
+Use Windows x64, the repository Flutter version, .NET Framework 4.8 and
+Evergreen WebView2 for the email challenge. Resolve the locked packages in
+`apps/mobile`. From a clean source revision use the following build path.
+
+1. With publication approval, push an annotated `windows-engine-*` tag for
+   `.github/workflows/windows-engine.yml`. The Windows runner builds the C++
+   shell and locked plugins without backend credentials. Check the workflow
+   and exact commit before downloading its one-day `windows-engine` artifact.
+   Reuse only with unchanged runner, plugin and workflow inputs.
+2. Supply the existing public pilot Flutter client environment through the
+   publishing process. Use only a publishable key. The bundle pins the public
+   app, API and project origins and contains no operator secrets. Run
+   `powershell.exe -NoProfile -File apps/windows/build.ps1 -RunnerDir <runner> -OutputDir <fresh-bundle> -Version X.Y.Z`.
+   The AOT bundle, native helpers and device tests run locally. The script
+   compares the runner and local Flutter revisions.
+3. Run `powershell.exe -NoProfile -File apps/windows/build-installer.ps1 -RunTests`.
+   Test the bundle and use
+   `powershell.exe -NoProfile -File apps/windows/build-installer.ps1 -InputDir <fresh-bundle> -OutputDir <signed> -Version X.Y.Z`.
+   Use the original signing account on the publishing PC. Only `0.1.0`
+   initializes the non-exportable RSA key `MyLifeGraph.Windows.Release.v1`.
+   Losing it requires a new manual trust transition. Signatures protect
+   updates and installed contents. The setup has no Authenticode certificate.
+4. After verification, publish a separate stable GitHub release for the
+   annotated `windows-vX.Y.Z` tag, with `--latest=false`, the exact
+   `MyLifeGraph-Windows-x64-Setup.exe`, its `.sig` and `SHA256SUMS`.
+   Download and compare the bytes. Keep Android assets and release selection
+   independent. Never package user profiles, rules or signing material.
+
+The installer targets `%LOCALAPPDATA%\Programs\MyLifeGraph`. Open the
+shortcut to check for updates asynchronously. The newest verified version
+starts next time. Keep port 7357 free while signing in with Google or opening
+email confirmation and reset links on this PC. Email verification uses the
+existing public challenge page. No web server is required locally.
+`%LOCALAPPDATA%\MyLifeGraph\Windows\plans.json` stays in place. Old browser
+profiles remain separate from the new Flutter preferences and session.
 
 ## Coach Sol profile
 

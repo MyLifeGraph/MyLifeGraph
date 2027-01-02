@@ -5,6 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/contracts/account_deletion.dart';
 import '../../../core/supabase/supabase_tables.dart';
+import '../application/desktop_auth_links.dart';
+import 'desktop_auth_links_stub.dart'
+    if (dart.library.io) 'windows_auth_links.dart';
 import 'google_oauth_native.dart'
     if (dart.library.js_interop) 'google_oauth_web.dart';
 import 'guest_setup_data_source.dart';
@@ -30,6 +33,7 @@ class AuthRepository {
     required bool useMockData,
     GuestSetupDataSource guestSetupDataSource = const GuestSetupDataSource(),
     GoogleOAuthLauncher? googleOAuthLauncher,
+    DesktopAuthLinks? desktopAuthLinks,
     GuestCheckInMigrator? guestCheckInMigrator,
     PilotParticipationGateway? pilotParticipationGateway,
     PendingAccountDeletionResolver? pendingAccountDeletionResolver,
@@ -39,6 +43,9 @@ class AuthRepository {
   }) : _useMockData = useMockData,
        _guestSetupDataSource = guestSetupDataSource,
        _googleOAuthLauncher = googleOAuthLauncher,
+       desktopLinks =
+           desktopAuthLinks ??
+           (useMockData ? null : createDesktopAuthLinks(_client)),
        _guestCheckInMigrator = guestCheckInMigrator,
        _pilotParticipationGateway = pilotParticipationGateway,
        _pendingAccountDeletionResolver = pendingAccountDeletionResolver,
@@ -50,6 +57,7 @@ class AuthRepository {
   final bool _useMockData;
   final GuestSetupDataSource _guestSetupDataSource;
   final GoogleOAuthLauncher? _googleOAuthLauncher;
+  final DesktopAuthLinks? desktopLinks;
   final GuestCheckInMigrator? _guestCheckInMigrator;
   final PilotParticipationGateway? _pilotParticipationGateway;
   final PendingAccountDeletionResolver? _pendingAccountDeletionResolver;
@@ -166,16 +174,19 @@ class AuthRepository {
     String? captchaToken,
   }) async {
     _requirePilotParticipationConfirmation(confirmed18OrOlder);
-    final response = await _client.auth.signUp(
-      email: email,
-      password: password,
-      emailRedirectTo: authRedirectUrl(),
-      data: {
-        if (name != null && name.trim().isNotEmpty) 'display_name': name.trim(),
-      },
-      captchaToken: validateAuthCaptchaToken(
-        requiredForEnvironment: _requiresAuthCaptcha,
-        token: captchaToken,
+    final response = await _sendEmailLink(
+      (redirectTo) => _client.auth.signUp(
+        email: email,
+        password: password,
+        emailRedirectTo: redirectTo,
+        data: {
+          if (name != null && name.trim().isNotEmpty)
+            'display_name': name.trim(),
+        },
+        captchaToken: validateAuthCaptchaToken(
+          requiredForEnvironment: _requiresAuthCaptcha,
+          token: captchaToken,
+        ),
       ),
     );
     final user = response.user;
@@ -199,23 +210,34 @@ class AuthRepository {
     final redirectTo = authRedirectUrl();
     final opened =
         await (_googleOAuthLauncher?.call(redirectTo) ??
+            desktopLinks?.openGoogle() ??
             launchGoogleOAuth(_client, redirectTo));
     if (!opened) {
       throw const AuthException('Google sign-in could not be opened.');
     }
   }
 
+  Future<T> _sendEmailLink<T>(
+    Future<T> Function(String) send, {
+    bool recovery = false,
+  }) =>
+      desktopLinks?.sendEmail(send, recovery: recovery) ??
+      send(authRedirectUrl());
+
   Future<void> requestPasswordReset({
     required String email,
     String? captchaToken,
   }) async {
-    await _client.auth.resetPasswordForEmail(
-      email.trim(),
-      redirectTo: authRedirectUrl(),
-      captchaToken: validateAuthCaptchaToken(
-        requiredForEnvironment: _requiresAuthCaptcha,
-        token: captchaToken,
+    await _sendEmailLink(
+      (redirectTo) => _client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: redirectTo,
+        captchaToken: validateAuthCaptchaToken(
+          requiredForEnvironment: _requiresAuthCaptcha,
+          token: captchaToken,
+        ),
       ),
+      recovery: true,
     );
   }
 
@@ -223,13 +245,15 @@ class AuthRepository {
     required String email,
     String? captchaToken,
   }) async {
-    await _client.auth.resend(
-      type: OtpType.signup,
-      email: email.trim(),
-      emailRedirectTo: authRedirectUrl(),
-      captchaToken: validateAuthCaptchaToken(
-        requiredForEnvironment: _requiresAuthCaptcha,
-        token: captchaToken,
+    await _sendEmailLink(
+      (redirectTo) => _client.auth.resend(
+        type: OtpType.signup,
+        email: email.trim(),
+        emailRedirectTo: redirectTo,
+        captchaToken: validateAuthCaptchaToken(
+          requiredForEnvironment: _requiresAuthCaptcha,
+          token: captchaToken,
+        ),
       ),
     );
   }
@@ -260,12 +284,14 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
+    desktopLinks?.cancel();
     await _client.auth.signOut();
     await _clearGuestActiveFlag();
     _cachedSession = null;
   }
 
   Future<void> signOutAfterAccountDeletion() async {
+    desktopLinks?.cancel();
     try {
       await _client.auth.signOut();
     } finally {
@@ -410,7 +436,12 @@ class AuthRepository {
     );
   }
 
+  // Windows presents two independent workspaces in the same process.
+  bool get _separateGuest =>
+      const bool.fromEnvironment('MYLIFEGRAPH_WINDOWS') && _isHostedEnvironment;
+
   Future<void> _migrateGuestCheckIns(String userId) async {
+    if (_separateGuest) return;
     try {
       await _guestCheckInMigrator?.call(userId);
     } catch (_) {
@@ -419,6 +450,7 @@ class AuthRepository {
   }
 
   Future<void> _clearGuestActiveFlag() async {
+    if (_separateGuest) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.get(_Prefs.guestActive) != false) {
       await prefs.setBool(_Prefs.guestActive, false);
