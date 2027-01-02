@@ -32,7 +32,7 @@ class BlockingPreviewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE
                 restart()
             },
             emergency = Button(context).apply {
-                text = "Hold 5 seconds for emergency release"
+                text = EmergencyMethod.from(custom.optJSONObject("emergency")).label
                 // Matching decoration and semantics only; no real release authority.
                 setOnClickListener { }
             },

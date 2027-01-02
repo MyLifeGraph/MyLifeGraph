@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_category_visuals.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/theme/app_visual_tokens.dart';
@@ -165,7 +166,7 @@ class _FullWeekContent extends StatelessWidget {
       loading: () => const Center(
         child: Padding(
           padding: EdgeInsets.all(AppSpacing.md),
-          child: CircularProgressIndicator(),
+          child: TabProgress.circular(dimension: 24),
         ),
       ),
       error: (_, __) => Semantics(

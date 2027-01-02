@@ -660,10 +660,7 @@ class _PersonalStudyPatternCard extends StatelessWidget {
               padding: EdgeInsets.all(AppSpacing.lg),
               child: Row(
                 children: [
-                  SizedBox.square(
-                    dimension: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  TabProgress.circular(dimension: 22),
                   SizedBox(width: AppSpacing.md),
                   Expanded(child: Text('Loading personal study pattern…')),
                 ],
@@ -928,10 +925,7 @@ class _SleepRecommendationCard extends StatelessWidget {
           loading: () => const Row(
             key: Key('sleep-recommendation-loading'),
             children: [
-              SizedBox.square(
-                dimension: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              TabProgress.circular(dimension: 22),
               SizedBox(width: AppSpacing.md),
               Expanded(child: Text('Loading sleep recommendation…')),
             ],
@@ -1303,10 +1297,7 @@ class _SkillsetProfileCard extends StatelessWidget {
       child: skillset.when(
         loading: () => const Row(
           children: [
-            SizedBox.square(
-              dimension: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            TabProgress.circular(dimension: 22),
             SizedBox(width: AppSpacing.md),
             Expanded(child: Text('Loading example skill profile…')),
           ],

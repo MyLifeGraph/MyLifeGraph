@@ -1,5 +1,16 @@
 # Verification And Agent Automation
 
+## Local Windows and blocking checks
+
+Use the [Windows build](local-dev.md#windows-preview) and run the output EXE
+with `--smoke` from its folder. A separate profile checks Flutter rendering
+and local status without enabling real blocking. Also run `windows_blocking_test.dart`
+and `blocking_plan_setup_test.dart`. Native rule checks do not prove browser
+address visibility, actual app minimization or OEM accessibility behavior.
+On Android check a signed upgrade in place, whole-site and path-only rules,
+timers, the two emergency entry points and the independent Discipline guard.
+Use a physical device for NFC and system permission checks.
+
 For Sol upgrades, run the VPS installer and profile tests, the Coach provider
 and Flutter suites, plus `supabase/tests/coach_operator_sol61_standard_test.sql`.
 Reproduce the reviewed profile with the pinned CLI. Capture a synthetic request

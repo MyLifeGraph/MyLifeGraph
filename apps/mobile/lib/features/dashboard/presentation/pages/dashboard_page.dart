@@ -11,6 +11,7 @@ import '../../../../core/navigation/app_routes.dart';
 import '../../../../core/navigation/tab_preview.dart';
 import '../../../../core/theme/app_icons.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_editor.dart';
 import '../../../../core/widgets/app_page.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../../../quick_action/domain/habit_v1.dart';
@@ -140,9 +141,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       );
     }
     final projectionCurrent =
-        commands.projectionStatus == TodayProjectionStatus.current &&
-        loaded != null &&
-        !snapshot.isRefreshing;
+        commands.canMutate && loaded != null && !snapshot.isRefreshing;
     final data = visibleSnapshot;
     final localDate = data.localDate;
     final fullWeek = _showFullWeek && localDate != null
@@ -182,6 +181,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         onOpenPlanner: () => context.push(AppRoutes.planner),
         onComplete: _completeTask,
         onRestore: _restoreTask,
+        onDelete: _deleteTask,
         onStartFocus: (task) => context.push(
           '${AppRoutes.deepWork}?target_kind=task&target_id=${task.id}',
         ),
@@ -332,6 +332,47 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       successMessage: 'Task completed.',
       command: (controller, targetDate) =>
           controller.completeTask(taskId: task.id, targetDate: targetDate),
+    );
+  }
+
+  Future<void> _deleteTask(PlanItem task) async {
+    if (task.isDeadlinePlanManaged) return;
+    final controller = ref.read(todayCommandControllerProvider.notifier);
+    final state = ref.read(todayCommandControllerProvider);
+    final snapshot =
+        state.displayedSnapshot ??
+        ref.read(dashboardSnapshotProvider).valueOrNull;
+    if (!state.canMutate || snapshot?.origin != DashboardOrigin.account) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AppConfirmationDialog(
+        title: 'Delete task?',
+        subject: task.title,
+        message: 'This also removes future reservations. You can’t undo it.',
+        icon: AppIcons.deleteOutline,
+        confirmLabel: 'Delete',
+        destructive: true,
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    final current = ref.read(todayCommandControllerProvider);
+    if (!identical(
+          controller,
+          ref.read(todayCommandControllerProvider.notifier),
+        ) ||
+        !current.canMutate ||
+        !identical(
+          snapshot,
+          current.displayedSnapshot ??
+              ref.read(dashboardSnapshotProvider).valueOrNull,
+        )) {
+      _showTaskMessage('Today changed. Check the task again.');
+      return;
+    }
+    await _runTaskCommand<void>(
+      successMessage: 'Task deleted.',
+      command: (controller, targetDate) =>
+          controller.deleteTask(task: task, targetDate: targetDate),
     );
   }
 
@@ -553,6 +594,9 @@ class _DashboardHome extends StatelessWidget {
                             const SizedBox(height: AppSpacing.md),
                             TodayOverviewSections(
                               snapshot: snapshot,
+                              visibleProgress: commands.visibleProgress(
+                                snapshot,
+                              ),
                               canExecute: canExecute,
                               actions: overviewActions,
                               latestCheckInSource: snapshot.localDate == null

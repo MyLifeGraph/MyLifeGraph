@@ -3,25 +3,112 @@ package com.mylifegraph.app
 import java.net.IDN
 import java.net.URI
 
-/** Only hosts are retained: never URL paths, queries, page text or credentials. */
+/** Address paths are transient. Only an explicitly chosen rule may store a path. */
 object BlockingDomains {
-    fun host(value: String): String? = runCatching {
-        val input = value.trim()
-        val uri = URI(if (input.contains("://")) input else "https://$input")
+    private val label = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+    private val escaped = Regex("%([0-9a-fA-F]{2})")
+    private val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
+    fun host(value: String): String? = address(value)?.substringBefore('/')
+
+    fun address(value: String): String? = runCatching {
+        val input = value.trim().substringBefore('#').substringBefore('?')
+        val uri = URI(if (scheme.containsMatchIn(input)) input else "https://$input")
         require(uri.scheme.lowercase() in setOf("https", "http") && uri.userInfo == null)
         val authority = uri.rawAuthority ?: error("Missing host")
         require(!authority.contains('@') && !authority.contains('%') && !authority.contains('['))
-        val name = uri.host ?: authority.substringBefore(':').also {
-            if (authority.contains(':')) require(authority.substringAfter(':').toIntOrNull() in 1..65535)
-        }
+        if (authority.contains(':')) require(authority.substringAfter(':').toIntOrNull() in 1..65535)
+        val name = uri.host ?: authority.substringBefore(':')
         val host = IDN.toASCII(name, IDN.USE_STD3_ASCII_RULES).lowercase().trimEnd('.')
-        require(host.length in 3..253 && host.contains('.') &&
-            host.split('.').all { it.matches(Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")) })
-        host
+        require(host.length in 3..253 && host.contains('.') && host.split('.').all(label::matches))
+        val raw = uri.rawPath.orEmpty()
+        if (raw.isEmpty() || raw == "/") return@runCatching host
+        val path = escaped.replace(if (raw.any { it.code > 127 }) URI(uri.toASCIIString()).rawPath else raw) {
+            val ch = it.groupValues[1].toInt(16).toChar()
+            if (ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch in "-._~") ch.toString()
+            else it.value.uppercase()
+        }
+        // Keep encoded slashes distinct and resolve dot segments.
+        val parts = mutableListOf<String>()
+        for (part in path.drop(1).split('/')) when (part) {
+            "." -> Unit
+            ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+            else -> parts.add(part)
+        }
+        host + ("/" + parts.joinToString("/")).trimEnd('/')
     }.getOrNull()
 
-    fun matches(host: String, domain: String): Boolean =
-        host == domain || host.endsWith(".$domain")
+    fun validRule(rule: String): Boolean {
+        val path = rule.substringAfter('/', "")
+        return path.length < 1024 && !rule.contains("//") &&
+            !rule.contains("%00") && !rule.contains("%0D") && !rule.contains("%0A") &&
+            address(rule) == rule
+    }
+
+    fun matches(address: String, rule: String): Boolean {
+        val host = address.substringBefore('/')
+        val domain = rule.substringBefore('/')
+        if (host != domain && !host.endsWith(".$domain")) return false
+        if (domain.length == rule.length) return true
+        val path = rule.substring(domain.length)
+        val end = host.length + path.length
+        return address.startsWith(path, host.length) && (address.length == end || address.getOrNull(end) == '/')
+    }
+
+    // Discard any unconfigured suffix (e.g. a video id) before observation,
+    // metering, or a redirect can retain the current target.
+    fun selectedTarget(address: String, rules: Sequence<String>): String? {
+        var path: String? = null
+        for (rule in rules) {
+            if (!matches(address, rule)) continue
+            val prefix = rule.substringAfter('/', "")
+            if (path == null || prefix.length > path.length) path = prefix
+        }
+        val host = address.substringBefore('/')
+        return when (path) {
+            null -> null
+            "" -> host
+            else -> "$host/$path"
+        }
+    }
+}
+
+/** Close the preceding interval before changing target, including same-browser tab changes. */
+class WebsiteMeter {
+    private var since = 0L
+
+    fun advance(previous: String?, now: Long, record: (String, Long) -> Unit) {
+        val elapsed = now - since
+        since = now
+        if (previous != null && elapsed in 1..5000) record(previous, elapsed)
+    }
+}
+
+/** A time slice is recorded once per browser, even with overlapping rules.
+ * Legacy host-only buckets never count as evidence for a specific path. */
+object WebsiteBudget {
+    private fun pathId(rule: String): String {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(rule.substringAfter('/').toByteArray(Charsets.UTF_8))
+        return java.math.BigInteger(1, bytes).toString(16)
+    }
+
+    fun bucket(address: String, rules: Sequence<String>): String? {
+        val host = address.substringBefore('/')
+        var matched = false
+        val paths = sortedSetOf<String>()
+        for (rule in rules) {
+            if (!BlockingDomains.matches(address, rule)) continue
+            matched = true
+            if ('/' in rule) paths.add(pathId(rule))
+        }
+        if (!matched) return null
+        return if (paths.isEmpty()) host else host + ":" + paths.joinToString(",")
+    }
+
+    fun includes(bucket: String, rule: String): Boolean {
+        if (!BlockingDomains.matches(bucket.substringBefore(':'), rule.substringBefore('/'))) return false
+        return '/' !in rule || (':' in bucket && pathId(rule) in bucket.substringAfter(':').split(','))
+    }
 }
 
 /** Only called for the known browser address-bar nodes, never page content. */
@@ -37,6 +124,9 @@ object BlockingBrowserAddress {
 
     fun host(packageName: String, value: String): String? =
         BlockingDomains.host(address(packageName, value))
+
+    fun target(packageName: String, value: String): String? =
+        BlockingDomains.address(address(packageName, value))
 
     fun isNeutral(packageName: String, value: String): Boolean =
         address(packageName, value) == "about:blank"
@@ -94,8 +184,9 @@ object BlockingEditPolicy {
     }
 
     // A temporary editing window is not permission to release protection.
-    fun requireEmergencyAllowed(strictEnabled: Boolean) {
+    fun requireEmergencyAllowed(strictEnabled: Boolean, phoneLocked: Boolean = false) {
         check(!strictEnabled) { "Turn off Discipline mode first." }
+        check(!phoneLocked) { "Phone lock is active." }
     }
 
     fun requireEditable(locked: Boolean, focusActive: Boolean) {

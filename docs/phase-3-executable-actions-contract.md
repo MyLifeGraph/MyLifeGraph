@@ -73,6 +73,7 @@ not infer or generate them.
 | Task | `complete` | `todo` or `in_progress` | Set `done` and `completed_at` | A lost response is reconciled by exact mutation timestamp/state; `restore` returns it to `todo` |
 | Task | `postpone` | `todo` or `in_progress` | Move the deadline to a strictly later instant | Transition or deadline-undo loss is reconciled by exact mutation timestamp/deadline |
 | Task | `cancel` | `todo` or `in_progress` | Set `cancelled` and `cancelled_at` | A lost response is reconciled by exact mutation timestamp/state; `restore` returns it to `todo` |
+| Task | Today delete | Confirmed ordinary task | Owner-scoped permanent deletion after checking the displayed task and current version | No undo. Reject stale or protected targets and retain linked history. Planner cancellation remains separate |
 | Task | `restore` | `done` or `cancelled` | Set `todo`; clear `completed_at` and `cancelled_at` | Exact state/timestamp readback reconciles restore and direct undo response loss |
 | Habit | `create` | none | Insert a manual active habit with one typed cadence | Retry reuses the client UUID and converges after an ambiguous committed response |
 | Habit | `edit` | manual active or paused | Replace manual definition while preserving ownership metadata | Exact requested-field/timestamp readback reconciles a committed response loss |

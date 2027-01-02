@@ -41,127 +41,247 @@ class _ObservedReport extends CorrelationReport {
 }
 
 void main() {
-  test('optional watch data fails closed independently of the original report', () {
-    final original = _personalPatterns();
-    final parsed = _personalPatterns(watch: [
-      {'pair':'steps_mood','days':14,'count':15,'coefficient':0.99},
-      {'pair':'bad','days':14,'count':14,'coefficient':0.9},
-      {'pair':'rest_energy','days':14,'count':14,'coefficient':double.nan},
-    ]);
-    expect(parsed.watchAssociations, isEmpty);
-    expect(parsed.evidenceFingerprint, original.evidenceFingerprint);
-    expect(parsed.correlationPoints.length, original.correlationPoints.length);
+  testWidgets('ready account cards do not wait for stored notes', (
+    tester,
+  ) async {
+    final notes = Completer<List<Insight>>();
+    final sleep = Completer<SleepRecommendation?>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          _realSurfaceOverride(),
+          _skillsetSelectionOverride(),
+          insightsProvider.overrideWith((_) => notes.future),
+          personalPatternsProvider.overrideWith(
+            (_) async => _personalPatterns(),
+          ),
+          sleepRecommendationProvider.overrideWith((_) => sleep.future),
+        ],
+        child: const MaterialApp(home: Scaffold(body: InsightsPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byKey(const Key('personal-study-pattern-panel')),
+      findsOneWidget,
+    );
+    expect(find.text('Loading sleep recommendation…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    sleep.complete(_sleepRecommendation(SleepRecommendationStatus.ready));
+    await tester.pumpAndSettle();
+    expect(find.text('Loading sleep recommendation…'), findsNothing);
+    expect(find.text('Sleep start'), findsOneWidget);
+    await tester.tap(find.text('Advanced'));
+    await tester.pumpAndSettle();
+    final tab = find.byKey(const Key('insights-advanced-pane-discovered'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pump();
+    expect(find.text('No stored patterns yet.'), findsNothing);
+    notes.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load account insights.'), findsOneWidget);
+    expect(find.text('No stored patterns yet.'), findsNothing);
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sleep start'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
+
+  test(
+    'optional watch data fails closed independently of the original report',
+    () {
+      final original = _personalPatterns();
+      final parsed = _personalPatterns(
+        watch: [
+          {'pair': 'steps_mood', 'days': 14, 'count': 15, 'coefficient': 0.99},
+          {'pair': 'bad', 'days': 14, 'count': 14, 'coefficient': 0.9},
+          {
+            'pair': 'rest_energy',
+            'days': 14,
+            'count': 14,
+            'coefficient': double.nan,
+          },
+        ],
+      );
+      expect(parsed.watchAssociations, isEmpty);
+      expect(parsed.evidenceFingerprint, original.evidenceFingerprint);
+      expect(
+        parsed.correlationPoints.length,
+        original.correlationPoints.length,
+      );
+    },
+  );
   for (final sparse in [true, false]) {
-    testWidgets('Watch observations are separate on Overview and Top patterns, sparse=$sparse', (tester) async {
-      final report = _ObservedReport(metrics: sparse ? [] : correlationMetrics);
-      await tester.pumpWidget(ProviderScope(overrides: [
-        _skillsetSelectionOverride(), _realSurfaceOverride(),
-        insightsProvider.overrideWith((_) async => const []),
-        correlationReportProvider.overrideWith((_) async => report),
-        personalPatternsProvider.overrideWith((_) async => _personalPatterns(watch: [
-          {'pair':'steps_mood','days':14,'count':14,'coefficient':0.75,'consistent':true},
-          {'pair':'rest_energy','days':14,'count':8,'coefficient':-0.65,'consistent':false},
-          {'pair':'steps_sleep','days':30,'count':20,'coefficient':0.25,'consistent':false},
-        ])),
-        sleepRecommendationProvider.overrideWith((_) async => _sleepRecommendation(SleepRecommendationStatus.ready)),
-      ],child: MaterialApp(theme: AppTheme.liquidGlass, home: const Scaffold(body: InsightsPage()))));
-      await tester.pumpAndSettle();
-      expect(find.text('Steps & mood'), findsOneWidget);
-      expect(find.textContaining('Consistent · 14 days'), findsOneWidget);
-      expect(find.textContaining('Exploratory · 8 days'), findsOneWidget);
-      expect(find.text('+0.75'), findsOneWidget);
-      expect(find.text('−0.65'), findsOneWidget);
-      expect(find.byIcon(AppIcons.footprints), findsOneWidget);
-      expect(find.byIcon(AppIcons.heartbeat), findsOneWidget);
-      final steps = find.byKey(const ValueKey('watch-bar-Steps & mood'));
-      final resting = find.byKey(const ValueKey('watch-bar-Resting heart rate & energy'));
-      expect(steps, findsNothing);
-      expect(resting, findsNothing);
-      expect(find.textContaining('next night'), findsNothing);
-      await tester.tap(find.text('Advanced'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Top patterns').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Top patterns').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Steps & mood'), findsOneWidget);
-      Iterable<double?> halves(Finder bar) => tester
-          .widgetList<FractionallySizedBox>(find.descendant(
-            of: bar, matching: find.byType(FractionallySizedBox),
-          ))
-          .map((box) => box.widthFactor);
-      expect(halves(steps), [0, .75]);
-      expect(halves(resting), [.65, 0]);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 900);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      await tester.pumpAndSettle();
-      expect(find.text('−0.65'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'Watch observations are separate on Overview and Top patterns, sparse=$sparse',
+      (tester) async {
+        final report = _ObservedReport(
+          metrics: sparse ? [] : correlationMetrics,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              _skillsetSelectionOverride(),
+              _realSurfaceOverride(),
+              insightsProvider.overrideWith((_) async => const []),
+              correlationReportProvider.overrideWith((_) async => report),
+              personalPatternsProvider.overrideWith(
+                (_) async => _personalPatterns(
+                  watch: [
+                    {
+                      'pair': 'steps_mood',
+                      'days': 14,
+                      'count': 14,
+                      'coefficient': 0.75,
+                      'consistent': true,
+                    },
+                    {
+                      'pair': 'rest_energy',
+                      'days': 14,
+                      'count': 8,
+                      'coefficient': -0.65,
+                      'consistent': false,
+                    },
+                    {
+                      'pair': 'steps_sleep',
+                      'days': 30,
+                      'count': 20,
+                      'coefficient': 0.25,
+                      'consistent': false,
+                    },
+                  ],
+                ),
+              ),
+              sleepRecommendationProvider.overrideWith(
+                (_) async =>
+                    _sleepRecommendation(SleepRecommendationStatus.ready),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.liquidGlass,
+              home: const Scaffold(body: InsightsPage()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Steps & mood'), findsOneWidget);
+        expect(find.textContaining('Consistent · 14 days'), findsOneWidget);
+        expect(find.textContaining('Exploratory · 8 days'), findsOneWidget);
+        expect(find.text('+0.75'), findsOneWidget);
+        expect(find.text('−0.65'), findsOneWidget);
+        expect(find.byIcon(AppIcons.footprints), findsOneWidget);
+        expect(find.byIcon(AppIcons.heartbeat), findsOneWidget);
+        final steps = find.byKey(const ValueKey('watch-bar-Steps & mood'));
+        final resting = find.byKey(
+          const ValueKey('watch-bar-Resting heart rate & energy'),
+        );
+        expect(steps, findsNothing);
+        expect(resting, findsNothing);
+        expect(find.textContaining('next night'), findsNothing);
+        await tester.tap(find.text('Advanced'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Top patterns').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Top patterns').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Steps & mood'), findsOneWidget);
+        Iterable<double?> halves(Finder bar) => tester
+            .widgetList<FractionallySizedBox>(
+              find.descendant(
+                of: bar,
+                matching: find.byType(FractionallySizedBox),
+              ),
+            )
+            .map((box) => box.widthFactor);
+        expect(halves(steps), [0, .75]);
+        expect(halves(resting), [.65, 0]);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 900);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpAndSettle();
+        expect(find.text('−0.65'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final sparse in [true, false]) {
-    testWidgets('personal cards skip the unused example ranking, sparse=$sparse', (
-      tester,
-    ) async {
-      final report = _ObservedReport(metrics: sparse ? [] : correlationMetrics);
+    testWidgets(
+      'personal cards skip the unused example ranking, sparse=$sparse',
+      (tester) async {
+        final report = _ObservedReport(
+          metrics: sparse ? [] : correlationMetrics,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              _skillsetSelectionOverride(),
+              _realSurfaceOverride(),
+              insightsProvider.overrideWith((_) async => const []),
+              correlationReportProvider.overrideWith((_) async => report),
+              personalPatternsProvider.overrideWith(
+                (_) async => _personalPatterns(),
+              ),
+              sleepRecommendationProvider.overrideWith(
+                (_) async =>
+                    _sleepRecommendation(SleepRecommendationStatus.ready),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.liquidGlass,
+              home: const Scaffold(body: InsightsPage()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Overview'), findsOneWidget);
+        await tester.tap(find.text('Advanced'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Overview'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(report.rankings, 0);
+      },
+    );
+  }
+
+  testWidgets(
+    'Overview defers the first Advanced mount and retains it after visiting',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            _skillsetSelectionOverride(),
-            _realSurfaceOverride(),
-            insightsProvider.overrideWith((_) async => const []),
-            correlationReportProvider.overrideWith((_) async => report),
-            personalPatternsProvider.overrideWith((_) async => _personalPatterns()),
-            sleepRecommendationProvider.overrideWith(
-              (_) async => _sleepRecommendation(SleepRecommendationStatus.ready),
-            ),
-          ],
+          overrides: _loadedOverrides(),
           child: MaterialApp(
-            theme: AppTheme.liquidGlass,
+            theme: AppTheme.dark,
             home: const Scaffold(body: InsightsPage()),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Overview'), findsOneWidget);
+      final pane = find.byKey(
+        const Key('insights-advanced-pane-trend'),
+        skipOffstage: false,
+      );
+      expect(pane, findsNothing);
       await tester.tap(find.text('Advanced'));
       await tester.pumpAndSettle();
+      final visited = tester.element(pane);
       await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(report.rankings, 0);
-    });
-  }
-
-  testWidgets('Overview defers the first Advanced mount and retains it after visiting', (tester) async {
-    tester.view
-      ..physicalSize = const Size(390, 844)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: _loadedOverrides(),
-        child: MaterialApp(
-          theme: AppTheme.dark,
-          home: const Scaffold(body: InsightsPage()),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final pane = find.byKey(const Key('insights-advanced-pane-trend'), skipOffstage: false);
-    expect(pane, findsNothing);
-    await tester.tap(find.text('Advanced'));
-    await tester.pumpAndSettle();
-    final visited = tester.element(pane);
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
-    expect(tester.element(pane), same(visited));
-  });
+      expect(tester.element(pane), same(visited));
+    },
+  );
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final theme in {
@@ -370,10 +490,13 @@ void main() {
               'Sleep duration · 7h 30m median': AppIcons.bedOutlined,
               'Sleep quality · 8/10 median': AppIcons.starFourOutlined,
             }.entries) {
-              expect(find.descendant(
-                of: find.byKey(ValueKey('overview-metric-${metric.key}')),
-                matching: find.byIcon(metric.value),
-              ), findsOneWidget);
+              expect(
+                find.descendant(
+                  of: find.byKey(ValueKey('overview-metric-${metric.key}')),
+                  matching: find.byIcon(metric.value),
+                ),
+                findsOneWidget,
+              );
             }
           }
           if (mode == 'focus') {
@@ -490,33 +613,59 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [
-          _skillsetSelectionOverride(), _demoSurfaceOverride(),
-          insightsProvider.overrideWith((_) async => const []),
-          skillsetProfileProvider.overrideWith((_) async => _skillsetProfile()),
-          correlationReportProvider.overrideWith((_) async => CorrelationReport(
-            windowDays: 14, metrics: correlationMetrics,
-            points: [for (var i = 0; i < 14; i++) CorrelationDataPoint(
-              date: DateTime(2026, 7, 1 + i),
-              values: {'sleep_hours': 6 + i / 5, 'useful_progress': 2 + i / 5},
-            )],
-            results: const [CorrelationResult(metricAId: 'sleep_hours', metricBId: 'useful_progress',
-              sampleSize: 14, coefficient: 1,
-              summary: 'Example data: longer sleep and higher rated progress appear together. Association does not prove cause.')],
-          )),
-        ],
-        child: MaterialApp(theme: AppTheme.liquidGlass, debugShowCheckedModeBanner: false,
-          builder: (context, child) => AppBackdrop(child: child!),
-          home: const Scaffold(body: InsightsPage())),
-      ));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            _skillsetSelectionOverride(),
+            _demoSurfaceOverride(),
+            insightsProvider.overrideWith((_) async => const []),
+            skillsetProfileProvider.overrideWith(
+              (_) async => _skillsetProfile(),
+            ),
+            correlationReportProvider.overrideWith(
+              (_) async => CorrelationReport(
+                windowDays: 14,
+                metrics: correlationMetrics,
+                points: [
+                  for (var i = 0; i < 14; i++)
+                    CorrelationDataPoint(
+                      date: DateTime(2026, 7, 1 + i),
+                      values: {
+                        'sleep_hours': 6 + i / 5,
+                        'useful_progress': 2 + i / 5,
+                      },
+                    ),
+                ],
+                results: const [
+                  CorrelationResult(
+                    metricAId: 'sleep_hours',
+                    metricBId: 'useful_progress',
+                    sampleSize: 14,
+                    coefficient: 1,
+                    summary:
+                        'Example data: longer sleep and higher rated progress appear together. Association does not prove cause.',
+                  ),
+                ],
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.liquidGlass,
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => AppBackdrop(child: child!),
+            home: const Scaffold(body: InsightsPage()),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Advanced'));
       await captureCatalog(tester, 'compare');
       final details = find.byKey(const ValueKey('compare-method-details'));
       await tester.ensureVisible(details);
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: details, matching: find.text('Details')));
+      await tester.tap(
+        find.descendant(of: details, matching: find.text('Details')),
+      );
       await captureCatalog(tester, 'compare-details');
       expect(tester.takeException(), isNull);
     });
@@ -654,10 +803,7 @@ void main() {
       if (scenario == 'stable-empty') {
         expect(find.text('Your check-ins'), findsOneWidget);
         expect(find.text('Stable'), findsNothing);
-        expect(
-          find.text('Median · 7 observed days'),
-          findsNWidgets(2),
-        );
+        expect(find.text('Median · 7 observed days'), findsNWidgets(2));
       } else if (scenario == 'pattern-error') {
         expect(
           find.byKey(const Key('personal-study-pattern-error')),
@@ -1016,10 +1162,17 @@ void main() {
           final details = find.byKey(const ValueKey('compare-method-details'));
           await tester.ensureVisible(details);
           await tester.pumpAndSettle();
-          await tester.tap(find.descendant(of: details, matching: find.text('Details')));
+          await tester.tap(
+            find.descendant(of: details, matching: find.text('Details')),
+          );
           await tester.pumpAndSettle();
-          expect(find.text('These signals moderately move together in this window.'), findsOneWidget);
-          await tester.tap(find.descendant(of: details, matching: find.text('Details')));
+          expect(
+            find.text('These signals moderately move together in this window.'),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.descendant(of: details, matching: find.text('Details')),
+          );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
@@ -2473,7 +2626,9 @@ void main() {
       final methodTile = find.byKey(const ValueKey('compare-method-details'));
       await tester.ensureVisible(methodTile);
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: methodTile, matching: find.text('Details')));
+      await tester.tap(
+        find.descendant(of: methodTile, matching: find.text('Details')),
+      );
       await tester.pumpAndSettle();
       scrollable.position.jumpTo(scrollOffsetBefore);
       await tester.pumpAndSettle();
@@ -3021,7 +3176,9 @@ SleepRecommendation _sleepRecommendation(
   });
 }
 
-PersonalPatterns _personalPatterns({List<Object>? watch}) => PersonalPatterns.fromJson({
+PersonalPatterns _personalPatterns({
+  List<Object>? watch,
+}) => PersonalPatterns.fromJson({
   if (watch != null) 'watch_associations': watch,
   'contract_version': 'personal-patterns-v1',
   'status': 'stable',

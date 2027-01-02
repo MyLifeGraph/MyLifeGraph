@@ -23,6 +23,8 @@ abstract interface class TodayTaskCommandPort {
 
   Future<TaskUndoToken> cancelTask(String taskId);
 
+  Future<void> deleteTask(PlanItem task);
+
   Future<TaskUndoToken> postponeTask({
     required String taskId,
     required DateTime newDeadline,
@@ -68,6 +70,7 @@ class TodayCommandState {
     required Set<String> completedTaskIds,
     required Set<String> restoredTaskIds,
     required Set<String> deletedTaskIds,
+    this.removedTaskId,
     required Set<String> updatingTaskIds,
     required Set<String> updatingHabitIds,
     required Map<String, String?> habitOutcomeOverrides,
@@ -94,6 +97,39 @@ class TodayCommandState {
   final Set<String> completedTaskIds;
   final Set<String> restoredTaskIds;
   final Set<String> deletedTaskIds;
+  // Only permanent removal hides a row from history. Cancel remains restorable.
+  final String? removedTaskId;
+
+  TodayProgress? visibleProgress(DashboardSnapshot snapshot) {
+    final progress = snapshot.progress;
+    if (progress == null ||
+        !snapshot.isTodayOverview ||
+        (completedTaskIds.isEmpty &&
+            restoredTaskIds.isEmpty &&
+            habitOutcomeOverrides.isEmpty &&
+            removedTaskId == null)) {
+      return progress;
+    }
+    var completed = progress.completed;
+    var total = progress.total;
+    for (final task in snapshot.todayTasks) {
+      if (task.id == removedTaskId) {
+        total--;
+        if (task.isCompleted) completed--;
+      } else if (completedTaskIds.contains(task.id) && !task.isCompleted) {
+        completed++;
+      } else if (restoredTaskIds.contains(task.id) && task.isCompleted) {
+        completed--;
+      }
+    }
+    for (final habit in snapshot.todayHabits) {
+      if (!habitOutcomeOverrides.containsKey(habit.id)) continue;
+      if (habit.outcome == 'completed') completed--;
+      if (habitOutcomeOverrides[habit.id] == 'completed') completed++;
+    }
+    return TodayProgress(completed: completed, total: total);
+  }
+
   final Set<String> updatingTaskIds;
   final Set<String> updatingHabitIds;
   final Map<String, String?> habitOutcomeOverrides;
@@ -106,6 +142,7 @@ class TodayCommandState {
   TodayCommandState copyWith({
     TodayProjectionStatus? projectionStatus,
     Object? displayedSnapshot = _unset,
+    Object? removedTaskId = _unset,
     Set<String>? completedTaskIds,
     Set<String>? restoredTaskIds,
     Set<String>? deletedTaskIds,
@@ -121,6 +158,9 @@ class TodayCommandState {
       completedTaskIds: completedTaskIds ?? this.completedTaskIds,
       restoredTaskIds: restoredTaskIds ?? this.restoredTaskIds,
       deletedTaskIds: deletedTaskIds ?? this.deletedTaskIds,
+      removedTaskId: identical(removedTaskId, _unset)
+          ? this.removedTaskId
+          : removedTaskId as String?,
       updatingTaskIds: updatingTaskIds ?? this.updatingTaskIds,
       updatingHabitIds: updatingHabitIds ?? this.updatingHabitIds,
       habitOutcomeOverrides:
@@ -280,6 +320,21 @@ class TodayCommandController extends StateNotifier<TodayCommandState> {
     );
   }
 
+  Future<TodayCommandResult<void>> deleteTask({
+    required PlanItem task,
+    required DateTime targetDate,
+  }) {
+    if (task.isDeadlinePlanManaged) {
+      return Future.value(const TodayCommandResult.ignored());
+    }
+    return _runTask<void>(
+      taskId: task.id,
+      targetDate: targetDate,
+      mutation: (commands) => commands.deleteTask(task),
+      removing: true,
+    );
+  }
+
   Future<TodayCommandResult<TaskUndoToken>> cancelTask({
     required String taskId,
     required DateTime targetDate,
@@ -395,6 +450,7 @@ class TodayCommandController extends StateNotifier<TodayCommandState> {
     required DateTime targetDate,
     required Future<T> Function(TodayTaskCommandPort commands) mutation,
     String? optimisticStatus,
+    bool removing = false,
   }) async {
     if (!mounted ||
         !state.canMutate ||
@@ -418,6 +474,7 @@ class TodayCommandController extends StateNotifier<TodayCommandState> {
         } else {
           state = state.copyWith(
             projectionStatus: TodayProjectionStatus.refreshingAfterMutation,
+            removedTaskId: removing ? taskId : state.removedTaskId,
           );
         }
       }
@@ -476,6 +533,7 @@ class TodayCommandController extends StateNotifier<TodayCommandState> {
       state = state.copyWith(
         projectionStatus: TodayProjectionStatus.current,
         displayedSnapshot: fresh,
+        removedTaskId: null,
         completedTaskIds: const {},
         restoredTaskIds: const {},
         deletedTaskIds: const {},

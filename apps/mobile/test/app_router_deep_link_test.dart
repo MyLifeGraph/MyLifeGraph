@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_life_graph/app.dart';
+import 'package:my_life_graph/composition/dashboard_providers.dart';
+import 'package:my_life_graph/composition/projection_refresh_providers.dart';
+import 'package:my_life_graph/features/dashboard/presentation/pages/dashboard_page.dart';
+import 'package:my_life_graph/features/insights/presentation/pages/insights_page.dart';
 import 'package:my_life_graph/core/supabase/supabase_providers.dart';
 import 'package:my_life_graph/core/config/app_config.dart';
 import 'package:my_life_graph/core/navigation/app_router.dart';
@@ -35,11 +39,16 @@ void main() {
         Future.value(AppSession.guest(_guestProfile)),
       );
       var insightsReads = 0;
+      var todayReads = 0;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             appConfigProvider.overrideWithValue(_testConfig),
             authRepositoryProvider.overrideWithValue(repository),
+            dashboardSnapshotProvider.overrideWith((ref) {
+              todayReads++;
+              return ref.watch(dashboardRepositoryProvider).getSnapshot();
+            }),
             insightsProvider.overrideWith((ref) async {
               insightsReads++;
               return const [];
@@ -65,12 +74,62 @@ void main() {
         expect(insightsReads, 0);
       }
       router.go(AppRoutes.insights);
+      await tester.pump();
+      expect(find.byType(InsightsPage), findsNothing);
+      expect(insightsReads, 1);
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
       expect(insightsReads, 1);
       expect(find.text('Overview'), findsWidgets);
+      final beforeReturn = todayReads;
+      router.go(AppRoutes.dashboard);
+      await tester.pump();
+      expect(find.byType(DashboardPage), findsNothing);
+      expect(todayReads, beforeReturn + 1);
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(todayReads, beforeReturn + 1);
+      expect(find.byType(DashboardPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('foreign changes invalidate previews while tabs are unmounted', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appConfigProvider.overrideWithValue(_testConfig),
+          authRepositoryProvider.overrideWithValue(
+            _DelayedAuthRepository(
+              Future.value(AppSession.guest(_guestProfile)),
+            ),
+          ),
+        ],
+        child: const PersonalOptimizationApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PersonalOptimizationApp)),
+    );
+    final router = container.read(appRouterProvider);
+    router.go(AppRoutes.insights);
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardPage), findsNothing);
+    final today = container.read(todayTabPreviewProvider);
+    final planner = container.read(plannerTabPreviewProvider);
+    expect(today.current, isNotNull);
+    final coordinator = container.read(projectionRefreshCoordinatorProvider);
+    await coordinator.plannerChanged();
+    await tester.pumpAndSettle();
+    expect(container.read(todayTabPreviewProvider).current, isNull);
+    expect(container.read(plannerTabPreviewProvider), same(planner));
+    await coordinator.setupChanged();
+    await tester.pumpAndSettle();
+    expect(container.read(plannerTabPreviewProvider), isNot(same(planner)));
+    expect(container.exists(dashboardSnapshotProvider), isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'root pager keeps imperative Planner push and Settings back intact',

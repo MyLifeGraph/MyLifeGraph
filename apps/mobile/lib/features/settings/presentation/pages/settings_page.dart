@@ -31,6 +31,7 @@ import '../../../../core/widgets/app_surface.dart';
 import '../../../../core/widgets/settings_target.dart';
 import '../../../app_updates/application/app_updates.dart';
 import '../../../focus_protection/application/focus_protection_gateway.dart';
+import '../../../focus_protection/application/windows_blocking.dart';
 import '../../domain/account_settings.dart';
 import '../providers/account_settings_providers.dart';
 
@@ -139,9 +140,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final query = _query.text.trim();
     final planning = [
       _Item.setup,
-      if (syncedAccount &&
-          capabilities.canUseDeviceFocusProtection &&
-          androidFocusProtection)
+      if (windowsBlockingAvailable ||
+          syncedAccount &&
+              capabilities.canUseDeviceFocusProtection &&
+              androidFocusProtection)
         _Item.block,
       _Item.budget,
       _Item.learn,

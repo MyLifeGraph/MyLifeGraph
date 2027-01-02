@@ -4,6 +4,8 @@ import '../core/supabase/supabase_providers.dart';
 import '../core/utils/local_date.dart';
 import 'package:my_life_graph/composition/profile_local_date_providers.dart';
 import '../features/dashboard/application/today_command_controller.dart';
+import '../features/dashboard/domain/entities/dashboard_snapshot.dart'
+    show PlanItem;
 import 'package:my_life_graph/composition/dashboard_providers.dart';
 import '../features/quick_action/data/habit_completion_supabase_data_source.dart';
 import '../features/quick_action/domain/habit_v1.dart';
@@ -63,15 +65,13 @@ class _SupabaseTodayTaskCommands implements TodayTaskCommandPort {
   Future<ExecutableTask> createTask({
     required String taskId,
     required ExecutableTaskDraft draft,
-  }) =>
-      _source.createTask(taskId: taskId, draft: draft);
+  }) => _source.createTask(taskId: taskId, draft: draft);
 
   @override
   Future<ExecutableTask> editTask({
     required String taskId,
     required ExecutableTaskDraft draft,
-  }) =>
-      _source.editTask(taskId: taskId, draft: draft);
+  }) => _source.editTask(taskId: taskId, draft: draft);
 
   @override
   Future<TaskUndoToken> completeTask(String taskId) =>
@@ -81,11 +81,21 @@ class _SupabaseTodayTaskCommands implements TodayTaskCommandPort {
   Future<TaskUndoToken> cancelTask(String taskId) => _source.cancelTask(taskId);
 
   @override
+  Future<void> deleteTask(PlanItem task) => _source.deleteTask(
+    taskId: task.id,
+    expectedTitle: task.title,
+    expectedStatus: task.status,
+    expectedDeadline: task.deadline,
+    expectedPriority: task.priority,
+    expectedDescription: task.description,
+    expectedMinutes: task.estimatedMinutes,
+  );
+
+  @override
   Future<TaskUndoToken> postponeTask({
     required String taskId,
     required DateTime newDeadline,
-  }) =>
-      _source.postponeTask(taskId: taskId, newDeadline: newDeadline);
+  }) => _source.postponeTask(taskId: taskId, newDeadline: newDeadline);
 
   @override
   Future<ExecutableTask> restoreTask(String taskId) =>

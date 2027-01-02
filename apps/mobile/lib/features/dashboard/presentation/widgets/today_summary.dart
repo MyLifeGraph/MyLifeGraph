@@ -41,16 +41,18 @@ class TodaySummary extends StatelessWidget {
     super.key,
     required this.snapshot,
     this.latestCheckIn,
+    this.visibleProgress,
     this.latestCheckInSource,
   });
 
   final DashboardSnapshot snapshot;
   final AsyncValue<DashboardCheckIn?>? latestCheckIn;
+  final TodayProgress? visibleProgress;
   final ProviderListenable<AsyncValue<DashboardCheckIn?>>? latestCheckInSource;
 
   @override
   Widget build(BuildContext context) {
-    final totals = _TodayTotals(snapshot);
+    final totals = _TodayTotals(snapshot, visibleProgress ?? snapshot.progress);
     Widget readings(AsyncValue<DashboardCheckIn?> value) =>
         _LatestReadings(value: value, localDate: snapshot.localDate);
     final latest = switch (latestCheckInSource) {
@@ -95,7 +97,8 @@ class TodaySummary extends StatelessWidget {
 const _figures = [FontFeature.tabularFigures()];
 
 class _TodayTotals extends StatelessWidget {
-  const _TodayTotals(this.snapshot);
+  const _TodayTotals(this.snapshot, this.progress);
+  final TodayProgress? progress;
 
   final DashboardSnapshot snapshot;
 
@@ -110,7 +113,7 @@ class _TodayTotals extends StatelessWidget {
     final streak = days == null
         ? 'Unavailable'
         : '$days ${days == 1 ? 'day' : 'days'}';
-    final progress = snapshot.progress;
+    final progress = this.progress;
     final count = progress == null
         ? 'Progress unavailable'
         : '${progress.completed}/${progress.total} completed';

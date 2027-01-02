@@ -24,6 +24,7 @@ import '../../../../core/widgets/app_surface.dart';
 import '../../application/blocking_gateway.dart';
 import '../../application/focus_protection_gateway.dart';
 import '../../domain/blocking_plan.dart';
+import '../../domain/blocking_site.dart';
 import '../../domain/blocking_usage_duration.dart';
 import '../../domain/focus_protection.dart';
 import 'focus_protection_settings_page.dart';
@@ -80,7 +81,10 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     minimumSize: WidgetStatePropertyAll(Size(0, 48)),
     shape: WidgetStatePropertyAll(StadiumBorder()),
   );
-  BlockingSnapshot? _snapshot;
+  // The modal has its own route. Only forward access changes to it, never
+  // replace the draft or its opening plan definitions on a status refresh.
+  final _status = ValueNotifier<BlockingSnapshot?>(null);
+  BlockingSnapshot? get _snapshot => _status.value;
   static const _disciplineButtonStyle = ButtonStyle(
     minimumSize: WidgetStatePropertyAll(Size(0, 48)),
     shape: WidgetStatePropertyAll(StadiumBorder()),
@@ -107,6 +111,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   String? _error;
   String? _usageError;
   bool _busy = false, _editorOpen = false, _foreground = true;
+  bool _requestingAccess = false;
   bool _reordering = false;
   Future<void>? _refreshFuture;
   int _tab = 0, _days = 7, _generation = 0, _usageGeneration = 0;
@@ -125,10 +130,16 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   BlockingGateway get _gateway => ref.read(blockingGatewayProvider);
   bool get _configurationLocked =>
       _snapshot?.locked == true || _legacy?.lease?.isActive == true;
-  bool get _protectionReady =>
-      _legacy?.configuration.enabled == true &&
-      _legacy?.configuration.blockSelectedApps == true &&
-      _legacy?.accessibilityEnabled == true;
+  String? get _missingProtectionStep {
+    if (_legacy?.configuration.enabled != true) return 'Enable protection';
+    if (_legacy?.configuration.blockSelectedApps != true) {
+      return 'Block selected apps';
+    }
+    if (_legacy?.accessibilityEnabled != true) return 'Accessibility access';
+    return null;
+  }
+
+  bool get _protectionReady => _missingProtectionStep == null;
   @override
   void initState() {
     super.initState();
@@ -140,6 +151,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   @override
   void dispose() {
     _timer?.cancel();
+    _status.dispose();
     unawaited(_closeStrictSession());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -232,7 +244,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   // Every native snapshot can reveal a revoked grant, including tab changes
   // and permission dialogs. A later grant requires a new usage read.
   void _acceptSnapshot(BlockingSnapshot value) {
-    _snapshot = value;
+    _status.value = value;
     if (!value.usageGranted) {
       ++_usageGeneration;
       _insights = null;
@@ -266,6 +278,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   }
 
   String _message(Object e) {
+    if (e is FormatException) return e.message;
     if (e is PlatformException) {
       return switch (e.message) {
         'Enable app blocking first.' || 'Enable Android protection first.' =>
@@ -484,19 +497,60 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
         ),
       ) ??
       false;
-  Future<void> _consent(String kind) async {
-    if (_busy || _configurationLocked) return;
-    final accepted = await _disclose(
-      kind == 'website' ? 'Website protection' : 'Usage access',
-      kind == 'website'
-          ? 'Use the address bar in supported browsers to block selected domains and move blocked tabs to a local blank page. No page content or browsing data is uploaded. Hidden bars or unsupported browser actions may prevent detection or redirection.'
-          : 'Use Android app-usage history for daily budgets and charts. It stays on this device.',
-    );
-    if (!accepted || !mounted || _busy || _configurationLocked) return;
-    final saved = await _perform(
-      () => _gateway.command('consent', {'kind': kind}),
-    );
-    if (saved && kind == 'usage' && mounted) await _enableUsage();
+
+  Future<String?> _enableAccess(
+    BlockingPlanSetup setup, {
+    void Function(BlockingSnapshot)? onConsent,
+  }) async {
+    if (_busy || _requestingAccess || !_foreground) return null;
+    if (_configurationLocked) return 'Unlock editing before changing access.';
+    _requestingAccess = true;
+    try {
+      if (setup == BlockingPlanSetup.protection) {
+        await _permissions();
+        return _error;
+      }
+      final website = setup == BlockingPlanSetup.websites;
+      if (website ? !_snapshot!.websiteConsent : !_snapshot!.usageConsent) {
+        final accepted = await _disclose(
+          website ? 'Website protection' : 'Usage access',
+          website
+              ? 'Use the address bar in supported browsers to block selected sites or paths and move blocked tabs to a local blank page. No page content or browsing data is uploaded. Hidden bars or unsupported browser actions may prevent detection or redirection.'
+              : 'Use Android app-usage history for daily budgets and charts. It stays on this device.',
+        );
+        if (!accepted || !mounted || !_foreground || _busy) return null;
+        if (_configurationLocked) {
+          return 'Unlock editing before changing access.';
+        }
+        late final BlockingSnapshot receipt;
+        final saved = await _perform(() async {
+          receipt = await _gateway.command('consent', {
+            'kind': website ? 'website' : 'usage',
+          });
+          return receipt;
+        });
+        if (!mounted) return null;
+        if (!saved) return _error ?? 'Could not save access. Try again.';
+        if (!(website ? receipt.websiteConsent : receipt.usageConsent)) {
+          throw const FormatException('Access not confirmed. Try again.');
+        }
+        onConsent?.call(receipt);
+        if (website || receipt.usageGranted) return null;
+      }
+      if (!website &&
+          _foreground &&
+          !_configurationLocked &&
+          _snapshot!.usageConsent) {
+        await _gateway.open('usageSettings');
+      }
+      return null;
+    } catch (e) {
+      final message = _message(e);
+      if (mounted && !_editorOpen) setState(() => _error = message);
+      return message;
+    } finally {
+      _requestingAccess = false;
+    }
   }
 
   Future<void> _revoke(String kind) async {
@@ -515,18 +569,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     if (mounted && kind == 'usage') setState(() => _insights = null);
   }
 
-  Future<void> _enableUsage() async {
-    if (_busy || _configurationLocked) return;
-    if (_snapshot?.usageConsent != true) {
-      await _consent('usage');
-      return;
-    }
-    try {
-      await _gateway.open('usageSettings');
-    } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
-    }
-  }
+  Future<String?> _enableUsage() => _enableAccess(BlockingPlanSetup.budgets);
 
   Future<bool> _ensureCatalogConsent() async {
     final configuration = _legacy!.configuration;
@@ -597,29 +640,50 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       if (!await _ensureCatalogConsent() || !mounted || _configurationLocked) {
         return;
       }
+      var expectedRevision = editorBase.revision;
+      Future<String?> setup(BlockingPlanSetup step) => _enableAccess(
+        step,
+        onConsent: (receipt) {
+          // Android increments exactly once per consent. An intervening
+          // edit must still fail the original native save precondition.
+          if (receipt.revision != expectedRevision + 1) {
+            throw const FormatException('Settings changed. Reopen this plan.');
+          }
+          expectedRevision = receipt.revision;
+        },
+      );
       await showModalBottomSheet<BlockingPlan>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
         enableDrag: false,
         showDragHandle: false,
-        builder: (ctx) => BlockingPlanEditor(
-          plan: plan,
-          catalog: const [],
-          loadCatalog: _gateway.catalog,
-          usageGranted: editorBase.usageGranted,
-          websiteAllowed: editorBase.websiteConsent,
-          quick: quick,
-          onSave: (result) async {
-            final saved = await _save([
-              for (final p in editorBase.plans)
-                if (p.id == result.id) result else p,
-              if (!editorBase.plans.any((p) => p.id == result.id)) result,
-            ], expectedRevision: editorBase.revision);
-            if (!saved) {
-              throw StateError(_error ?? 'Could not save. Try again.');
-            }
-          },
+        builder: (ctx) => ValueListenableBuilder(
+          valueListenable: _status,
+          builder: (_, current, _) => BlockingPlanEditor(
+            plan: plan,
+            catalog: const [],
+            loadCatalog: _gateway.catalog,
+            usageGranted: current!.usageGranted,
+            websiteAllowed: current.websiteConsent,
+            missingProtectionStep: _missingProtectionStep,
+            onSetup: setup,
+            quick: quick,
+            onSave: (result) async {
+              final saved = await _save(
+                [
+                  for (final p in editorBase.plans)
+                    if (p.id == result.id) result else p,
+                  if (!editorBase.plans.any((p) => p.id == result.id)) result,
+                ],
+                expectedRevision: expectedRevision,
+                custom: editorBase.custom,
+              );
+              if (!saved) {
+                throw StateError(_error ?? 'Could not save. Try again.');
+              }
+            },
+          ),
         ),
       );
     } finally {
@@ -771,7 +835,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   @override
   Widget build(BuildContext context) {
     final s = _snapshot;
-    final visibleError = _error ?? (_tab == 2 ? _usageError : null);
+    final visibleError = _editorOpen && _tab == 0
+        ? null
+        : _error ?? (_tab == 2 ? _usageError : null);
     return AppPage(
       title: 'App blocking',
       glassMotif: GlassMotif.lower,
@@ -960,15 +1026,34 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
   }
 
   List<Widget> _plans(BlockingSnapshot s) => [
-    if (_legacy?.configuration.enabled != true ||
-        _legacy?.accessibilityEnabled != true)
+    if (!_protectionReady)
       AppSurface(
         variant: AppSurfaceVariant.warning,
         child: ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Enable protection'),
+          subtitle: Text(
+            'Check “$_missingProtectionStep” in Permissions & limits.',
+          ),
           trailing: const Icon(AppIcons.arrowForward),
           onTap: _permissions,
+        ),
+      ),
+    if (s.usageConsent &&
+        !s.usageGranted &&
+        s.plans.any((plan) => plan.budget > 0))
+      AppSurface(
+        variant: AppSurfaceVariant.warning,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Restore usage access'),
+          subtitle: Text(
+            _configurationLocked
+                ? 'Unlock editing to restore daily budgets.'
+                : 'Your budgets are saved. Allow MyLifeGraph in Android settings.',
+          ),
+          trailing: const Icon(AppIcons.arrowForward),
+          onTap: _busy || _configurationLocked ? null : _enableUsage,
         ),
       ),
     const SizedBox(height: AppSpacing.sm),
@@ -1249,8 +1334,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
           ),
           onPressed: _configurationLocked || _busy
               ? null
-              : () =>
-                    s.websiteConsent ? _revoke('website') : _consent('website'),
+              : () => s.websiteConsent
+                    ? _revoke('website')
+                    : _enableAccess(BlockingPlanSetup.websites),
         ),
         ActionChip(
           avatar: const Icon(AppIcons.autoGraph),
@@ -1517,6 +1603,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     String? name,
     int? revision,
     bool recovery = false,
+    bool customize = false,
     String? replaceId,
   }) async {
     if (_busy || _startingNfc) return null;
@@ -1569,12 +1656,12 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     // route-visibility commands from the setup sheet).
     _unlockDialog = true;
     final exitGeneration = _strictExitGeneration;
-    await _syncStrictVisibility();
+    if (!customize) await _syncStrictVisibility();
     _startingNfc = false;
     _nfcAdmissionRoute = null;
     if (!mounted ||
         !_foreground ||
-        _tab != 1 ||
+        _tab != (customize ? 3 : 1) ||
         admissionRoute?.isCurrent == false ||
         exitGeneration != _strictExitGeneration) {
       _unlockDialog = false;
@@ -1641,7 +1728,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
             focusLocked: _legacy?.lease?.isActive == true,
             editMethod: (ctx, current) async {
               if (mounted) setState(() => _acceptSnapshot(current));
-              await _strictOptions(current, host: ctx, saveOnly: true);
+              await _unlockOptions(current, host: ctx, saveOnly: true);
             },
           ),
         ),
@@ -1667,16 +1754,22 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     );
   }
 
-  Future<void> _strictOptions(
+  Future<void> _unlockOptions(
     BlockingSnapshot s, {
     BuildContext? host,
     bool saveOnly = false,
+    Map<String, Object>? emergency,
+    ValueChanged<Map<String, Object>>? onApply,
+    ValueChanged<int>? onTagRevision,
   }) async {
     if (_busy || _configurationLocked) return;
-    var wait = (s.strict['waitSeconds'] as int?) ?? 180;
-    var power = s.strict['power'] == true,
-        wifi = s.strict['wifi'] == true,
-        nfc = s.strict['nfc'] == true;
+    final options = emergency ?? s.strict;
+    var wait =
+        (options['waitSeconds'] as int?) ?? (emergency == null ? 180 : 5);
+    var power = options['power'] == true,
+        wifi = options['wifi'] == true,
+        nfc = options['nfc'] == true;
+    var wifiChanged = false;
     var saving = false;
     var expectedRevision = s.revision;
     String? saveError;
@@ -1686,6 +1779,22 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       StateSetter update,
     ) async {
       if (saving || _busy) return;
+      if (emergency != null) {
+        if (wait == 0 && !power && !wifi && !nfc) {
+          update(() => saveError = 'Choose a wait or a condition.');
+          return;
+        }
+        onApply!({
+          'waitSeconds': wait,
+          'power': power,
+          'wifi': wifi,
+          'nfc': nfc,
+          if (wifi && (wifiChanged || emergency['bindWifi'] == true))
+            'bindWifi': true,
+        });
+        Navigator.pop(ctx);
+        return;
+      }
       update(() {
         saving = true;
         saveError = null;
@@ -1737,6 +1846,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                       items: [
                         for (final seconds in [
                           0,
+                          if (emergency != null) 5,
                           10,
                           30,
                           60,
@@ -1769,7 +1879,10 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                       title: const Text('Current Wi-Fi'),
                       value: wifi,
                       onChanged: wifi || _snapshot!.wifiReady
-                          ? (v) => update(() => wifi = v)
+                          ? (v) => update(() {
+                              wifi = v;
+                              wifiChanged = true;
+                            })
                           : null,
                     ),
                     if (!_snapshot!.wifiReady)
@@ -1801,55 +1914,61 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                           ? (v) => update(() => nfc = v)
                           : null,
                     ),
-                    for (final tag in _snapshot!.nfcTags)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: AppSurface(
-                          variant: AppSurfaceVariant.subtle,
-                          padding: EdgeInsets.zero,
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                            ),
-                            leading: const Icon(AppIcons.nfc),
-                            title: Text(tag['name']!),
-                            trailing: IconButton(
-                              tooltip: 'Remove chip',
-                              icon: const Icon(AppIcons.deleteOutline),
-                              onPressed: () async {
-                                final confirmed = await showDialog<bool>(
-                                  context: ctx,
-                                  builder: (_) => AppConfirmationDialog(
-                                    title: 'Remove chip?',
-                                    icon: AppIcons.nfc,
-                                    message: tag['name']!,
-                                    confirmLabel: 'Remove',
-                                    destructive: true,
-                                  ),
-                                );
-                                if (confirmed != true || !ctx.mounted) return;
-                                update(() => saving = true);
-                                final saved = await _perform(
-                                  () => _gateway.command('removeNfcTag', {
-                                    'id': tag['id']!,
-                                    'revision': expectedRevision,
-                                  }),
-                                );
-                                if (saved) {
-                                  expectedRevision = _snapshot!.revision;
-                                  if (!_snapshot!.nfcEnrolled) nfc = false;
-                                }
-                                if (ctx.mounted) {
-                                  update(() {
-                                    saving = false;
-                                    saveError = _error;
-                                  });
-                                }
-                              },
+                    if (emergency != null && _snapshot!.nfcEnrolled)
+                      Text(
+                        'Uses your saved chips.',
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                    if (emergency == null)
+                      for (final tag in _snapshot!.nfcTags)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: AppSurface(
+                            variant: AppSurfaceVariant.subtle,
+                            padding: EdgeInsets.zero,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                              ),
+                              leading: const Icon(AppIcons.nfc),
+                              title: Text(tag['name']!),
+                              trailing: IconButton(
+                                tooltip: 'Remove chip',
+                                icon: const Icon(AppIcons.deleteOutline),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: ctx,
+                                    builder: (_) => AppConfirmationDialog(
+                                      title: 'Remove chip?',
+                                      icon: AppIcons.nfc,
+                                      message: tag['name']!,
+                                      confirmLabel: 'Remove',
+                                      destructive: true,
+                                    ),
+                                  );
+                                  if (confirmed != true || !ctx.mounted) return;
+                                  update(() => saving = true);
+                                  final saved = await _perform(
+                                    () => _gateway.command('removeNfcTag', {
+                                      'id': tag['id']!,
+                                      'revision': expectedRevision,
+                                    }),
+                                  );
+                                  if (saved) {
+                                    expectedRevision = _snapshot!.revision;
+                                    if (!_snapshot!.nfcEnrolled) nfc = false;
+                                  }
+                                  if (ctx.mounted) {
+                                    update(() {
+                                      saving = false;
+                                      saveError = _error;
+                                    });
+                                  }
+                                },
+                              ),
                             ),
                           ),
                         ),
-                      ),
                     if (_snapshot!.nfcAvailable)
                       TextButton(
                         onPressed: () async {
@@ -1872,9 +1991,14 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                             true,
                             host: ctx,
                             name: chipName,
+                            customize: emergency != null,
                             revision: expectedRevision,
                           );
-                          if (next != null) expectedRevision = next.revision;
+                          if (next != null) {
+                            expectedRevision = next.revision;
+                            onTagRevision?.call(expectedRevision);
+                            if (emergency != null) nfc = next.nfcEnrolled;
+                          }
                           if (ctx.mounted) {
                             update(() {
                               saving = false;
@@ -1920,7 +2044,9 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : Text(
-                              saveOnly
+                              emergency != null
+                                  ? 'Apply'
+                                  : saveOnly
                                   ? 'Save'
                                   : _protectionReady
                                   ? 'Enable'
@@ -1946,9 +2072,13 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
       await Navigator.of(host ?? context).push<void>(
         MaterialPageRoute(
           builder: (ctx) => Scaffold(
-            key: const ValueKey('blocking-unlock-method-page'),
+            key: ValueKey(
+              emergency == null
+                  ? 'blocking-unlock-method-page'
+                  : 'blocking-emergency-method-page',
+            ),
             body: AppPage(
-              title: 'Unlock method',
+              title: emergency == null ? 'Unlock method' : 'Emergency release',
               maxWidth: 640,
               children: [
                 AppSurface(
@@ -2191,6 +2321,7 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
     ),
   );
   Future<void> _customize(BlockingSnapshot s) async {
+    var revision = s.revision;
     if (_busy || _configurationLocked) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -2203,8 +2334,29 @@ class _BlockingPageState extends ConsumerState<BlockingPage>
         iconBuilder: blockingIcon,
         strictEnabled: s.strict['enabled'] == true,
         error: () => _error,
+        editEmergency: (ctx, draft) async {
+          Map<String, Object>? applied;
+          final current = _snapshot!;
+          if (current.revision != revision) {
+            ScaffoldMessenger.of(ctx).showSnackBar(
+              const SnackBar(
+                content: Text('Settings changed. Reopen Customize.'),
+              ),
+            );
+            return null;
+          }
+          await _unlockOptions(
+            current,
+            host: ctx,
+            saveOnly: true,
+            emergency: draft,
+            onApply: (value) => applied = value,
+            onTagRevision: (value) => revision = value,
+          );
+          return applied;
+        },
         onSave: (custom) =>
-            _save(s.plans, custom: custom, expectedRevision: s.revision),
+            _save(s.plans, custom: custom, expectedRevision: revision),
       ),
     );
   }

@@ -11,7 +11,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -43,10 +42,10 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     private var returnNavigationAt = 0L
     private var budgetForegroundPackage: String? = null
     private var budgetHost: String? = null
-    private var emergencyArmRunnable: Runnable? = null
+    private var emergencySource: String? = null
     private lateinit var plans: BlockingPlans
     private var currentHost: String? = null
-    private var lastMeterAt = 0L
+    private val websiteMeter = WebsiteMeter()
     private var lastRedirect = ""
     private var lastRedirectAt = 0L
     private var neutralBrowser: BrowserNeutralization? = null
@@ -101,7 +100,11 @@ class FocusBlockAccessibilityService : AccessibilityService() {
                 foregroundPackage, packageName,
             )
         ) {
-            if (lastForegroundPackage != foregroundPackage) { currentHost = null; lastMeterAt = SystemClock.elapsedRealtime(); lastRedirect = "" }
+            if (lastForegroundPackage != foregroundPackage) {
+                meterWebsite()
+                currentHost = null
+                lastRedirect = ""
+            }
             lastForegroundPackage = foregroundPackage
             mediaExit.observe(foregroundPackage, event.windowId)
             lastForegroundObservedAt = System.currentTimeMillis() -
@@ -169,6 +172,8 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         val foregroundBlocked = manager.shouldBlock(lastForegroundPackage)
         val source = returnDelay.target
         if (source != null && !manager.shouldBlock(source)) returnDelay.clear()
+        if (emergencySource != null && emergencySource == returnDelay.target &&
+            lastForegroundPackage == packageName) return
         if (foregroundBlocked && returnDelay.target == null) {
             val target = lastForegroundPackage ?: return
             if (returnDelay.begin(target, plans.custom().optInt("waitSeconds"), SystemClock.elapsedRealtime())) {
@@ -266,91 +271,30 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun emergencyButton(): Button {
-        var awaitingConfirmation = false
-        var confirmationPress = false
-        val releaseGate = EmergencyReleaseGate(HOLD_DURATION_MS)
-        val button = Button(this).apply {
-            text = "Hold 5 seconds for emergency release"
-            textSize = 17f
-            isLongClickable = false
-            contentDescription =
-                "Emergency release. Press and hold for five seconds, then activate again to confirm."
-        }
-        fun armRelease() {
-            emergencyArmRunnable = null
-            awaitingConfirmation = true
-            button.text = "Confirm emergency release"
-            button.contentDescription =
-                "Emergency release ready. Activate again to confirm."
-            button.announceForAccessibility(
-                "Emergency release ready. Activate again to confirm.",
-            )
-        }
-        fun beginCountdown() {
-            if (!releaseGate.start(SystemClock.elapsedRealtime())) return
-            button.text = "Keep holding for 5 seconds"
-            button.announceForAccessibility(
-                "Emergency release countdown started. Confirm after five seconds.",
-            )
-            val runnable = Runnable {
-                if (releaseGate.tryArm(SystemClock.elapsedRealtime())) armRelease()
-            }
-            emergencyArmRunnable = runnable
-            handler.postDelayed(runnable, HOLD_DURATION_MS)
-        }
-        fun cancelCountdown() {
-            emergencyArmRunnable?.let(handler::removeCallbacks)
-            emergencyArmRunnable = null
-            releaseGate.cancel()
-            button.text = "Hold 5 seconds for emergency release"
-        }
-        button.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (awaitingConfirmation) {
-                        confirmationPress = true
-                    } else {
-                        beginCountdown()
+        val method = plans.emergency()
+        val button = Button(this).apply { text = method.label }
+        val attempt = EmergencyAttempt(method, plans.revision(), manager.activeLease()?.sessionId, returnDelay.target)
+        if (method.hold) {
+            EmergencyHold(button, attempt) {
+                runCatching {
+                    check(attempt.app != null && attempt.app == returnDelay.target)
+                    manager.confirmEmergency(attempt)
+                }.onSuccess { hideOverlay(); launchMyLifeGraph() }
+                    .onFailure {
+                        // A new session or revision must get a fresh hold, with the original Return deadline.
+                        hideOverlay(clearAttempt = false)
+                        refreshOverlay()
                     }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (confirmationPress) {
-                        confirmationPress = false
-                        button.performClick()
-                    } else if (!awaitingConfirmation) {
-                        cancelCountdown()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    confirmationPress = false
-                    if (!awaitingConfirmation) cancelCountdown()
-                    true
-                }
-                else -> true
             }
-        }
-        button.setOnClickListener {
-            if (awaitingConfirmation) {
-                if (releaseGate.confirm()) releaseCurrentLease()
-            } else {
-                // Accessibility ACTION_CLICK starts the same five-second gate;
-                // a second action can confirm only after the timer arms it.
-                beginCountdown()
+        } else button.setOnClickListener {
+            val source = returnDelay.target ?: return@setOnClickListener
+            if (!button.isShown || plans.strict().optBoolean("enabled") || phoneStore.active()) return@setOnClickListener
+            runCatching {
+                startActivity(EmergencyReleaseActivity.intent(this, source,
+                    manager.activeLease()?.sessionId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
         return button
-    }
-
-    private fun releaseCurrentLease() {
-        if (plans.strict().optBoolean("enabled")) return
-        runCatching { manager.releaseAppBlocking() }
-            .onSuccess {
-                hideOverlay()
-                launchMyLifeGraph()
-            }
-            .onFailure { refreshOverlay() }
     }
 
     private fun returnToMyLifeGraph() {
@@ -451,14 +395,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
                 runCatching { DisciplineUnlockScheduler.reconcile(applicationContext) }
                 BlockingTimerNotifications.sync(applicationContext)
                 BlockingTimerNotifications.syncForeground(applicationContext, plans, budgetForegroundPackage, budgetHost, overlay == null)
-                val elapsed = SystemClock.elapsedRealtime()
-                val host = currentHost
-                val browser = lastForegroundPackage
-                if (host != null && browser != null && plans.websiteObservationEnabled() && overlay == null &&
-                    getSystemService(android.os.PowerManager::class.java).isInteractive) {
-                    plans.meterSite(host, browser, elapsed - lastMeterAt)
-                }
-                lastMeterAt = elapsed
+                meterWebsite()
                 checkBrowser()
             }
             if (phoneScreen != null || phoneStore.active() ||
@@ -484,8 +421,19 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         mediaExit.observe(recovered)
         lastForegroundObservedAt = observed.second
         budgetForegroundPackage = recovered
-        currentHost = null; budgetHost = null; lastMeterAt = SystemClock.elapsedRealtime()
+        currentHost = null; budgetHost = null
         return true
+    }
+
+    private fun meterWebsite() {
+        websiteMeter.advance(currentHost, SystemClock.elapsedRealtime()) { target, elapsed ->
+            val browser = lastForegroundPackage
+            if (browser != null && plans.websiteObservationEnabled() && overlay == null &&
+                getSystemService(android.os.PowerManager::class.java).isInteractive &&
+                !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) {
+                plans.meterSite(target, browser, elapsed)
+            }
+        }
     }
 
     private val browserTick = Runnable { checkBrowser() }
@@ -520,7 +468,9 @@ class FocusBlockAccessibilityService : AccessibilityService() {
             root.recycle(); currentHost = null; return
         }
         val windowId = root.windowId
-        val host = try { BrowserAddressBars.host(root, pkg) } finally { root.recycle() }
+        val address = try { BrowserAddressBars.target(root, pkg) } finally { root.recycle() }
+        val host = address?.let(plans::selectedWebsite)
+        if (host != currentHost) meterWebsite()
         currentHost = host
         budgetHost = host
         if (host == null || pkg in manager.essentialPackages() || plans.blocked(pkg, host) == null) return
@@ -528,13 +478,14 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         val elapsed = SystemClock.elapsedRealtime()
         if (key == lastRedirect && elapsed - lastRedirectAt < 3000) return
         lastRedirect = key; lastRedirectAt = elapsed
-        plans.recordAttempt("web:$host")
+        val domain = host.substringBefore('/')
+        plans.recordAttempt("web:$domain")
         currentHost = null; budgetHost = null
         // Only the denied tab can be replaced. A browser-wide pause could
         // interrupt playback in an unrelated tab. On older Android versions
         // there is no IME submit action, so cover the browser immediately.
         if (android.os.Build.VERSION.SDK_INT < 30) {
-            openWebsiteBlock(host)
+            openWebsiteBlock(domain)
             return
         }
         neutralBrowser = BrowserNeutralization(pkg, host, windowId, elapsed)
@@ -552,7 +503,7 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         val pending = neutralBrowser ?: return
         handler.removeCallbacks(neutralTick)
         if (!plans.websiteObservationEnabled() || lastForegroundPackage != pending.packageName ||
-            manager.shouldBlock(pending.packageName) || plans.blocked(pending.packageName, pending.host) == null) {
+            manager.shouldBlock(pending.packageName) || plans.blocked(pending.packageName, pending.target) == null) {
             cancelNeutralBrowser(); return
         }
         val active = rootInActiveWindow
@@ -599,8 +550,6 @@ class FocusBlockAccessibilityService : AccessibilityService() {
         mediaExit.cancel()
         if (clearAttempt) returnDelay.clear()
         handler.removeCallbacks(remainingTick)
-        emergencyArmRunnable?.let(handler::removeCallbacks)
-        emergencyArmRunnable = null
         overlay?.let { view -> runCatching { windowManager.removeViewImmediate(view) } }
         blockScreen?.dispose()
         overlay = null
@@ -651,12 +600,29 @@ class FocusBlockAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val HOLD_DURATION_MS = 5_000L
         private var runningService: WeakReference<FocusBlockAccessibilityService>? = null
+
+        fun onEmergencyResumed(context: Context, source: String?) {
+            if (source != null) runningService?.get()?.let { service ->
+                if (service.returnDelay.target == source && service.returnNavigation.source == null) {
+                    service.emergencySource = source
+                    service.hideOverlay(clearAttempt = false)
+                }
+            }
+            onAppResumed(context)
+        }
+
+        fun onEmergencyPaused(source: String?) {
+            val service = runningService?.get() ?: return
+            if (source == null || service.emergencySource != source) return
+            service.emergencySource = null
+            service.refreshOverlay()
+        }
 
         fun onAppResumed(context: Context) {
             runningService?.get()?.let { service ->
                 service.phoneSystemUi = false
+                service.meterWebsite()
                 service.lastForegroundPackage = context.packageName
                 service.mediaExit.observe(context.packageName)
                 service.lastForegroundObservedAt = System.currentTimeMillis()
@@ -670,7 +636,6 @@ class FocusBlockAccessibilityService : AccessibilityService() {
                 service.cancelNeutralBrowser()
                 // A real new browser entry must re-check the same denied host.
                 service.lastRedirect = ""
-                service.lastMeterAt = SystemClock.elapsedRealtime()
                 service.plans.flushSiteUsage()
                 service.refreshOverlay()
                 BlockingTimerNotifications.syncForeground(context, service.plans, context.packageName, null, true)

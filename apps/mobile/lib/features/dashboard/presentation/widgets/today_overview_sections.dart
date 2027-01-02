@@ -40,6 +40,7 @@ class TodayOverviewSections extends StatelessWidget {
     required this.canExecute,
     required this.actions,
     this.latestCheckIn,
+    this.visibleProgress,
     this.activities,
     this.latestCheckInSource,
   });
@@ -48,6 +49,7 @@ class TodayOverviewSections extends StatelessWidget {
   final bool canExecute;
   final TodayOverviewActions actions;
   final Widget? activities;
+  final TodayProgress? visibleProgress;
   final AsyncValue<DashboardCheckIn?>? latestCheckIn;
   final ProviderListenable<AsyncValue<DashboardCheckIn?>>? latestCheckInSource;
 
@@ -65,6 +67,7 @@ class TodayOverviewSections extends StatelessWidget {
         TodaySummary(
           snapshot: snapshot,
           latestCheckIn: latestCheckIn,
+          visibleProgress: visibleProgress,
           latestCheckInSource: latestCheckInSource,
         ),
         SizedBox(height: wide ? 26 : 9),

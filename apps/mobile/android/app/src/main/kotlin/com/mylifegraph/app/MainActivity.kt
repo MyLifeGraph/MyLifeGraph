@@ -8,6 +8,19 @@ class MainActivity : FlutterActivity() {
     private var healthConnectBridge: HealthConnectBridge? = null
     private var pushBridge: PushBridge? = null
     private var blockingBridge: BlockingBridge? = null
+    private val emergencyRequest = BlockingPendingRequest<MethodChannel.Result>()
+
+    @Deprecated("FlutterActivity result integration")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        if (requestCode != EMERGENCY_REQUEST) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val callback = emergencyRequest.take() ?: return
+        runCatching { FocusProtectionManager(applicationContext).readStatus() }
+            .onSuccess { callback.success(it) }
+            .onFailure { callback.error("focus_protection_error", "Could not read protection.", null) }
+    }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -18,6 +31,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        emergencyRequest.take()?.error("cancelled", "Release cancelled.", null)
         blockingBridge?.dispose()
         blockingBridge = null
         healthConnectBridge?.dispose()
@@ -123,9 +137,13 @@ class MainActivity : FlutterActivity() {
                     "deactivateLease" -> result.success(
                         manager.deactivateLease(requireSessionId(call.arguments)),
                     )
-                    "emergencyRelease" -> result.success(
-                        manager.emergencyRelease(requireSessionId(call.arguments)),
-                    )
+                    "emergencyRelease" -> {
+                        val sessionId = requireSessionId(call.arguments)
+                        check(manager.activeLease()?.sessionId == sessionId) { "Focus changed." }
+                        emergencyRequest.launch(result) {
+                            startActivityForResult(EmergencyReleaseActivity.intent(this, null, sessionId), EMERGENCY_REQUEST)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             } catch (error: Throwable) {
@@ -148,6 +166,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
+        private const val EMERGENCY_REQUEST = 4824
         private const val CHANNEL_NAME = "com.mylifegraph.app/focus_protection"
     }
 }

@@ -9,12 +9,23 @@ enum AppBlockingMode { focus, weekly, always }
 
 @immutable
 class AppBlockingRule {
-  AppBlockingRule({this.focus = true, this.weekly = false, this.always = false,
-    Iterable<int> weekdays = const [1, 2, 3, 4, 5], this.startMinute = 1320,
-    this.endMinute = 420, this.untilEpochMs = 0}) : weekdays = Set.unmodifiable(weekdays) {
-    if (this.weekdays.isEmpty || this.weekdays.any((d) => d < 1 || d > 7) ||
-        startMinute < 0 || startMinute > 1439 || endMinute < 0 || endMinute > 1439 ||
-        startMinute == endMinute || untilEpochMs < 0) {
+  AppBlockingRule({
+    this.focus = true,
+    this.weekly = false,
+    this.always = false,
+    Iterable<int> weekdays = const [1, 2, 3, 4, 5],
+    this.startMinute = 1320,
+    this.endMinute = 420,
+    this.untilEpochMs = 0,
+  }) : weekdays = Set.unmodifiable(weekdays) {
+    if (this.weekdays.isEmpty ||
+        this.weekdays.any((d) => d < 1 || d > 7) ||
+        startMinute < 0 ||
+        startMinute > 1439 ||
+        endMinute < 0 ||
+        endMinute > 1439 ||
+        startMinute == endMinute ||
+        untilEpochMs < 0) {
       throw const FormatException('Invalid blocking rule.');
     }
   }
@@ -22,11 +33,23 @@ class AppBlockingRule {
   final Set<int> weekdays;
   final int startMinute, endMinute, untilEpochMs;
   factory AppBlockingRule.fromMap(Map<Object?, Object?> map) => AppBlockingRule(
-    focus: map['focus'] as bool, weekly: map['weekly'] as bool, always: map['always'] as bool,
-    weekdays: (map['weekdays'] as List).cast<int>(), startMinute: map['startMinute'] as int,
-    endMinute: map['endMinute'] as int, untilEpochMs: map['untilEpochMs'] as int);
-  Map<String, Object> toMap() => {'focus': focus, 'weekly': weekly, 'always': always,
-    'weekdays': weekdays.toList()..sort(), 'startMinute': startMinute, 'endMinute': endMinute, 'untilEpochMs': untilEpochMs};
+    focus: map['focus'] as bool,
+    weekly: map['weekly'] as bool,
+    always: map['always'] as bool,
+    weekdays: (map['weekdays'] as List).cast<int>(),
+    startMinute: map['startMinute'] as int,
+    endMinute: map['endMinute'] as int,
+    untilEpochMs: map['untilEpochMs'] as int,
+  );
+  Map<String, Object> toMap() => {
+    'focus': focus,
+    'weekly': weekly,
+    'always': always,
+    'weekdays': weekdays.toList()..sort(),
+    'startMinute': startMinute,
+    'endMinute': endMinute,
+    'untilEpochMs': untilEpochMs,
+  };
 }
 
 class InstalledLaunchableApp {
@@ -93,7 +116,8 @@ class FocusProtectionConfiguration {
     if (map['enabled'] is! bool ||
         map['blockSelectedApps'] is! bool ||
         map['silenceNotifications'] is! bool ||
-        (map.containsKey('showBlockingTimersInDnd') && map['showBlockingTimersInDnd'] is! bool) ||
+        (map.containsKey('showBlockingTimersInDnd') &&
+            map['showBlockingTimersInDnd'] is! bool) ||
         rawPackages is! List ||
         rawConsents is! Map) {
       throw const FormatException('Invalid focus protection configuration.');
@@ -128,7 +152,10 @@ class FocusProtectionConfiguration {
           (map['weekdays'] as List?)?.cast<int>() ?? const [1, 2, 3, 4, 5],
       startMinute: map['startMinute'] as int? ?? 9 * 60,
       endMinute: map['endMinute'] as int? ?? 17 * 60,
-      appRules: (map['appRules'] as Map? ?? const {}).map((key, value) => MapEntry(key as String, AppBlockingRule.fromMap(value as Map))),
+      appRules: (map['appRules'] as Map? ?? const {}).map(
+        (key, value) =>
+            MapEntry(key as String, AppBlockingRule.fromMap(value as Map)),
+      ),
     );
   }
 
@@ -151,9 +178,16 @@ class FocusProtectionConfiguration {
   final int endMinute;
   final Map<String, AppBlockingRule> appRules;
 
-  AppBlockingRule ruleFor(String package) => appRules[package] ?? AppBlockingRule(
-    focus: blockingMode == AppBlockingMode.focus, weekly: blockingMode == AppBlockingMode.weekly,
-    always: blockingMode == AppBlockingMode.always, weekdays: weekdays, startMinute: startMinute, endMinute: endMinute);
+  AppBlockingRule ruleFor(String package) =>
+      appRules[package] ??
+      AppBlockingRule(
+        focus: blockingMode == AppBlockingMode.focus,
+        weekly: blockingMode == AppBlockingMode.weekly,
+        always: blockingMode == AppBlockingMode.always,
+        weekdays: weekdays,
+        startMinute: startMinute,
+        endMinute: endMinute,
+      );
 
   bool hasConsent(String kind) =>
       (consentVersions[kind] ?? 0) >= focusProtectionConsentVersion;
@@ -175,7 +209,8 @@ class FocusProtectionConfiguration {
       enabled: enabled ?? this.enabled,
       blockSelectedApps: blockSelectedApps ?? this.blockSelectedApps,
       silenceNotifications: silenceNotifications ?? this.silenceNotifications,
-      showBlockingTimersInDnd: showBlockingTimersInDnd ?? this.showBlockingTimersInDnd,
+      showBlockingTimersInDnd:
+          showBlockingTimersInDnd ?? this.showBlockingTimersInDnd,
       selectedPackages: selectedPackages ?? this.selectedPackages,
       consentVersions: consentVersions ?? this.consentVersions,
       blockingMode: blockingMode ?? this.blockingMode,
@@ -235,14 +270,18 @@ class FocusProtectionLease {
     if (sessionId is! String ||
         sessionId.trim().isEmpty ||
         startedAtMs is! int ||
-        (openEnded ? endsAtMs != null : (endsAtMs is! int || endsAtMs <= startedAtMs)) ||
+        (openEnded
+            ? endsAtMs != null
+            : (endsAtMs is! int || endsAtMs <= startedAtMs)) ||
         state == null) {
       throw const FormatException('Invalid focus protection lease.');
     }
     return FocusProtectionLease(
       sessionId: sessionId.trim(),
       startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
-      endsAt: openEnded ? null : DateTime.fromMillisecondsSinceEpoch(endsAtMs as int),
+      endsAt: openEnded
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(endsAtMs as int),
       state: state,
     );
   }
@@ -277,7 +316,13 @@ enum FocusProtectionWarning {
 }
 
 enum BlockingTimerChannel {
-  allowed, appOff, channelOff, needsException, focusRestricted, system, unknown;
+  allowed,
+  appOff,
+  channelOff,
+  needsException,
+  focusRestricted,
+  system,
+  unknown;
 
   static BlockingTimerChannel fromCode(Object? code) => switch (code) {
     'allowed' => allowed,
@@ -297,6 +342,8 @@ class FocusProtectionStatus {
     required this.accessibilityEnabled,
     required this.notificationPolicyGranted,
     this.blockingTimerChannel = BlockingTimerChannel.unknown,
+    this.nativeEmergency = false,
+    this.emergencyAllowed = true,
     required this.configuration,
     required this.lease,
     this.configurationKnown = true,
@@ -327,7 +374,11 @@ class FocusProtectionStatus {
       platformSupported: map['platformSupported'] as bool,
       accessibilityEnabled: map['accessibilityEnabled'] as bool,
       notificationPolicyGranted: map['notificationPolicyGranted'] as bool,
-      blockingTimerChannel: BlockingTimerChannel.fromCode(map['blockingTimerChannel']),
+      blockingTimerChannel: BlockingTimerChannel.fromCode(
+        map['blockingTimerChannel'],
+      ),
+      nativeEmergency: map['nativeEmergency'] == true,
+      emergencyAllowed: map['emergencyAllowed'] != false,
       configuration: FocusProtectionConfiguration.fromMap(rawConfiguration),
       lease: rawLease is Map ? FocusProtectionLease.fromMap(rawLease) : null,
       activeMechanisms: rawMechanisms.whereType<String>(),
@@ -353,6 +404,7 @@ class FocusProtectionStatus {
   final bool accessibilityEnabled;
   final bool notificationPolicyGranted;
   final BlockingTimerChannel blockingTimerChannel;
+  final bool nativeEmergency, emergencyAllowed;
   final FocusProtectionConfiguration configuration;
   final FocusProtectionLease? lease;
   final bool configurationKnown;

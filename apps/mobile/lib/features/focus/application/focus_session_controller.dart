@@ -215,11 +215,12 @@ class FocusSessionState {
   final bool isChangingProtection;
   final bool openEnded;
 
-  bool get hasValidStartDuration =>
-      openEnded ? scheduledContext == null : plannedMinutes >= 5 &&
-      plannedMinutes <= 240 &&
-      (scheduledContext == null ||
-          plannedMinutes <= scheduledContext!.remainingMinutes);
+  bool get hasValidStartDuration => openEnded
+      ? scheduledContext == null
+      : plannedMinutes >= 5 &&
+            plannedMinutes <= 240 &&
+            (scheduledContext == null ||
+                plannedMinutes <= scheduledContext!.remainingMinutes);
 
   bool get hasValidStartTarget {
     final selected = selectedTargetValue;
@@ -703,11 +704,20 @@ class FocusSessionController extends StateNotifier<FocusSessionState> {
         )) {
       return;
     }
-    state = state.copyWith(plannedMinutes: value, openEnded: false, startConflictMessage: null);
+    state = state.copyWith(
+      plannedMinutes: value,
+      openEnded: false,
+      startConflictMessage: null,
+    );
   }
 
   void selectOpenEnd() {
-    if (!mounted || state.isSaving || state.isLoading || state.scheduledContext != null) return;
+    if (!mounted ||
+        state.isSaving ||
+        state.isLoading ||
+        state.scheduledContext != null) {
+      return;
+    }
     state = state.copyWith(openEnded: true, startConflictMessage: null);
   }
 
@@ -832,7 +842,14 @@ class FocusSessionController extends StateNotifier<FocusSessionState> {
     state = state.copyWith(isChangingProtection: true);
     try {
       final status = await _protection.emergencyRelease(sessionId);
-      if (mounted) state = state.copyWith(protectionStatus: status);
+      if (!mounted || state.active?.id != sessionId) {
+        return const FocusEmergencyReleaseResult.ignored();
+      }
+      state = state.copyWith(protectionStatus: status);
+      if (status.lease?.sessionId != sessionId ||
+          status.lease?.state != FocusProtectionLeaseState.emergencyReleased) {
+        return const FocusEmergencyReleaseResult.ignored();
+      }
       return const FocusEmergencyReleaseResult.released();
     } catch (_) {
       return const FocusEmergencyReleaseResult.failed();

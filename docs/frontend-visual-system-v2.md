@@ -204,8 +204,8 @@ title. It wraps at narrow widths without shrinking the close/reset controls.
 
 Today shows recorded readings directly. A prior check-in displays its date
 above the values. A same-day check-in exposes the date on the group.
-Task and Habit outcomes update immediately. A small Saving indicator
-marks pending writes. Existing error recovery and action locks remain.
+Task and Habit outcomes and progress update immediately. Keep the checkmark
+in place while saving, with pending semantics, recovery and action locks.
 
 Manual Capture date selection is a compact text/icon control; the selected date
 stays visible and tapping it opens the calendar directly. Switching dates
@@ -524,6 +524,9 @@ count/disclosure. Selected checks are slightly larger and use primary/on-primary
 contrast; preset chips use existing selected colors. No new palette or Liquid
 Glass material is introduced. Large text may wrap the count but never hides Save
 or the accessible disclosure control.
+Missing access uses a tappable icon, label, short hint and trailing chevron
+in the affected blocking editor section. Keep the existing surface and theme
+colors. A website list with no available rows has no divider.
 The selected blocking tab uses its theme's primary-container pill and contrasting
 icon/label. Cards show compact timing summaries; detailed weekly windows remain
 in the editor/details. Usage magnitudes appear above

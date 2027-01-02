@@ -22,6 +22,13 @@ class PlannerPlanPreviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final revision = plan.pendingRevision!;
+    final task = revision.targetTaskDraft;
+    final manual =
+        task != null &&
+        revision.taskBlocks.isEmpty &&
+        revision.unscheduledMinutes == 0 &&
+        task.estimatedMinutes == null &&
+        task.preferredSessionMinutes == null;
     DateTime local(DateTime instant) =>
         profileDateTimeAt(instant: instant, timezoneName: revision.timezone);
     return AppEditorDialog(
@@ -34,7 +41,7 @@ class PlannerPlanPreviewDialog extends StatelessWidget {
       primary: FilledButton(
         key: const ValueKey('planner-confirm-plan'),
         onPressed: () => Navigator.pop(context, true),
-        child: const Text('Confirm plan'),
+        child: Text(manual ? 'Save task' : 'Confirm plan'),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -45,10 +52,13 @@ class PlannerPlanPreviewDialog extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${revision.plannedMinutes} min placed · '
-            '${revision.unscheduledMinutes} min unplaced',
-          ),
+          if (manual && task.deadlineAt != null)
+            Text('${_dueLabel(local(task.deadlineAt!))} · ${revision.timezone}')
+          else if (!manual)
+            Text(
+              '${revision.plannedMinutes} min placed · '
+              '${revision.unscheduledMinutes} min unplaced',
+            ),
           if (revision.timingPreference.usedLearnedPattern) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -72,9 +82,7 @@ class PlannerPlanPreviewDialog extends StatelessWidget {
           ],
           const SizedBox(height: AppSpacing.md),
           if (revision.taskBlocks.isEmpty && revision.habitSlots.isEmpty)
-            const Text(
-              'No time is reserved in this preview. Confirming saves the target under Unscheduled.',
-            ),
+            const Text('No time is reserved.'),
           for (final block in revision.taskBlocks)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -111,6 +119,129 @@ class PlannerPlanPreviewDialog extends StatelessWidget {
   }
 }
 
+String _dueLabel(DateTime day) {
+  final date = DateFormat.yMMMd().format(day);
+  return day.hour == 23 && day.minute == 59
+      ? 'Due $date · End of day'
+      : 'Due $date · ${DateFormat.Hm().format(day)}';
+}
+
+class _ManualDeadline extends StatelessWidget {
+  const _ManualDeadline({
+    required this.date,
+    required this.timezone,
+    required this.onChanged,
+    required this.onError,
+  });
+
+  final DateTime? date;
+  final String timezone;
+  final ValueChanged<DateTime?> onChanged;
+  final ValueChanged<String> onError;
+
+  static const _end = TimeOfDay(hour: 23, minute: 59);
+
+  void _resolve(DateTime day, TimeOfDay time) {
+    try {
+      onChanged(
+        profileDateTimeFromComponents(
+          year: day.year,
+          month: day.month,
+          day: day.day,
+          hour: time.hour,
+          minute: time.minute,
+          timezoneName: timezone,
+        ),
+      );
+    } on ProfileTimezoneException {
+      onError('Clock change. Choose another time.');
+    }
+  }
+
+  Future<void> _day(BuildContext context) async {
+    final now = profileDateTimeAt(
+      instant: DateTime.now(),
+      timezoneName: timezone,
+    );
+    final today = DateTime(now.year, now.month, now.day);
+    final chosen = await showAppDatePicker(
+      context: context,
+      helpText: 'Due date',
+      initialDate: date ?? today,
+      currentDate: today,
+      firstDate: today,
+      lastDate: DateTime(now.year, now.month, now.day + 365),
+    );
+    if (!context.mounted || chosen == null) return;
+    _resolve(chosen, date == null ? _end : TimeOfDay.fromDateTime(date!));
+  }
+
+  Future<void> _time(BuildContext context) async {
+    final current = date!;
+    final value = TimeOfDay.fromDateTime(current);
+    final chosen = await showTimePicker(
+      context: context,
+      helpText: 'Due time',
+      initialTime: value == _end ? const TimeOfDay(hour: 17, minute: 0) : value,
+    );
+    if (context.mounted && chosen != null) _resolve(current, chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final day = date;
+    final end = day != null && TimeOfDay.fromDateTime(day) == _end;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('planner-manual-date'),
+              onPressed: () => _day(context),
+              icon: const Icon(AppIcons.calendarTodayOutlined, size: 18),
+              label: Text(
+                day == null ? 'Add date' : DateFormat.yMMMd().format(day),
+              ),
+            ),
+            if (day != null) ...[
+              TextButton.icon(
+                key: const ValueKey('planner-manual-time'),
+                onPressed: () => _time(context),
+                icon: const Icon(AppIcons.schedule, size: 18),
+                label: Text(end ? 'Add time' : DateFormat.Hm().format(day)),
+              ),
+              if (!end)
+                IconButton(
+                  tooltip: 'Remove time',
+                  onPressed: () => _resolve(day, _end),
+                  icon: const Icon(AppIcons.close, size: 18),
+                ),
+              IconButton(
+                tooltip: 'Remove date',
+                onPressed: () => onChanged(null),
+                icon: const Icon(AppIcons.deleteOutline, size: 18),
+              ),
+            ],
+          ],
+        ),
+        if (day != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 8),
+            child: Text(
+              end ? 'Due by 23:59 · $timezone' : 'Due · $timezone',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.visualTokens.textSecondary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class PlannerTaskDialog extends StatefulWidget {
   const PlannerTaskDialog({
     super.key,
@@ -135,6 +266,7 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
   bool _planning = false;
   late bool _useStudyRhythm;
   DateTime? _deadline;
+  DateTime? _manual;
   String? _error;
 
   @override
@@ -158,8 +290,8 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
           );
     _schedule =
         initial?.estimatedMinutes != null ||
-        initial?.deadlineAt != null ||
         initial?.preferredSessionMinutes != null;
+    if (!_schedule) _manual = _deadline;
     _useStudyRhythm = initial?.useStudyRhythm ?? false;
   }
 
@@ -208,7 +340,7 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
               ? 'Preview plan'
               : _schedule
               ? 'Continue'
-              : 'Save as unscheduled',
+              : 'Review task',
         ),
       ),
       child: AppEditorStep(
@@ -243,6 +375,16 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
           counterText: '',
         ),
       ),
+      if (!_schedule)
+        _ManualDeadline(
+          date: _manual,
+          timezone: widget.timezone,
+          onChanged: (value) => setState(() {
+            _manual = value;
+            _error = null;
+          }),
+          onError: (value) => setState(() => _error = value),
+        ),
       AppOptionalTextField(
         fieldKey: const ValueKey('planner-task-description'),
         controller: _description,
@@ -274,9 +416,10 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
         onChanged: (value) => setState(() {
           _error = null;
           _schedule = value;
+          if (value && _manual != null) _deadline = _manual;
           if (!value) _useStudyRhythm = false;
         }),
-        title: const Text('Plan time'),
+        title: const Text('Plan for me'),
         subtitle: _schedule
             ? const Text('Preview before reserving time')
             : null,
@@ -429,7 +572,7 @@ class _TaskDialogState extends State<PlannerTaskDialog> {
             : _description.text.trim(),
         priority: _priority,
         estimatedMinutes: duration,
-        deadlineAt: _schedule ? _deadline : null,
+        deadlineAt: _schedule ? _deadline : _manual,
         preferredSessionMinutes: session,
         useStudyRhythm: _schedule && _useStudyRhythm,
         targetId: widget.initial?.targetId,
@@ -1064,9 +1207,11 @@ class PlannerCommitmentDialog extends StatefulWidget {
     required this.initial,
     required this.timezone,
     this.editingExisting = false,
+    this.onUntimed,
   });
 
   final bool editingExisting;
+  final ValueChanged<PlannerTaskDraft>? onUntimed;
   final PlannerCommitmentDraft? initial;
   final String timezone;
 
@@ -1078,6 +1223,8 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
   late final TextEditingController _title;
   late final TextEditingController _location;
   String? _recurrence;
+  bool _untimed = false;
+  DateTime? _manual;
   DateTime? _startsAt;
   DateTime? _endsAt;
   int? _weekday;
@@ -1091,7 +1238,7 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
     final initial = widget.initial;
     _title = TextEditingController(text: initial?.title);
     _location = TextEditingController(text: initial?.location);
-    _recurrence = initial?.recurrence;
+    _recurrence = initial?.recurrence ?? 'one_off';
     _startsAt = initial?.startsAt == null
         ? null
         : profileDateTimeAt(
@@ -1132,7 +1279,11 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
       key: const ValueKey('planner-commitment-review'),
       onPressed: _submit,
       child: Text(
-        widget.editingExisting ? 'Save changes' : 'Review commitment',
+        widget.editingExisting
+            ? 'Save changes'
+            : _untimed
+            ? 'Review as task'
+            : 'Review commitment',
       ),
     ),
 
@@ -1159,77 +1310,100 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
           maxLength: 300,
         ),
         const SizedBox(height: AppSpacing.xs),
-        Text('Repeats *', style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, bounds) {
-            final stack =
-                bounds.maxWidth <
-                252 * MediaQuery.textScalerOf(context).scale(14) / 14;
-            return SegmentedButton<String>(
-              direction: stack ? Axis.vertical : Axis.horizontal,
-              expandedInsets: stack ? null : EdgeInsets.zero,
-              emptySelectionAllowed: _recurrence == null,
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: 'one_off',
-                  label: Text('One time'),
-                  icon: Icon(AppIcons.eventOutlined, size: 18),
-                ),
-                ButtonSegment(
-                  value: 'weekly',
-                  label: Text('Every week'),
-                  icon: Icon(AppIcons.repeatOutlined, size: 18),
-                ),
-              ],
-              selected: {if (_recurrence != null) _recurrence!},
-              onSelectionChanged: (values) {
-                if (values.isEmpty) return;
-                setState(() {
-                  _recurrence = values.single;
-                  _error = null;
-                });
-              },
-            );
-          },
-        ),
-        if (_recurrence == 'weekly') ...[
-          const SizedBox(height: AppSpacing.md),
-          DropdownButtonFormField<int>(
-            initialValue: _weekday,
-            isExpanded: true,
-            itemHeight: null,
-            decoration: const InputDecoration(labelText: 'Weekday *'),
-            items: [
-              for (var day = 1; day <= 7; day++)
-                DropdownMenuItem(value: day, child: Text(_weekdayLabel(day))),
-            ],
-            onChanged: (value) => setState(() {
-              _weekday = value;
+        if (widget.onUntimed != null && !widget.editingExisting)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            key: const ValueKey('planner-untimed'),
+            title: const Text('No fixed time'),
+            subtitle: _untimed ? const Text('Save as a task') : null,
+            value: _untimed,
+            onChanged: (v) => setState(() {
+              _untimed = v;
               _error = null;
             }),
           ),
-        ],
-        if (_recurrence != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          for (final start in [true, false]) ...[
-            if (!start) const Divider(height: 1),
-            _TimeChoice(
-              label: start ? 'Starts *' : 'Ends *',
-              value: _timeLabel(context, start),
-              onTap: () => _recurrence == 'weekly'
-                  ? _pickWeekly(start: start)
-                  : _pickOneOff(start: start),
+        if (_untimed)
+          _ManualDeadline(
+            date: _manual,
+            timezone: widget.timezone,
+            onChanged: (value) => setState(() {
+              _manual = value;
+              _error = null;
+            }),
+            onError: (value) => setState(() => _error = value),
+          )
+        else ...[
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final stack =
+                  bounds.maxWidth <
+                  252 * MediaQuery.textScalerOf(context).scale(14) / 14;
+              return SegmentedButton<String>(
+                direction: stack ? Axis.vertical : Axis.horizontal,
+                expandedInsets: stack ? null : EdgeInsets.zero,
+                emptySelectionAllowed: _recurrence == null,
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: 'one_off',
+                    label: Text('One time'),
+                    icon: Icon(AppIcons.eventOutlined, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: 'weekly',
+                    label: Text('Every week'),
+                    icon: Icon(AppIcons.repeatOutlined, size: 18),
+                  ),
+                ],
+                selected: {if (_recurrence != null) _recurrence!},
+                onSelectionChanged: (values) {
+                  if (values.isEmpty) return;
+                  setState(() {
+                    _recurrence = values.single;
+                    _error = null;
+                  });
+                },
+              );
+            },
+          ),
+          if (_recurrence == 'weekly') ...[
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<int>(
+              initialValue: _weekday,
+              isExpanded: true,
+              itemHeight: null,
+              decoration: const InputDecoration(labelText: 'Weekday *'),
+              items: [
+                for (var day = 1; day <= 7; day++)
+                  DropdownMenuItem(value: day, child: Text(_weekdayLabel(day))),
+              ],
+              onChanged: (value) => setState(() {
+                _weekday = value;
+                _error = null;
+              }),
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            widget.timezone,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.visualTokens.textSecondary,
+          if (_recurrence != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            for (final start in [true, false]) ...[
+              if (!start) const Divider(height: 1),
+              _TimeChoice(
+                label: start ? 'Starts *' : 'Ends *',
+                value: _timeLabel(context, start),
+                onTap: () => _recurrence == 'weekly'
+                    ? _pickWeekly(start: start)
+                    : _pickOneOff(start: start),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              widget.timezone,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.visualTokens.textSecondary,
+              ),
             ),
-          ),
+          ],
         ],
       ],
     ),
@@ -1335,6 +1509,22 @@ class _CommitmentDialogState extends State<PlannerCommitmentDialog> {
             ? 'Enter a title.'
             : 'Choose One time or Every week.',
       );
+      return;
+    }
+    if (_untimed && widget.onUntimed != null && !widget.editingExisting) {
+      widget.onUntimed!(
+        PlannerTaskDraft(
+          title: title,
+          description: _location.text.trim().isEmpty
+              ? null
+              : _location.text.trim(),
+          priority: 'medium',
+          estimatedMinutes: null,
+          deadlineAt: _manual,
+          preferredSessionMinutes: null,
+        ),
+      );
+      Navigator.pop(context);
       return;
     }
     if (_recurrence == 'one_off' &&

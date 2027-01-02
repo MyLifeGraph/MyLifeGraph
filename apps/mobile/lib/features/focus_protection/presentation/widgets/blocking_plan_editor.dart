@@ -2,6 +2,8 @@ part of '../pages/blocking_page.dart';
 
 const _iconNames = ['shield', 'work', 'games', 'social', 'sleep', 'study'];
 
+enum BlockingPlanSetup { websites, budgets, protection }
+
 class BlockingPlanEditor extends StatefulWidget {
   const BlockingPlanEditor({
     required this.catalog,
@@ -9,15 +11,21 @@ class BlockingPlanEditor extends StatefulWidget {
     required this.websiteAllowed,
     this.plan,
     this.quick = false,
+    this.desktopRules = false,
     this.onSave,
+    this.onSetup,
+    this.missingProtectionStep,
     this.loadCatalog,
     super.key,
   });
   final List<Map> catalog;
   final Future<List<Map>> Function()? loadCatalog;
   final bool usageGranted, websiteAllowed, quick;
+  final bool desktopRules;
   final BlockingPlan? plan;
   final Future<void> Function(BlockingPlan)? onSave;
+  final Future<String?> Function(BlockingPlanSetup)? onSetup;
+  final String? missingProtectionStep;
   @override
   State<BlockingPlanEditor> createState() => _BlockingPlanEditorState();
 }
@@ -26,7 +34,6 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   // Match Android BlockingPlans.save and BlockingDomains.host. Native
   // validation still owns the grant and revision at the time of writing.
   static const _targetLimit = 500;
-  static const _hostLimit = 253;
   late final TextEditingController _name;
   final _domain = TextEditingController();
   final _appScroll = ScrollController();
@@ -38,6 +45,8 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   final _siteListKey = GlobalKey<BlockingTargetListState>();
   String _icon = 'shield', _search = '';
   String? _error;
+  BlockingPlanSetup? _missingAccess;
+  bool _openingSetup = false;
   bool _saving = false;
   bool _focus = true, _always = false;
   bool _windowsEnabled = false, _budgetEnabled = false;
@@ -50,7 +59,29 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   List<BlockingWindow> _windows = [];
   late BlockingAppCatalog _catalog;
   bool _catalogLoading = false;
+  bool _catalogLoaded = false;
   String? _catalogError;
+
+  bool get _blocked => _saving || _openingSetup;
+  int get _savedBudget => widget.plan?.budget ?? 0;
+  bool get _canSetBudget => widget.usageGranted || _savedBudget > 0;
+
+  Future<void> _setup(BlockingPlanSetup step) async {
+    if (_blocked || widget.onSetup == null) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _openingSetup = true;
+      _error = null;
+      _missingAccess = null;
+    });
+    try {
+      final error = await widget.onSetup!(step);
+      if (mounted && error != null) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _openingSetup = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -72,13 +103,16 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       _until = DateTime.now()
           .add(const Duration(hours: 1))
           .millisecondsSinceEpoch;
+    } else if (widget.desktopRules) {
+      _focus = false;
+      _always = true;
     }
     _windowsEnabled = _windows.isNotEmpty;
     _budgetEnabled = _budget > 0;
     _siteChoices.addAll(_sites);
     _siteOrder = {..._sites, ..._socialSites, ..._videoSites}.toList();
     _catalog = BlockingAppCatalog(widget.catalog);
-    if (widget.loadCatalog != null) {
+    if (widget.loadCatalog != null && !widget.desktopRules) {
       _catalogLoading = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_loadCatalog());
@@ -96,6 +130,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       if (!mounted) return;
       setState(() {
         _catalog = BlockingAppCatalog(catalog);
+        _catalogLoaded = true;
         _catalogLoading = false;
       });
     } catch (_) {
@@ -125,9 +160,16 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   }
 
   void _selectSection(int index) {
-    if (_saving) return;
+    if (_blocked) return;
     FocusScope.of(context).unfocus();
     setState(() => _section = index);
+    if (index == 1 &&
+        widget.desktopRules &&
+        !_catalogLoaded &&
+        !_catalogLoading &&
+        widget.loadCatalog != null) {
+      unawaited(_loadCatalog());
+    }
   }
 
   Future<void> _chooseIcon() async {
@@ -171,13 +213,8 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     }
   }
 
-  static const _socialSites = [
-    'instagram.com',
-    'reddit.com',
-    'x.com',
-    'facebook.com',
-  ];
-  static const _videoSites = ['youtube.com', 'twitch.tv'];
+  static const _socialSites = BlockingSite.social;
+  static const _videoSites = BlockingSite.video;
 
   Widget _presetChip(String label, Set<String> packages) => FilterChip(
     label: Text(label),
@@ -194,7 +231,8 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   );
 
   Future<void> _finish() async {
-    if (_saving) return;
+    if (_blocked) return;
+    _missingAccess = null;
     final p = BlockingPlan(
       id: widget.plan?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
       name: _name.text.trim(),
@@ -219,6 +257,14 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       return;
     }
     final previous = widget.plan;
+    if (!widget.websiteAllowed &&
+        !(previous?.sites ?? const <String>{}).containsAll(p.sites)) {
+      setState(() {
+        _error = 'Allow website blocking or remove the new sites.';
+        _missingAccess = BlockingPlanSetup.websites;
+      });
+      return;
+    }
     if (!widget.usageGranted &&
         p.budget > 0 &&
         (previous == null ||
@@ -228,6 +274,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       setState(() {
         _error =
             'Enable usage access or turn off the daily budget for new targets.';
+        _missingAccess = BlockingPlanSetup.budgets;
       });
       return;
     }
@@ -343,24 +390,35 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     }
   }
 
-  void _addDomain() {
+  Future<void> _addDomain() async {
+    if (!widget.websiteAllowed || _blocked) return;
+    _missingAccess = null;
     final raw = _domain.text.trim();
-    final uri = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
-    final host = uri?.host.toLowerCase().replaceFirst(RegExp(r'\.$'), '') ?? '';
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.userInfo.isNotEmpty ||
-        host.length > _hostLimit ||
-        !RegExp(
-          r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
-        ).hasMatch(host)) {
+    final site = BlockingSite.parse(raw);
+    if (site == null) {
       setState(() => _error = 'Enter a domain, e.g. instagram.com');
       return;
     }
+    String? target = site.host;
+    if (site.path.isNotEmpty || raw.contains(RegExp(r'://|[?#]'))) {
+      if (_error != null) setState(() => _error = null);
+      FocusScope.of(context).unfocus();
+      target = await showDialog<String>(
+        context: context,
+        builder: (_) => _WebsiteScopeDialog(site: site, selected: _sites),
+      );
+      if (!mounted || target == null || !widget.websiteAllowed || _blocked) {
+        return;
+      }
+    }
+    final rule = target;
+    final replaced = _sites.where((s) => BlockingSite.covers(s, rule)).toSet();
     void add() => setState(() {
-      _sites.add(host);
-      _siteChoices.add(host);
-      if (!_siteOrder.contains(host)) _siteOrder.add(host);
+      _sites
+        ..removeAll(replaced)
+        ..add(rule);
+      _siteChoices.add(rule);
+      if (!_siteOrder.contains(rule)) _siteOrder.add(rule);
       _domain.clear();
       _error = null;
     });
@@ -368,7 +426,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     if (list == null) {
       add();
     } else {
-      list.preserveViewport(add, moved: {host});
+      list.preserveViewport(add, moved: {rule, ...replaced});
     }
   }
 
@@ -403,7 +461,8 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
         icon: Icon(_section == 1 ? AppIcons.expandLess : AppIcons.expandMore),
       );
       final count = Text(
-        '${_apps.length} apps · ${_sites.length} sites',
+        '${_apps.length} ${_apps.length == 1 ? 'app' : 'apps'} · '
+        '${_sites.length} ${_sites.length == 1 ? 'site' : 'sites'}',
         style: Theme.of(context).textTheme.bodySmall,
       );
       final save = FilledButton(
@@ -448,7 +507,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       context: context,
       builder: (ctx) => _MinutesDialog(
         title: budget ? 'Daily budget' : 'Block now',
-        maximum: budget && !widget.usageGranted ? widget.plan!.budget : 1440,
+        maximum: budget && !widget.usageGranted ? _savedBudget : 1440,
       ),
     );
     if (value != null && mounted) {
@@ -461,6 +520,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
         if (budget) {
           _budget = value;
         } else {
+          if (widget.desktopRules) _always = false;
           _until = DateTime.now()
               .add(Duration(minutes: value))
               .millisecondsSinceEpoch;
@@ -470,21 +530,32 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
   }
 
   List<String> _visibleSites() {
-    final search = _domain.text.toLowerCase();
+    final search = widget.websiteAllowed
+        ? _domain.text.toLowerCase().trim()
+        : '';
     final suggestions = _siteCategory == 'Video' ? _videoSites : _socialSites;
     return _siteOrder.where((domain) {
       if (_sites.contains(domain)) return true;
-      final suggested = widget.websiteAllowed && suggestions.contains(domain);
+      final suggested =
+          widget.websiteAllowed &&
+          (suggestions.contains(domain) ||
+              search.isNotEmpty &&
+                  (_videoSites.contains(domain) ||
+                      _socialSites.contains(domain)));
       return (_siteChoices.contains(domain) || suggested) &&
-          (search.isEmpty || domain.contains(search));
+          (search.isEmpty || domain.toLowerCase().contains(search));
     }).toList();
   }
 
   List<int> _budgetOptions() {
-    final previous = widget.plan?.budget ?? 0;
     final options = {15, 30, 45, 60, 90, 120, 180, 240, _budget};
     return options
-        .where((minutes) => widget.usageGranted || minutes <= previous)
+        .where(
+          (minutes) =>
+              widget.usageGranted ||
+              minutes <= _savedBudget ||
+              minutes == _budget,
+        )
         .toList()
       ..sort();
   }
@@ -494,13 +565,13 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
+    canPop: !_blocked,
     child: FractionallySizedBox(
       heightFactor: .92,
       child: Builder(
         builder: (ctx) {
           return BlockingEditorDismissGuard(
-            enabled: !_saving && !_sectionMoving,
+            enabled: !_blocked && !_sectionMoving,
             atTop: () =>
                 _atTop(_sectionScroll) &&
                 (_section != 1 || _atTop(_appScroll)) &&
@@ -515,9 +586,9 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
                         MediaQuery.paddingOf(ctx).bottom,
                   ),
                   child: ExcludeFocus(
-                    excluding: _saving,
+                    excluding: _blocked,
                     child: AbsorbPointer(
-                      absorbing: _saving,
+                      absorbing: _blocked,
                       child: Column(
                         children: [
                           _buildHeader(ctx, bounds),
@@ -525,7 +596,7 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
                             child: RootTabPager(
                               index: _section,
                               count: 3,
-                              enabled: !_saving,
+                              enabled: !_blocked,
                               onSettled: _selectSection,
                               onMovementChanged: (moving) =>
                                   setState(() => _sectionMoving = moving),
@@ -598,6 +669,8 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     child: ListView(
       key: const ValueKey('blocking-editor-scroll'),
       controller: _sectionScrolls[index],
+      // Short sections must still emit overscroll for the top-only dismiss guard.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         AppSpacing.sm,
@@ -605,15 +678,64 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
         AppSpacing.lg,
       ),
       children: [
+        if (widget.missingProtectionStep != null &&
+            (index != 2 || widget.websiteAllowed)) ...[
+          _setupRow(BlockingPlanSetup.protection),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (index == 0) _buildRules(ctx),
-        const SizedBox(height: AppSpacing.md),
         if (index == 1) _buildApps(ctx),
-        const SizedBox(height: AppSpacing.md),
         if (index == 2) _buildWebsites(ctx),
         const SizedBox(height: AppSpacing.md),
       ],
     ),
   );
+
+  Widget _setupRow(BlockingPlanSetup step, {bool standalone = false}) {
+    final (icon, label, hint) = switch (step) {
+      BlockingPlanSetup.websites => (
+        AppIcons.publicOutlined,
+        'Enable websites',
+        'Choose sites to block in supported browsers.',
+      ),
+      BlockingPlanSetup.budgets => (
+        AppIcons.hourglass,
+        'Allow usage access',
+        'Needed for a shared daily budget.',
+      ),
+      BlockingPlanSetup.protection => (
+        AppIcons.shieldOutlined,
+        'Set up protection',
+        'Turn on “${widget.missingProtectionStep}” in Permissions & limits.',
+      ),
+    };
+    final theme = Theme.of(context);
+    return ListTile(
+      key: ValueKey('blocking-setup-${step.name}'),
+      contentPadding: standalone
+          ? const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            )
+          : EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+      ),
+      iconColor: theme.colorScheme.primary,
+      leading: Icon(icon),
+      title: Text(
+        label,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+      subtitle: Text(hint, style: theme.textTheme.bodySmall),
+      trailing: widget.onSetup == null
+          ? null
+          : const Icon(AppIcons.chevronRight),
+      onTap: widget.onSetup == null || _blocked ? null : () => _setup(step),
+    );
+  }
 
   Widget _buildRules(BuildContext ctx) => AppSurface(
     key: const ValueKey('blocking-rules'),
@@ -622,13 +744,14 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Rules', style: Theme.of(ctx).textTheme.titleMedium),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(AppIcons.timerOutlined),
-          title: const Text('Focus session'),
-          value: _focus,
-          onChanged: (v) => setState(() => _focus = v),
-        ),
+        if (!widget.desktopRules)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(AppIcons.timerOutlined),
+            title: const Text('Focus session'),
+            value: _focus,
+            onChanged: (v) => setState(() => _focus = v),
+          ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(AppIcons.shieldOutlined),
@@ -642,7 +765,10 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
           secondary: const Icon(AppIcons.schedule),
           title: const Text('Time windows'),
           value: _windowsEnabled,
-          onChanged: (v) => setState(() => _windowsEnabled = v),
+          onChanged: (v) => setState(() {
+            _windowsEnabled = v;
+            if (v && widget.desktopRules) _always = false;
+          }),
         ),
         if (_windowsEnabled) ...[
           for (var index = 0; index < _windows.length; index++)
@@ -653,21 +779,26 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
             label: const Text('Add time'),
           ),
         ],
-        SwitchListTile(
-          key: const ValueKey('blocking-budget-toggle'),
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(AppIcons.hourglass),
-          title: const Text('Shared daily budget'),
-          value: _budgetEnabled,
-          onChanged: widget.usageGranted || (widget.plan?.budget ?? 0) > 0
-              ? (v) => setState(() {
-                  _budgetEnabled = v;
-                  if (v && _budget == 0) {
-                    _budget = widget.usageGranted ? 45 : widget.plan!.budget;
-                  }
-                })
-              : null,
-        ),
+        if (!widget.desktopRules &&
+            (_canSetBudget || _budgetEnabled || widget.onSetup == null))
+          SwitchListTile(
+            key: const ValueKey('blocking-budget-toggle'),
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(AppIcons.hourglass),
+            title: const Text('Shared daily budget'),
+            value: _budgetEnabled,
+            onChanged: _canSetBudget || _budgetEnabled
+                ? (v) => setState(() {
+                    _budgetEnabled = v;
+                    if (v && !widget.usageGranted && _budget > _savedBudget) {
+                      _budget = _savedBudget;
+                    }
+                    if (v && _budget == 0) {
+                      _budget = widget.usageGranted ? 45 : _savedBudget;
+                    }
+                  })
+                : null,
+          ),
         if (_budgetEnabled) ...[
           DropdownButtonFormField<int>(
             key: ValueKey('budget-$_budget'),
@@ -677,21 +808,22 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
               for (final minutes in _budgetOptions())
                 DropdownMenuItem(
                   value: minutes,
+                  enabled: widget.usageGranted || minutes <= _savedBudget,
                   child: Text(minutes == 0 ? 'Off' : '${minutes}m'),
                 ),
             ],
-            onChanged: widget.usageGranted || (widget.plan?.budget ?? 0) > 0
+            onChanged: _canSetBudget
                 ? (v) => setState(() => _budget = v!)
                 : null,
           ),
-          if (widget.usageGranted || (widget.plan?.budget ?? 0) > 0)
+          if (_canSetBudget)
             TextButton(
               onPressed: () => _customMinutes(true),
               child: const Text('Custom budget'),
             ),
-          if (!widget.usageGranted)
-            const Text('Enable budgets on Plans first.'),
         ],
+        if (!widget.desktopRules && !widget.usageGranted)
+          _setupRow(BlockingPlanSetup.budgets),
         const SizedBox(height: AppSpacing.sm),
         const Divider(),
         Text('Block now', style: Theme.of(ctx).textTheme.titleSmall),
@@ -701,11 +833,12 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
             for (final minutes in [15, 60, 120])
               ActionChip(
                 label: Text(minutes == 15 ? '15m' : '${minutes ~/ 60}h'),
-                onPressed: () => setState(
-                  () => _until = DateTime.now()
+                onPressed: () => setState(() {
+                  if (widget.desktopRules) _always = false;
+                  _until = DateTime.now()
                       .add(Duration(minutes: minutes))
-                      .millisecondsSinceEpoch,
-                ),
+                      .millisecondsSinceEpoch;
+                }),
               ),
             if (_until > 0)
               ActionChip(
@@ -750,7 +883,27 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Apps', style: Theme.of(ctx).textTheme.titleMedium),
+        if (widget.desktopRules)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Open apps',
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh open apps',
+                icon: const Icon(AppIcons.refresh),
+                onPressed:
+                    _blocked || _catalogLoading || widget.loadCatalog == null
+                    ? null
+                    : _loadCatalog,
+              ),
+            ],
+          )
+        else
+          Text('Apps', style: Theme.of(ctx).textTheme.titleMedium),
         if (_catalogLoading)
           const LinearProgressIndicator(
             key: ValueKey('blocking-catalog-loading'),
@@ -783,8 +936,9 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
               onPressed: () => _changeApps(_apps.clear, moved: {..._apps}),
               child: const Text('Clear'),
             ),
-            _presetChip('Social media', _catalog.social),
-            _presetChip('Games', _catalog.games),
+            if (!widget.desktopRules)
+              _presetChip('Social media', _catalog.social),
+            if (!widget.desktopRules) _presetChip('Games', _catalog.games),
           ],
         ),
         ConstrainedBox(
@@ -809,73 +963,84 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
     ),
   );
 
-  Widget _buildWebsites(BuildContext ctx) => AppSurface(
-    variant: AppSurfaceVariant.subtle,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Websites · ${_sites.length}',
-          style: Theme.of(ctx).textTheme.titleMedium,
-        ),
-        if (!widget.websiteAllowed)
-          const Text('Enable websites on Plans first.')
-        else ...[
-          TextField(
-            controller: _domain,
-            readOnly: _saving,
-            decoration: InputDecoration(
-              labelText: 'Search or add domain',
-              suffixIcon: IconButton(
-                tooltip: 'Add website',
-                onPressed: _addDomain,
-                icon: const Icon(AppIcons.add),
+  Widget _buildWebsites(BuildContext ctx) {
+    if (!widget.websiteAllowed && _siteChoices.isEmpty && _sites.isEmpty) {
+      return AppSurface(
+        variant: AppSurfaceVariant.subtle,
+        padding: EdgeInsets.zero,
+        child: _setupRow(BlockingPlanSetup.websites, standalone: true),
+      );
+    }
+    return AppSurface(
+      variant: AppSurfaceVariant.subtle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!widget.websiteAllowed)
+            _setupRow(BlockingPlanSetup.websites)
+          else ...[
+            Text(
+              'Websites · ${_sites.length}',
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+            TextField(
+              controller: _domain,
+              readOnly: _saving,
+              decoration: InputDecoration(
+                labelText: 'Search or add domain',
+                hintText: 'youtube.com/shorts',
+                suffixIcon: IconButton(
+                  tooltip: 'Add website',
+                  onPressed: _addDomain,
+                  icon: const Icon(AppIcons.add),
+                ),
+              ),
+              onSubmitted: (_) => _addDomain(),
+              onChanged: (_) => setState(() {}),
+            ),
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final category in ['Social media', 'Video'])
+                  FilterChip(
+                    label: Text(category),
+                    selected: _siteCategory == category,
+                    onSelected: (_) => setState(() => _siteCategory = category),
+                  ),
+              ],
+            ),
+          ],
+          const Divider(),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: _targetListHeight(ctx)),
+            child: BlockingTargetList(
+              key: _siteListKey,
+              controller: _siteScroll,
+              listKey: const ValueKey('blocking-site-list'),
+              selected: _sites,
+              ids: _visibleSites(),
+              onChanged: (id, value) =>
+                  setState(() => value ? _sites.add(id) : _sites.remove(id)),
+              itemBuilder: (domain, change) => CheckboxListTile(
+                key: ValueKey('blocking-site-$domain'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(domain),
+                secondary: blockingWebsiteIcon(domain),
+                value: _sites.contains(domain),
+                checkboxScaleFactor: 1.25,
+                onChanged:
+                    widget.websiteAllowed ||
+                        _sites.contains(domain) ||
+                        (widget.plan?.sites.contains(domain) ?? false)
+                    ? (v) => change(v!)
+                    : null,
               ),
             ),
-            onSubmitted: (_) => _addDomain(),
-            onChanged: (_) => setState(() {}),
-          ),
-          Wrap(
-            spacing: AppSpacing.sm,
-            children: [
-              for (final category in ['Social media', 'Video'])
-                FilterChip(
-                  label: Text(category),
-                  selected: _siteCategory == category,
-                  onSelected: (_) => setState(() => _siteCategory = category),
-                ),
-            ],
           ),
         ],
-        const Divider(),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: _targetListHeight(ctx)),
-          child: BlockingTargetList(
-            key: _siteListKey,
-            controller: _siteScroll,
-            listKey: const ValueKey('blocking-site-list'),
-            selected: _sites,
-            ids: _visibleSites(),
-            onChanged: (id, value) =>
-                setState(() => value ? _sites.add(id) : _sites.remove(id)),
-            itemBuilder: (domain, change) => CheckboxListTile(
-              key: ValueKey('blocking-site-$domain'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(domain),
-              secondary: blockingWebsiteIcon(domain),
-              value: _sites.contains(domain),
-              checkboxScaleFactor: 1.25,
-              onChanged:
-                  widget.websiteAllowed ||
-                      (widget.plan?.sites.contains(domain) ?? false)
-                  ? (v) => change(v!)
-                  : null,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _buildFooter(BuildContext ctx) => Padding(
     key: const ValueKey('blocking-save-footer'),
@@ -907,10 +1072,78 @@ class _BlockingPlanEditorState extends State<BlockingPlanEditor> {
               ),
             ),
           ),
+        if (_error != null && widget.onSetup != null && _missingAccess != null)
+          TextButton(
+            onPressed: () => _setup(_missingAccess!),
+            child: Text(
+              _missingAccess == BlockingPlanSetup.budgets
+                  ? 'Allow usage access'
+                  : 'Enable websites',
+            ),
+          ),
         _footerActions(),
       ],
     ),
   );
+}
+
+class _WebsiteScopeDialog extends StatelessWidget {
+  const _WebsiteScopeDialog({required this.site, required this.selected});
+
+  final BlockingSite site;
+  final Set<String> selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final narrower = selected.any(
+      (s) => s != site.target && BlockingSite.covers(s, site.target),
+    );
+    Widget option(IconData icon, String title, String rule) => ListTile(
+      key: ValueKey('blocking-scope-$rule'),
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: rule == site.host
+          ? null
+          : Text(rule.substring(site.host.length)),
+      trailing: const Icon(AppIcons.chevronRight),
+      onTap: () => Navigator.pop(context, rule),
+    );
+    return AlertDialog(
+      scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      title: Text(site.host, style: Theme.of(context).textTheme.titleLarge),
+      contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          option(AppIcons.publicOutlined, 'Entire website', site.host),
+          if (site.path.isNotEmpty) ...[
+            if (site.section != site.target)
+              option(AppIcons.squaresFour, 'Only this section', site.section),
+            option(AppIcons.addLink, 'Only this path', site.target),
+            if (narrower)
+              Text(
+                'A narrower choice replaces the broader rule.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ] else
+            Text(
+              'No page path in this link.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
 }
 
 class _MinutesDialog extends StatefulWidget {

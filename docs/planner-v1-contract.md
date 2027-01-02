@@ -127,7 +127,9 @@ layouts retain the two-view presentation unchanged. Warnings and retries stay
 visible; pending previews remain available in Planning with a toggle badge.
 The mobile `Add new` sheet scrolls when height or enlarged text would otherwise
 clip its five actions; their order, labels, and callbacks remain unchanged.
-Fixed commitment creation offers an explicit One time / Every week choice.
+Fixed commitment creation starts with One time and offers Every week.
+No fixed time deliberately creates a task with the optional location in its
+description when the task editor is available. It reserves no calendar time.
 The matching date/time or weekday/time controls appear after the choice. The
 profile zone is visible. The End picker opens near the chosen Start, preserving
 explicit end selection and the same-weekday limit for weekly commitments.
@@ -721,8 +723,10 @@ or that imported Calendar data is complete availability.
 
 ## Visual presentation
 
-A Task without a schedule offers `Save as unscheduled` immediately. With
-`Plan time` enabled, Continue opens duration, session length, exact deadline and
+A manual task may omit the deadline, use a day (23:59 in the profile zone)
+or supply a day and time. Reject nonexistent local times. Display dated tasks
+on their due day without consuming a time slot. Keep review and confirmation.
+With `Plan for me` enabled, Continue opens duration, session length, exact deadline and
 study rhythm. Back preserves the task details and timing inputs. Preview and
 confirmation remain separate actions. Optional descriptions and locations open
 on demand or when already populated.

@@ -84,6 +84,7 @@ void main() {
       await tester.pumpWidget(app(controller()));
       await tester.pumpAndSettle();
       expect(find.byType(AppUpdateDialog), findsOneWidget);
+      expect(find.text(appUpdateInstallHint), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
@@ -93,6 +94,7 @@ void main() {
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
       expect(find.text('Download'), findsOneWidget);
+      expect(find.text(appUpdateInstallHint), findsOneWidget);
       expect(find.textContaining('Installed:'), findsOneWidget);
     },
   );

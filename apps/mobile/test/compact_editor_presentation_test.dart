@@ -253,7 +253,7 @@ void main() {
           tester,
           find.byKey(const ValueKey('planner-task-schedule')),
         );
-        await tapVisible(tester, find.text('Save as unscheduled'));
+        await tapVisible(tester, find.text('Review task'));
         final draft = result as PlannerTaskDraft;
         expect(draft.title, 'Read chapter');
         expect(draft.estimatedMinutes, isNull);

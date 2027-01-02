@@ -466,6 +466,24 @@ void main() {
     expect(manifest, isNot(contains('MEDIA_CONTENT_CONTROL')));
     expect(manifest, isNot(contains('BIND_VPN_SERVICE')));
     expect(manifest, contains('BIND_ACCESSIBILITY_SERVICE'));
+    expect(
+      'android.intent.action.MY_PACKAGE_REPLACED'.allMatches(manifest),
+      hasLength(1),
+    );
+    final receiver = File(
+      'android/app/src/main/kotlin/com/mylifegraph/app/FocusProtectionReceivers.kt',
+    ).readAsStringSync();
+    expect(receiver, contains('Intent.ACTION_MY_PACKAGE_REPLACED'));
+    for (final sync in [
+      'PhoneLockExpiryReceiver.reconcile',
+      'FocusTimerNotifications.sync',
+      'rescheduleAfterBoot',
+      'DisciplineUnlockScheduler.reconcile',
+      'BlockingTimerNotifications.sync',
+    ]) {
+      expect(receiver, contains(sync));
+    }
+    expect(receiver, isNot(contains('.clear()')));
     expect(manifest, contains('BIND_CONDITION_PROVIDER_SERVICE'));
     expect(manifest, contains('android:exported="false"'));
     final urlService = File(
@@ -473,7 +491,8 @@ void main() {
     ).readAsStringSync();
     expect(urlService, contains('!plans.websiteObservationEnabled()'));
     expect(urlService, contains('pkg !in BrowserAddressBars.adapters'));
-    expect(urlService, contains('BrowserAddressBars.host(root, pkg)'));
+    expect(urlService, contains('BrowserAddressBars.target(root, pkg)'));
+    expect(urlService, contains('plans::selectedWebsite'));
     expect(
       urlService,
       contains('Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)'),

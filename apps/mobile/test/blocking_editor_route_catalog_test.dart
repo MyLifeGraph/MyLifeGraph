@@ -219,8 +219,8 @@ void main() {
       await tap(t, find.byKey(const ValueKey('blocking-editor-tab-1')));
       await shot(t, 'custom-style');
       await tap(t, find.byKey(const ValueKey('blocking-editor-tab-2')));
-      await tap(t, find.widgetWithText(ChoiceChip, '10s'));
       await shot(t, 'custom-delay');
+      await tap(t, find.widgetWithText(ChoiceChip, '10s'));
       await tap(t, find.byTooltip('Expand preview'));
       await shot(t, 'custom-expanded-preview');
       expect(t.takeException(), isNull);
