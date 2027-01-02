@@ -10,36 +10,44 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace MyLifeGraph {
-    internal sealed class App : Form {
+    internal sealed partial class App : Form {
         const string Origin = "https://mylifegraph.local";
-        readonly WebView2 view = new WebView2();
+        readonly WebView2 guest = new WebView2();
+        readonly WebView2 device = new WebView2();
+        readonly WebView2 account = new WebView2();
+        Task<CoreWebView2Environment> localEnvironment;
+        readonly string scenario;
         readonly string dir;
         readonly bool smoke;
         readonly Blocking blocking;
         readonly JavaScriptSerializer json = new JavaScriptSerializer {MaxJsonLength=8000000};
         bool saving;
-        App(bool test) {
-            smoke=test;
-            dir=test?Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","windows-smoke"):
+        App(string test) {
+            scenario=test;
+            smoke=test!=null;
+            dir=smoke?Path.Combine(Environment.CurrentDirectory,"windows-smoke",Guid.NewGuid().ToString("N")):
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MyLifeGraph","Windows");
             Directory.CreateDirectory(dir);
-            blocking=new Blocking(dir,test ? null : new Action<IntPtr,int,int>(Cover));
+            blocking=new Blocking(dir,smoke ? null : new Action<IntPtr,int,int>(Cover));
             Text="MyLifeGraph";
-            MinimumSize=new Size(500,500);
-            Size=new Size(1180,800);
+            var area=Screen.PrimaryScreen.WorkingArea;
+            using(var g=Graphics.FromHwnd(IntPtr.Zero)) {
+                var scale=g.DpiX/96f;
+                MinimumSize=new Size(Math.Min(area.Width,(int)(480*scale)),Math.Min(area.Height,(int)(460*scale)));
+                Size=new Size(Math.Min((int)(1210*scale),(int)(area.Width*0.94)),
+                    Math.Min((int)(850*scale),(int)(area.Height*0.94)));
+            }
             StartPosition=FormStartPosition.CenterScreen;
             BackColor=Color.FromArgb(16,18,29);
-            view.Dock=DockStyle.Fill;
-            view.DefaultBackgroundColor=BackColor;
-            Controls.Add(view);
+            Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            BuildTabs();
             Shown+=async (sender,ev)=>{
-                try { await Open(); }
-                catch(Exception e) { Fail(e.GetType().Name); }
+                await SelectTab(scenario=="--smoke"?guest:scenario=="--smoke-blocking"?device:account);
             };
             check.Tick+=(sender,ev)=>{
                 if(DateTime.UtcNow.Ticks>expires || Blocking.SiteBounds(browser,toolbar)!=lastBounds)HideCover();
             };
-            FormClosed+=(sender,ev)=>{blocking.Dispose();check.Dispose();shield.Dispose();view.Dispose();};
+            FormClosed+=(sender,ev)=>{CancelLogin();blocking.Dispose();check.Dispose();shield.Dispose();};
         }
 
         // The non-activating cover leaves the browser's own tab strip and URL bar usable.
@@ -96,8 +104,9 @@ namespace MyLifeGraph {
                 uri.GetLeftPart(UriPartial.Authority)==Origin &&
                 (uri.AbsolutePath=="/" || uri.AbsolutePath=="/index.html");
         }
-        bool LocalView() {
-            return !IsDisposed && !view.IsDisposed && view.Source!=null && Local(view.Source.AbsoluteUri);
+        bool LocalView(CoreWebView2 core) {
+            return !IsDisposed && core!=null && (core==guest.CoreWebView2 || core==device.CoreWebView2)
+                && Local(core.Source);
         }
         void Fail(string reason) {
             if(smoke) File.WriteAllText("smoke-result.txt",reason);
@@ -121,14 +130,13 @@ namespace MyLifeGraph {
                 chrome.webview.postMessage({id,name,data});
             })});
         })();";
-        async Task Open() {
-            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(dir,"Profile"));
+        async Task OpenLocal(WebView2 view) {
+            if(localEnvironment==null)
+                localEnvironment=CoreWebView2Environment.CreateAsync(null,Path.Combine(dir,"Profile"));
+            var env=await localEnvironment;
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
-            core.Settings.AreHostObjectsAllowed=false;
-            core.Settings.AreDevToolsEnabled=false;
-            core.Settings.AreDefaultContextMenusEnabled=false;
-            core.Settings.IsStatusBarEnabled=false;
+            Configure(core,false);
             core.SetVirtualHostNameToFolderMapping("mylifegraph.local",Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui"),
                 CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting+=(s,e)=>{e.Cancel=!Local(e.Uri);};
@@ -145,26 +153,8 @@ namespace MyLifeGraph {
             core.PermissionRequested+=(s,e)=>{e.State=CoreWebView2PermissionState.Deny;};
             core.WebMessageReceived+=Message;
             await core.AddScriptToExecuteOnDocumentCreatedAsync(Bridge);
-            if(smoke) core.NavigationCompleted+=async(s,e)=>{
-                try {
-                    if(!e.IsSuccess) { Fail("Navigation failed");return; }
-                    for(int i=0;i<60;i++) {
-                        await Task.Delay(500);
-                        string ready=await core.ExecuteScriptAsync("!!document.querySelector('flutter-view') && !!window.mlgWindows");
-                        if(ready!="true")continue;
-                        await Task.Delay(1700);
-                        await core.ExecuteScriptAsync("window.mlgWindows('status','{}').then(r=>document.title=JSON.parse(r).revision===0?'ok':'fail')");
-                        await Task.Delay(500);
-                        if(core.DocumentTitle!="ok"){Fail("Bridge unavailable");return;}
-                        using(var file=File.Create("windows-smoke.png")) await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,file);
-                        File.WriteAllText("smoke-result.txt","OK");
-                        Close();
-                        return;
-                    }
-                    Fail("No Flutter view");
-                } catch(Exception error){Fail(error.GetType().Name);}
-            };
-            core.Navigate(Origin+"/index.html");
+            if(smoke && scenario!="--smoke-account")WatchSmoke(core,false);
+            core.Navigate(Origin+"/index.html"+(view==device?"#/device-blocking":""));
         }
         private sealed class Request {
             public int id {get;set;}
@@ -173,7 +163,8 @@ namespace MyLifeGraph {
         }
 
         async void Message(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
-            if(!Local(e.Source) || !LocalView() || e.WebMessageAsJson.Length>2000000)return;
+            var core=sender as CoreWebView2;
+            if(!Local(e.Source) || !LocalView(core) || e.WebMessageAsJson.Length>2000000)return;
             Request req;
             try {req=json.Deserialize<Request>(e.WebMessageAsJson);}
             catch(Exception){return;}
@@ -188,7 +179,7 @@ namespace MyLifeGraph {
                         saving=true;
                         try {
                             await Task.Yield();
-                            if(!LocalView())return;
+                            if(!LocalView(core) || active==null || active.CoreWebView2!=core)return;
                             result=blocking.Save(req.data,()=>MessageBox.Show(this,
                                 "Minimize selected apps and cover blocked pages while MyLifeGraph is open? Only the active browser address is checked. No browsing history is saved.",
                                 "Enable Windows blocking",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)==DialogResult.OK);
@@ -199,15 +190,19 @@ namespace MyLifeGraph {
                 }
             } catch(OperationCanceledException) { result=new {cancelled=true}; }
             catch(Exception) {result=new {error="Could not save your plan. Check the rules and retry."};}
-            if(!LocalView())return;
-            try {view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new {id=req.id,result=result}));}
+            if(!LocalView(core))return;
+            try {core.PostWebMessageAsJson(json.Serialize(new {id=req.id,result=result}));}
             catch(Exception) { /* navigation or closing */ }
         }
         [STAThread] static void Main(string[] args) {
-            bool test=args.Contains("--smoke");
+            string test=args.FirstOrDefault(x=>x=="--smoke" || x=="--smoke-account" || x=="--smoke-blocking" || x=="--smoke-auth");
             bool first;
-            using(var mutex=new Mutex(true,test?"Local\\MyLifeGraph.Test":"Local\\MyLifeGraph.Windows",out first)) {
-                if(!first)return;
+            using(var mutex=new Mutex(true,test!=null?"Local\\MyLifeGraph.Test":"Local\\MyLifeGraph.Windows",out first)) {
+                if(!first) {
+                    if(test!=null)Environment.ExitCode=2;
+                    else MessageBox.Show("MyLifeGraph is already running. Close it before opening a new version.","MyLifeGraph");
+                    return;
+                }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new App(test));

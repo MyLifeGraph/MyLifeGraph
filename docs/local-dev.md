@@ -6,11 +6,19 @@ On Windows x64, resolve Flutter packages in `apps/mobile` first. From the
 project root run `powershell.exe -NoProfile -File apps/windows/build.ps1`.
 Use the installed x64 .NET Framework compiler and Evergreen WebView2 runtime.
 The build checks a pinned WebView2 SDK package and Microsoft signatures, builds
-the Flutter guest bundle without a CDN, then runs the native rule tests.
-Keep `MyLifeGraph.exe`, the three DLLs, `LICENSE.txt` and `ui` together in
-`apps/mobile/build/windows-local`. Run the EXE from that folder. Its own profile
-lives under `%LOCALAPPDATA%\MyLifeGraph\Windows`. Do not distribute profiles,
-test results or screenshots. Use `-SkipFlutter` only for local host iteration.
+the offline Flutter entry point without a CDN and runs native rule and
+account tests. Distribute only `apps/mobile/build/MyLifeGraph-Windows-x64.exe`
+and its separate SHA-256 checksum. No manual extraction is needed. The launcher
+unpacks the host, SDK, license and UI for that run and removes those files
+after exit. Use `-SkipFlutter` only for local host iteration.
+
+The normal start opens **Account** on the existing production origin. Sign in
+with Google in the default browser, or use **Sign in** for an existing email
+account. Keep local demo port 7357 free for the Google callback. No localhost
+server or developer credentials are needed to run the app. **Guest** and
+**App blocking** are available offline. Under
+`%LOCALAPPDATA%\MyLifeGraph\Windows`, `AccountProfile` is separate from the
+original guest `Profile` and device `plans.json`. Never distribute any of these.
 
 ## Coach Sol profile
 

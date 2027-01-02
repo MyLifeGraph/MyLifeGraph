@@ -1148,10 +1148,14 @@ related writes. Begin the selected tab's own reads in the routing frame.
 Short loads avoid flashing spinners, including Coach. Slow supplementary
 Insights reads need not delay the overview.
 
-The Windows x64 preview uses this Flutter UI in a local WebView2 host.
-It is a separate guest profile with local app and visible website blocking
-while open. Pick Always, Timer or a weekly window. It does not expose Android
-permissions, budgets, Phone lock or Discipline. See [local setup](../../docs/local-dev.md).
+The Windows x64 EXE starts in **Account**. The production Flutter web app
+uses the same account and synced records as the phone. Sign in with Google
+or email. **Guest** keeps the original offline profile separate. **App blocking**
+opens device rules directly in either mode, even before onboarding.
+The Windows-only entry point `lib/main_windows.dart` serves these two local
+views. Pick Always, Timer or a weekly window. Windows plans stay on this PC
+and apply while open. Android permissions, budgets, Phone lock and Discipline
+are device-specific. See [local setup](../../docs/local-dev.md#windows-preview).
 
 The saved theme loads alongside SDK initialization. A completed preference
 read supplies the first frame directly. If it is still pending, startup

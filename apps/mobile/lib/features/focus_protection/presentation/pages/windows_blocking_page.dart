@@ -12,13 +12,19 @@ import '../../domain/blocking_plan.dart';
 import 'blocking_page.dart';
 
 class WindowsBlockingPage extends StatefulWidget {
-  const WindowsBlockingPage({super.key, this.command = windowsBlockingCommand});
+  const WindowsBlockingPage({
+    super.key,
+    this.command = windowsBlockingCommand,
+    this.standalone = false,
+  });
+  final bool standalone;
   final Future<Map> Function(String, [Map?]) command;
   @override
   State<WindowsBlockingPage> createState() => _WindowsBlockingPageState();
 }
 
-class _WindowsBlockingPageState extends State<WindowsBlockingPage> {
+class _WindowsBlockingPageState extends State<WindowsBlockingPage>
+    with WidgetsBindingObserver {
   List<BlockingPlan>? _plans;
   int _revision = 0;
   bool _enabled = false, _busy = false;
@@ -28,11 +34,23 @@ class _WindowsBlockingPageState extends State<WindowsBlockingPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _update();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Both local views edit the same device rules. Never replace an open draft
+    // or its revision if a plan changed while this view was in the background.
+    if (state == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _update();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _expiry?.cancel();
     super.dispose();
   }
@@ -189,7 +207,7 @@ class _WindowsBlockingPageState extends State<WindowsBlockingPage> {
         MediaQuery.textScalerOf(context).scale(16) >= 24;
     return AppPage(
       title: 'App blocking',
-      backFallback: AppRoutes.settings,
+      backFallback: widget.standalone ? null : AppRoutes.settings,
       maxWidth: 720,
       children: [
         if (_error != null)

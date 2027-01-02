@@ -2,9 +2,16 @@
 
 ## Local Windows and blocking checks
 
-Use the [Windows build](local-dev.md#windows-preview) and run the output EXE
-with `--smoke` from its folder. A separate profile checks Flutter rendering
-and local status without enabling real blocking. Also run `windows_blocking_test.dart`
+Use the [Windows build](local-dev.md#windows-preview) and launch the portable
+EXE separately with `--smoke`, `--smoke-blocking`, `--smoke-account` and
+`--smoke-auth` from isolated writable test folders. Check the exit code and
+`smoke-result.txt`. The first pair verifies the offline view and local status.
+The second pair loads the production welcome page in a fresh profile, checks
+bridge isolation, API reachability, the verification popup and the Google button.
+An intercepted synthetic PKCE exchange never authenticates a real account.
+For full acceptance, use the same test account on Windows and a phone, check
+a saved change in both directions, restart Windows and verify sign-out.
+Also run `windows_blocking_test.dart`
 and `blocking_plan_setup_test.dart`. Native rule checks do not prove browser
 address visibility, actual app minimization or OEM accessibility behavior.
 On Android check a signed upgrade in place, whole-site and path-only rules,
@@ -69,6 +76,15 @@ preflights. Reject the guest archive and unrelated origins. A provider redirect
 or loaded challenge alone does not demonstrate a completed login.
 
 ## Current Verified Baseline
+
+### Windows account EXE
+
+From `78a432e8c7a68e02affd3ac1817bb8029b3ab17b`, Flutter analysis,
+136 targeted Flutter tests, native rule and loopback tests and four portable
+EXE scenarios passed. The separate Flutter browser test runner stalled
+while loading the OAuth suite on Windows. The EXE exercised the production
+Google button and the SDK exchange with a synthetic code intercepted locally.
+No live user session or cross-device write was used.
 
 ### Android blocked-app playback
 

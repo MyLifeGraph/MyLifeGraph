@@ -1,5 +1,11 @@
 # Account Controls Contract
 
+Windows **Account** follows the hosted web sign-in, session restoration,
+sign-out and account-data controls. **Guest** is a separate offline profile.
+Switching tabs keeps the account session open. Use Settings to sign out
+before sharing the PC. Guest data and device blocking rules are never
+imported into an account by switching tabs or signing in.
+
 Settings starts with a compact profile summary. Account details and timezone
 controls open in a separate view on phones and beside the menu on wide layouts.
 Back returns to Settings on phones. Privacy & data contains notices,

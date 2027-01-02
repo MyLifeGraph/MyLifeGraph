@@ -1,14 +1,28 @@
 # Architecture
 
-## Windows guest preview
+## Windows account and device boundaries
 
-The x64 desktop build serves the same Flutter guest bundle from a private
-WebView2 virtual origin. Only that top-level local page can use the native
-status, catalog and save bridge. The host checks a foreground process or the
-supported browser's address control locally. It minimizes selected windows or
-covers the browser content area, leaving the address bar and tabs accessible.
-This is voluntary protection while the host is running. It needs no elevated
-service and has no account, cloud, boot or Android enforcement authority.
+The x64 client opens the existing production Flutter app at
+`https://my-life-graph.vercel.app/` in a persistent WebView2 account profile.
+The web app owns authentication, session restoration and all account reads
+and writes. The account view and its same-origin verification popup have no
+native messages, host objects or local file mappings. A connection error
+offers retry. Only an explicit switch opens the offline guest profile.
+
+Google uses the system browser. The host accepts a Google PKCE request from
+the production app for the configured Supabase project, preserves the SDK
+challenge and substitutes a per-attempt URL under the approved loopback
+origin. The listener binds exclusively to 127.0.0.1:7357 for up to three
+minutes. Only a matching host, path and one-time code can resume the app.
+Flutter exchanges the code in the original profile. The native bridge never
+receives a password, CAPTCHA response, PKCE verifier or session token.
+
+The local guest and App blocking views use the offline bundle at a private
+virtual origin. Only those top-level pages can request device status, a
+program catalog or an explicitly confirmed plan change. Device rules apply
+while the host runs, across both modes. Selected windows are minimized and
+matching browser content is covered while the address bar and tabs remain
+usable. No elevated service, cloud rule upload or Android permissions are involved.
 
 ## Optional Streak Push extension
 

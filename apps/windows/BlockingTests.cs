@@ -8,6 +8,7 @@ namespace MyLifeGraph {
             if(!ok) throw new Exception("Windows blocking assertion failed at line "+line+".");
         }
         static void Main(string[] args) {
+            AccountTests.Run();
             var rule=new WindowRule{weekdays=new[]{7},startMinute=1380,endMinute=60};
             Expect(rule.Active(new DateTime(2026,1,4,23,00,00)));
             Expect(rule.Active(new DateTime(2026,1,5,0,45,00)));

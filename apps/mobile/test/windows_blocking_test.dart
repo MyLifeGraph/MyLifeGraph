@@ -90,6 +90,33 @@ Future<void> _tap(WidgetTester t, Finder finder) async {
 Finder _tab(int index) => find.byKey(ValueKey('blocking-editor-tab-$index'));
 
 void main() {
+  testWidgets('standalone blocking opens without signing in or a back route', (
+    t,
+  ) async {
+    final host = _Host()..plans = [_study];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.liquidGlass,
+        home: Scaffold(
+          body: WindowsBlockingPage(command: host.command, standalone: true),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(host.calls, ['status']);
+    expect(find.text('Study'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+    expect(find.text('Block on this PC'), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    host.plans.clear();
+    host.revision++;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(host.calls, ['status', 'status']);
+    expect(find.text('Study'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   test('ordinary Flutter hosts cannot issue desktop commands', () {
     expect(windowsBlockingAvailable, isFalse);
     expect(() => windowsBlockingCommand('status'), throwsStateError);
